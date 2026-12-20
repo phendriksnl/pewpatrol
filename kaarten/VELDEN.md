@@ -37,7 +37,7 @@ Kaart: **ja** = er staat een veldkaart of plattegrond online (URL's in §2).
 | 7 | ATCX Veldhoven | Veldhoven, Turfweg 9 | O – bos 1,5 ha | 51.38580, 5.38037 | atcx.info | nee | urban, scenario, TDM, objectives, zombie |
 | 8 | Airsoft Brothers | Horst, Dijkerheideweg 4 | O – 3 velden (Shipment-replica, CQB, bos) | 51.43830, 6.07969 | airsoftbrothers.nl | ja | missies (geen details) |
 | 9 | Adventure Paradise | Sevenum, Midden Peelweg 5 | O – bosvelden | 51.38522, 5.96886 | adventureparadise.eu | ja | skirms, speedsoft pick-up |
-| 10 | Blood Bounds Adventures | Lutjebroek, Wijzend 1-7 | O – 7.000 m² | 52.69226, 5.19710 | bloodboundsadventures.nl | ja | open skirm, clubavonden |
+| 10 | Blood Bounds Adventures | Lutjebroek, Wijzend 1-7 (veld: bos ~550 m oost) | O – 7.000 m² | 52.69373, 5.20530 | bloodboundsadventures.nl | ja | open skirm, clubavonden |
 | 11 | De Basis 010 (Outdoor Delft) | Vlaardingen, Watersportweg 11 | O – 5.000 m², vliegtuigwrak | 51.92203, 4.33770 | – | nee | – |
 | 12 | Outdoor Delft | Delft, Rotterdamseweg (t.o. 418) | O – "outdoor CQB" 180×50 m | 51.98184, 4.37895 ⚠ | – | nee | – |
 | 13 | Outdoor Brielle | Zwartewaal, Kanaaldijk West 2 | O – bos | 51.87212, 4.23480 ⚠ | – | nee | – |
