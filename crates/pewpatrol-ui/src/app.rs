@@ -22,14 +22,26 @@ pub enum Tab {
     Bestanden,
     Commandopost,
     Pmr,
+    Mesh,
     Instellingen,
     Api,
     Account,
 }
 
 impl Tab {
-    const ADMIN: [Tab; 10] =
-        [Tab::Kaart, Tab::Commandopost, Tab::Verbindingen, Tab::Spelers, Tab::Certificaten, Tab::Bestanden, Tab::Pmr, Tab::Instellingen, Tab::Api, Tab::Account];
+    const ADMIN: [Tab; 11] = [
+        Tab::Kaart,
+        Tab::Commandopost,
+        Tab::Verbindingen,
+        Tab::Spelers,
+        Tab::Certificaten,
+        Tab::Bestanden,
+        Tab::Pmr,
+        Tab::Mesh,
+        Tab::Instellingen,
+        Tab::Api,
+        Tab::Account,
+    ];
     const USER: [Tab; 2] = [Tab::Kaart, Tab::Account];
     fn naam(self) -> &'static str {
         match self {
@@ -40,6 +52,7 @@ impl Tab {
             Tab::Bestanden => "📦 Bestanden",
             Tab::Commandopost => "📣 Commandopost",
             Tab::Pmr => "📻 PMR446",
+            Tab::Mesh => "📶 Mesh",
             Tab::Instellingen => "⚙ Instellingen",
             Tab::Api => "🔑 API",
             Tab::Account => "👤 Mijn account",
@@ -74,6 +87,7 @@ pub enum Msg {
     Bulk(Res<BulkResult>),
     SetupDone(Res<SetupDone>),
     PmrStatus(Res<PmrStatus>),
+    Mesh(Res<Vec<MeshStatus>>),
     Recordings(Res<Vec<PmrRecording>>),
     /// Actie klaar: melding + daarna lijst `ververs` opnieuw ophalen.
     Done(String, Res<serde_json::Value>, Option<Tab>),
@@ -148,6 +162,12 @@ pub struct App {
     omroep: (String, String, bool),
     // pmr
     pmr_status: Option<PmrStatus>,
+    // meshtastic
+    mesh: Option<Vec<MeshStatus>>,
+    mesh_tekst: String,
+    mesh_ververs: f64,
+    /// per gateway in de instellingen: [groepen, namen]
+    mesh_cfg_tekst: Vec<[String; 2]>,
     recordings: Vec<PmrRecording>,
     luister: Option<(ewebsock::WsSender, ewebsock::WsReceiver)>,
     luister_kanalen: Vec<u8>,
@@ -184,6 +204,10 @@ fn datum(rfc: &str) -> String {
 
 fn now_rfc() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+fn mesh_cfg_tekst(m: &Meshtastic) -> [String; 2] {
+    [m.groups.join(", "), m.names.iter().map(|(k, v)| format!("{k} = {v}")).collect::<Vec<_>>().join("\n")]
 }
 
 fn groepen(s: &str) -> Vec<String> {
@@ -244,6 +268,10 @@ impl App {
             chat_tekst: String::new(),
             omroep: ("Ring The Bell".into(), String::new(), false),
             pmr_status: None,
+            mesh: None,
+            mesh_tekst: String::new(),
+            mesh_ververs: 0.0,
+            mesh_cfg_tekst: vec![],
             recordings: vec![],
             luister: None,
             luister_kanalen: vec![],
@@ -293,6 +321,7 @@ impl App {
             Tab::Bestanden => n.get("/api/files", Msg::Files),
             Tab::Instellingen => n.get("/api/config", Msg::Config),
             Tab::Api => n.get("/api/tokens", Msg::Tokens),
+            Tab::Mesh => n.get("/api/mesh", Msg::Mesh),
             Tab::Pmr => {
                 n.get("/api/pmr/status", Msg::PmrStatus);
                 n.get("/api/pmr/recordings", Msg::Recordings);
@@ -445,6 +474,7 @@ impl App {
                     Ok(c) => {
                         self.config_tekst.insert("extra_names", c.extra_names.join(", "));
                         self.config_tekst.insert("channels", c.pmr.channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", "));
+                        self.mesh_cfg_tekst = c.meshtastic.iter().map(mesh_cfg_tekst).collect();
                         self.config = Some(c);
                     }
                     Err(e) => self.melden(e, true, ctx),
@@ -472,6 +502,10 @@ impl App {
                         self.bulk = None;
                         self.ververs(Tab::Spelers);
                     }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Mesh(r) => match r {
+                    Ok(m) => self.mesh = Some(m),
                     Err(e) => self.melden(e, true, ctx),
                 },
                 Msg::PmrStatus(r) => {
@@ -1000,6 +1034,89 @@ impl App {
         });
     }
 
+    fn mesh_tab(&mut self, ui: &mut egui::Ui) {
+        // elke 5 s verversen zolang de tab open is
+        let nu = ui.input(|i| i.time);
+        if nu - self.mesh_ververs > 5.0 {
+            self.mesh_ververs = nu;
+            self.ververs(Tab::Mesh);
+        }
+        ui.horizontal(|ui| {
+            ui.heading("Meshtastic (LoRa)");
+            if ui.button("⟳").clicked() {
+                self.ververs(Tab::Mesh);
+            }
+        });
+        let Some(gws) = self.mesh.clone() else {
+            ui.label("laden…");
+            return;
+        };
+        if gws.is_empty() {
+            ui.label("Geen gateway ingesteld. Voeg er een toe onder ⚙ Instellingen → Meshtastic: sluit een node (RAK4631, T1000-E, …) met USB aan op de server en kies serial:/dev/ttyACM0, of tcp://<ip>:4403 voor een node met wifi of meshtasticd.");
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.label("Bericht naar het mesh:");
+            let r = ui.add(egui::TextEdit::singleline(&mut self.mesh_tekst).desired_width(420.0).hint_text("bijv. Einde spel, terug naar de safezone"));
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if (ui.button("📶 Versturen").clicked() || enter) && !self.mesh_tekst.trim().is_empty() {
+                let t = std::mem::take(&mut self.mesh_tekst);
+                self.actie("POST", "/api/mesh/send", Some(serde_json::json!({"text": t})), "naar het mesh gestuurd", Some(Tab::Mesh));
+            }
+        });
+        ui.separator();
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            for g in &gws {
+                ui.horizontal(|ui| {
+                    let (k, t) = if g.connected { (Color32::LIGHT_GREEN, "● verbonden") } else { (rood(), "○ niet verbonden") };
+                    ui.label(RichText::new(&g.name).strong());
+                    ui.label(RichText::new(t).color(k));
+                    ui.label(RichText::new(format!(
+                        "{} · node {} {} · ontvangen {} · verstuurd {} · wachtrij {}",
+                        g.source,
+                        g.my_node.clone().unwrap_or_else(|| "?".into()),
+                        g.my_name.clone().unwrap_or_default(),
+                        g.received,
+                        g.sent,
+                        g.queued
+                    ))
+                    .weak());
+                });
+                if let Some(e) = &g.error {
+                    ui.label(RichText::new(e).color(rood()));
+                }
+                egui::Grid::new(("mesh-nodes", &g.name)).striped(true).num_columns(8).show(ui, |ui| {
+                    for h in ["node", "naam", "callsign", "laatst gehoord", "SNR", "hops", "batterij", "positie"] {
+                        ui.label(RichText::new(h).strong());
+                    }
+                    ui.end_row();
+                    for n in &g.nodes {
+                        ui.monospace(&n.id);
+                        ui.label(format!("{} ({})", n.long_name, n.short_name));
+                        ui.label(if n.atak { format!("{} · ATAK", n.callsign) } else { n.callsign.clone() });
+                        ui.label(n.last_heard.as_deref().map(datum).unwrap_or_else(|| "–".into()));
+                        ui.label(n.snr.map(|s| format!("{s:.1} dB")).unwrap_or_else(|| "–".into()));
+                        ui.label(n.hops.map(|h| h.to_string()).unwrap_or_else(|| "–".into()));
+                        ui.label(n.battery.map(|b| if b > 100 { "🔌".to_string() } else { format!("{b}%") }).unwrap_or_else(|| "–".into()));
+                        match (n.lat, n.lon) {
+                            (Some(la), Some(lo)) => {
+                                if ui.small_button(format!("🗺 {la:.5}, {lo:.5}")).clicked() {
+                                    self.v.tab = Tab::Kaart;
+                                    self.kaart.center_at(kaart::positie(la, lo));
+                                }
+                            }
+                            _ => {
+                                ui.label("–");
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+                ui.add_space(10.0);
+            }
+        });
+    }
+
     fn pmr_tab(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.heading("PMR446-ontvanger");
@@ -1242,10 +1359,77 @@ impl App {
                     ui.end_row();
                 });
             });
+            egui::CollapsingHeader::new("📶 Meshtastic (LoRa)").show(ui, |ui| {
+                ui.label(RichText::new("Eén node per gateway, via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (node met wifi, meshtasticd op Linux/Flipper One).").weak());
+                let mut weg = None;
+                while self.mesh_cfg_tekst.len() < c.meshtastic.len() {
+                    let i = self.mesh_cfg_tekst.len();
+                    self.mesh_cfg_tekst.push(mesh_cfg_tekst(&c.meshtastic[i]));
+                }
+                for (i, m) in c.meshtastic.iter_mut().enumerate() {
+                    let t = &mut self.mesh_cfg_tekst[i];
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut m.enabled, "");
+                            ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(140.0).hint_text("naam"));
+                            if ui.small_button("🗑 weg").clicked() {
+                                weg = Some(i);
+                            }
+                        });
+                        egui::Grid::new(("cfg-mesh", i)).num_columns(2).show(ui, |ui| {
+                            veld(ui, "bron", "serial:/dev/ttyACM0 (USB) of tcp://192.168.4.1:4403 (wifi/meshtasticd)", &mut m.source);
+                            ui.label("kanaal");
+                            ui.add(egui::DragValue::new(&mut m.channel).range(0..=7));
+                            ui.end_row();
+                            veld(ui, "groepen", "Wie de mesh-spelers ziet en wat naar het mesh gaat. * = iedereen. Bij Blauw/Rood: per team een eigen node + kanaal.", &mut t[0]);
+                            veld(ui, "teamkleur (zonder ATAK)", "ATAK-kleur voor trackers zonder telefoon, bijv. Cyan, Blue, Red", &mut m.team);
+                            veld(ui, "rol (zonder ATAK)", "Team Member, Team Lead, HQ, Sniper, Medic, Forward Observer, RTO, K9", &mut m.role);
+                            ui.label("van de kaart na");
+                            ui.add(egui::DragValue::new(&mut m.stale_min).range(1..=1440).suffix(" min"));
+                            ui.end_row();
+                            ui.label("chat/omroep naar mesh");
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut m.chat_to_mesh, "aan");
+                                ui.checkbox(&mut m.chat_as_text, "ook als tekst (Meshtastic-app)");
+                            });
+                            ui.end_row();
+                            ui.label("posities naar mesh").on_hover_text("TAK-spelers (4G/wifi) zichtbaar voor wie alleen LoRa heeft. Kost zendtijd: 0 = uit.");
+                            ui.add(egui::DragValue::new(&mut m.positions_to_mesh_s).range(0..=3600).suffix(" s per speler"));
+                            ui.end_row();
+                            ui.label("min. pauze tussen uitzendingen").on_hover_text("Zendtijd op 868 MHz is beperkt (duty cycle).");
+                            ui.add(egui::DragValue::new(&mut m.min_gap_ms).range(500..=60000).suffix(" ms"));
+                            ui.end_row();
+                            ui.label("hop limit");
+                            ui.add(egui::DragValue::new(&mut m.hop_limit).range(1..=7));
+                            ui.end_row();
+                        });
+                        ui.label("Namen voor nodes, één per regel:  !a1b2c3d4 = viper, Blauw");
+                        ui.add(egui::TextEdit::multiline(&mut t[1]).desired_rows(3).desired_width(480.0).font(egui::TextStyle::Monospace));
+                    });
+                }
+                if let Some(i) = weg {
+                    c.meshtastic.remove(i);
+                    self.mesh_cfg_tekst.remove(i);
+                }
+                if ui.button("➕ gateway toevoegen").clicked() {
+                    let m = Meshtastic { name: format!("mesh{}", c.meshtastic.len() + 1), ..Default::default() };
+                    self.mesh_cfg_tekst.push(mesh_cfg_tekst(&m));
+                    c.meshtastic.push(m);
+                }
+            });
             ui.add_space(8.0);
             opslaan = ui.button(RichText::new("💾 Opslaan").strong()).clicked();
         });
         c.extra_names = groepen(self.config_tekst.get("extra_names").map(String::as_str).unwrap_or(""));
+        for (m, t) in c.meshtastic.iter_mut().zip(&self.mesh_cfg_tekst) {
+            m.groups = groepen(&t[0]);
+            m.names = t[1]
+                .lines()
+                .filter_map(|l| l.split_once('='))
+                .map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string()))
+                .filter(|(k, _)| k.starts_with('!'))
+                .collect();
+        }
         c.pmr.channels = self.config_tekst.get("channels").map(|t| t.split(',').filter_map(|x| x.trim().parse().ok()).filter(|c| (1..=16).contains(c)).collect()).unwrap_or_default();
         if opslaan {
             self.net.put("/api/config", c.clone(), Msg::ConfigSaved);
@@ -1452,6 +1636,7 @@ impl eframe::App for App {
                 Tab::Bestanden => self.bestanden_tab(ui),
                 Tab::Commandopost => self.commandopost_tab(ui),
                 Tab::Pmr => self.pmr_tab(ui),
+                Tab::Mesh => self.mesh_tab(ui),
                 Tab::Instellingen => self.instellingen_tab(ui),
                 Tab::Api => self.api_tab(ui),
                 Tab::Account => self.account_tab(ui),

@@ -151,6 +151,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/tokens", get(tokens).post(new_token))
         .route("/api/tokens/{name}", delete(delete_token))
         .route("/api/live", get(live))
+        .route("/api/mesh", get(mesh_status))
+        .route("/api/mesh/send", post(mesh_send))
         .route("/api/pmr/status", get(pmr_status))
         .route("/api/pmr/recordings", get(pmr_recordings))
         .route("/api/pmr/recordings/{name}", get(pmr_recording).delete(pmr_delete))
@@ -910,4 +912,26 @@ async fn pmr_listen(State(app): State<Arc<App>>, Admin(_): Admin, Query(q): Quer
             }
         }
     })
+}
+
+// ---------- Meshtastic ----------
+
+async fn mesh_status(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<pewpatrol_api::MeshStatus>> {
+    Json(app.mesh.status())
+}
+
+async fn mesh_send(State(app): State<Arc<App>>, Admin(a): Admin, Json(req): Json<pewpatrol_api::MeshSend>) -> Response {
+    let text = req.text.trim();
+    if text.is_empty() {
+        return bad("lege tekst");
+    }
+    let gws: Vec<_> = app.mesh.gateways.iter().filter(|g| req.gateway.as_ref().is_none_or(|n| *n == g.cfg.name)).collect();
+    if gws.is_empty() {
+        return err(StatusCode::NOT_FOUND, "geen Meshtastic-gateway actief");
+    }
+    tracing::info!("{} naar mesh: {text}", a.username);
+    for g in gws {
+        g.send_text(text);
+    }
+    ok()
 }

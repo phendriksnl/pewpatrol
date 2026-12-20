@@ -11,6 +11,7 @@ mod cot;
 mod db;
 mod hub;
 mod marti;
+mod mesh;
 mod package;
 mod pmr;
 mod stream;
@@ -40,6 +41,7 @@ pub struct App {
     pub restart_needed: AtomicBool,
     pub restart: Notify,
     pub pmr: Arc<pmr::Pmr>,
+    pub mesh: Arc<mesh::Mesh>,
     /// Eenmalige code voor de installatiewizard (alleen zolang er geen beheerder is).
     pub setup_code: String,
 }
@@ -223,6 +225,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         restart_needed: AtomicBool::new(false),
         restart: Notify::new(),
         pmr: pmr::Pmr::new(&cfg_clone),
+        mesh: mesh::Mesh::new(&cfg_clone.meshtastic),
         setup_code,
     }))
 }
@@ -255,6 +258,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             );
         }
         pmr::spawn(app.clone());
+        app.mesh.spawn(app.hub.clone());
         let mut tasks = tokio::task::JoinSet::new();
         let l = app.cfg.listen.clone();
         if let Some(a) = enabled(&l.cot_tcp) {

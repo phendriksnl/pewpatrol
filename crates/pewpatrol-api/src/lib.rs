@@ -22,6 +22,8 @@ pub struct Config {
     pub cot: Cot,
     pub web: Web,
     pub pmr: Pmr,
+    /// Meshtastic-gateways (LoRa): `[[meshtastic]]`, één per node.
+    pub meshtastic: Vec<Meshtastic>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -104,6 +106,7 @@ impl Default for Config {
             cot: Cot::default(),
             web: Web::default(),
             pmr: Pmr::default(),
+            meshtastic: vec![],
         }
     }
 }
@@ -150,6 +153,103 @@ impl Default for Web {
             fields: vec![Field { name: "Balls & Arrows, Lelystad".into(), lat: 52.52984, lon: 5.52861, zoom: 16.5 }],
         }
     }
+}
+
+/// Meshtastic-gateway: één LoRa-node (via USB of TCP) koppelt het mesh aan de TAK-server.
+/// - mesh → server: posities van nodes (ook trackers zonder telefoon, bijv. T1000-E), berichten van de
+///   ATAK-plugin (positie, team, rol, GeoChat) en tekstberichten.
+/// - server → mesh: chat, omroep en noodmeldingen; posities alleen als `positions_to_mesh_s` > 0.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Meshtastic {
+    /// Naam in de webapp en het log.
+    pub name: String,
+    pub enabled: bool,
+    /// `serial:/dev/ttyACM0` (USB: RAK4631, T1000-E, Heltec, T-Beam) of `tcp://host:4403`
+    /// (node met wifi/ethernet, of `meshtasticd` op Linux/Flipper One).
+    pub source: String,
+    /// Kanaalindex van de node (0 = primair kanaal).
+    pub channel: u32,
+    /// Wie de mesh-gegevens ziet en welke berichten naar het mesh gaan (`*` = iedereen/alles).
+    pub groups: Vec<String>,
+    /// Teamkleur en rol voor nodes zonder ATAK-plugin.
+    pub team: String,
+    pub role: String,
+    /// Na hoeveel minuten zonder nieuwe positie een node van de kaart verdwijnt.
+    pub stale_min: u32,
+    /// Chat, omroep en noodmeldingen van de server naar het mesh sturen.
+    pub chat_to_mesh: bool,
+    /// Daarnaast als gewoon tekstbericht, voor wie alleen de Meshtastic-app gebruikt.
+    pub chat_as_text: bool,
+    /// Posities van TAK-spelers naar het mesh: minimaal zoveel seconden per speler (0 = uit).
+    pub positions_to_mesh_s: u32,
+    /// Minimale tijd tussen twee eigen uitzendingen (zendtijd op 868 MHz is beperkt).
+    pub min_gap_ms: u32,
+    pub hop_limit: u32,
+    /// Namen voor nodes: `"!a1b2c3d4" = "viper, Blauw"` (callsign, optioneel teamkleur).
+    pub names: std::collections::BTreeMap<String, String>,
+}
+
+impl Default for Meshtastic {
+    fn default() -> Self {
+        Self {
+            name: "mesh".into(),
+            enabled: true,
+            source: "serial:/dev/ttyACM0".into(),
+            channel: 0,
+            groups: vec!["*".into()],
+            team: "Cyan".into(),
+            role: "Team Member".into(),
+            stale_min: 30,
+            chat_to_mesh: true,
+            chat_as_text: true,
+            positions_to_mesh_s: 0,
+            min_gap_ms: 5000,
+            hop_limit: 3,
+            names: Default::default(),
+        }
+    }
+}
+
+/// Status van een Meshtastic-gateway (`GET /api/mesh`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MeshStatus {
+    pub name: String,
+    pub source: String,
+    pub connected: bool,
+    pub error: Option<String>,
+    /// Eigen node, bijv. `!a1b2c3d4`.
+    pub my_node: Option<String>,
+    pub my_name: Option<String>,
+    pub received: u64,
+    pub sent: u64,
+    /// Berichten die nog wachten op zendtijd.
+    pub queued: usize,
+    pub nodes: Vec<MeshNode>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MeshNode {
+    pub id: String,
+    pub long_name: String,
+    pub short_name: String,
+    /// Callsign zoals op de kaart.
+    pub callsign: String,
+    pub last_heard: Option<String>,
+    pub snr: Option<f32>,
+    pub hops: Option<u32>,
+    pub battery: Option<u32>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    /// Stuurt ATAK-plugin-berichten (telefoon met ATAK aan deze node).
+    pub atak: bool,
+}
+
+/// `POST /api/mesh/send`: tekst naar het mesh (via alle gateways of één).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MeshSend {
+    pub gateway: Option<String>,
+    pub text: String,
 }
 
 /// PMR446-ontvanger via een SDR (bijv. de SDR-module van een Flipper One of een RTL-SDR):

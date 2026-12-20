@@ -2,7 +2,9 @@
 """Demo/simulator: spelers in twee teams die over Balls & Arrows (Lelystad) lopen, via CoT TCP (8088).
 Met markers, een noodmelding en chat. Voor screenshots en om de server te testen zonder telefoons.
    python3 scripts/demo.py [host:poort] [seconden]
-Daarnaast: python3 scripts/demo.py --pmr bestand.cu8   maakt een synthetisch PMR446-signaal (rtl_sdr-formaat)."""
+Daarnaast: python3 scripts/demo.py --pmr bestand.cu8   maakt een synthetisch PMR446-signaal (rtl_sdr-formaat).
+En:        python3 scripts/demo.py --mesh 127.0.0.1:4403  nagebootste Meshtastic-node (TCP-API) met twee T1000-E-trackers
+           en een telefoon met de ATAK-plugin; pewpatrol verbindt met [[meshtastic]] source = "tcp://127.0.0.1:4403"."""
 import math, random, socket, sys, threading, time, datetime, struct
 
 LAT, LON = 52.52905, 5.52870  # midden van het veld (Balls & Arrows, Lelystad)
@@ -90,8 +92,130 @@ def pmr(path, secs=8.0, rate=1_024_000, center=445_850_000):
     open(path, "wb").write(out)
 
 
+# ---------------- nagebootste Meshtastic-node (protobuf met de hand) ----------------
+
+def _varint(n):
+    out = bytearray()
+    n &= (1 << 64) - 1
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def pb_v(tag, n):
+    return _varint(tag << 3) + _varint(n)
+
+
+def pb_f32(tag, n):  # fixed32 / sfixed32
+    return _varint(tag << 3 | 5) + struct.pack("<i" if n < 0 else "<I", n)
+
+
+def pb_float(tag, x):
+    return _varint(tag << 3 | 5) + struct.pack("<f", x)
+
+
+def pb_b(tag, b):
+    if isinstance(b, str):
+        b = b.encode()
+    return _varint(tag << 3 | 2) + _varint(len(b)) + b
+
+
+def mesh_frame(body):
+    return bytes([0x94, 0xC3, len(body) >> 8, len(body) & 0xFF]) + body
+
+
+def mesh_packet(frm, port, payload, snr=7.25):
+    data = pb_v(1, port) + pb_b(2, payload)
+    p = pb_f32(1, frm) + pb_f32(2, 0xFFFFFFFF) + pb_b(4, data) + pb_float(8, snr) + pb_v(9, 2) + pb_v(15, 3)
+    return mesh_frame(pb_b(2, p))
+
+
+def mesh_node(addr):
+    host, port = addr.split(":")
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind((host, int(port)))
+    srv.listen(1)
+    while True:
+        c, _ = srv.accept()
+        threading.Thread(target=mesh_sessie, args=(c,), daemon=True).start()
+
+
+def mesh_sessie(c):
+    MIJ, TRACKERS, TELEFOON = 0x1A2B0001, [(0xC0FFEE01, "T1000 sniper", "SNP", 0.0003), (0xC0FFEE02, "T1000 medic", "MED", -0.0004)], 0xBEEF0003
+    buf = b""
+    try:
+        while True:
+            d = c.recv(1024)
+            if not d:
+                return
+            buf += d
+            i = buf.find(b"\x94\xc3")
+            if i < 0 or len(buf) < i + 4:
+                continue
+            n = buf[i + 2] << 8 | buf[i + 3]
+            if len(buf) < i + 4 + n:
+                continue
+            body, buf = buf[i + 4:i + 4 + n], buf[i + 4 + n:]
+            if body[:1] == b"\x18":  # want_config_id (veld 3)
+                want, j, sh = 0, 1, 0
+                while True:
+                    b = body[j]; want |= (b & 0x7F) << sh; j += 1; sh += 7
+                    if not b & 0x80:
+                        break
+                break
+        now = int(time.time())
+        out = mesh_frame(pb_b(3, pb_v(1, MIJ)))
+        out += mesh_frame(pb_b(4, pb_v(1, MIJ) + pb_b(2, pb_b(1, f"!{MIJ:08x}") + pb_b(2, "PewPatrol gateway") + pb_b(3, "PP") + pb_v(5, 9))))
+        for num, naam, kort, _ in TRACKERS:
+            user = pb_b(1, f"!{num:08x}") + pb_b(2, naam) + pb_b(3, kort) + pb_v(5, 71)
+            out += mesh_frame(pb_b(4, pb_v(1, num) + pb_b(2, user) + pb_float(4, 6.0) + pb_f32(5, now)))
+        out += mesh_frame(pb_b(4, pb_v(1, TELEFOON) + pb_b(2, pb_b(1, f"!{TELEFOON:08x}") + pb_b(2, "RAK fox") + pb_b(3, "FOX") + pb_v(5, 9)) + pb_f32(5, now)))
+        out += mesh_frame(pb_v(7, want))
+        c.sendall(out)
+        threading.Thread(target=mesh_luister, args=(c,), daemon=True).start()
+        stap = 0
+        while True:
+            for k, (num, naam, kort, dlat) in enumerate(TRACKERS):
+                hoek = stap * 0.15 + k * 2
+                la, lo = LAT + dlat + 0.00015 * math.sin(hoek), LON + 0.0006 * (k - 0.5) + 0.0002 * math.cos(hoek)
+                pos = pb_f32(1, int(la * 1e7)) + pb_f32(2, int(lo * 1e7)) + pb_f32(4, int(time.time()))
+                c.sendall(mesh_packet(num, 3, pos, 5.5 - k * 3))
+                if stap % 6 == 0:
+                    c.sendall(mesh_packet(num, 67, pb_b(2, pb_v(1, 90 - (stap // 6) % 60 - k * 10))))
+            hoek = stap * 0.1
+            la, lo = LAT - 0.0001 + 0.0002 * math.sin(hoek), LON + 0.0009 + 0.0002 * math.cos(hoek)
+            tak = (pb_b(2, pb_b(1, "fox-lora") + pb_b(2, "ANDROID-demo-fox-lora")) + pb_b(3, pb_v(1, 1) + pb_v(2, 5))
+                   + pb_b(4, pb_v(1, 64)) + pb_b(5, pb_f32(1, int(la * 1e7)) + pb_f32(2, int(lo * 1e7)) + pb_v(3, 2) + pb_v(4, 1) + pb_v(5, int(math.degrees(hoek) + 90) % 360)))
+            c.sendall(mesh_packet(TELEFOON, 72, tak, -2.5))
+            if stap % 40 == 10:
+                c.sendall(mesh_packet(TRACKERS[0][0], 1, b"Sluipschutter in positie op de dijk"))
+            if stap % 40 == 30:
+                c.sendall(mesh_packet(TELEFOON, 72, pb_b(2, pb_b(1, "fox-lora") + pb_b(2, "ANDROID-demo-fox-lora")) + pb_b(6, pb_b(1, "Geen 4G hier, via LoRa"))))
+            stap += 1
+            time.sleep(10)
+    except OSError:
+        return
+
+
+def mesh_luister(c):
+    """Toont wat de server naar het mesh stuurt (tekst)."""
+    try:
+        while c.recv(1024):
+            pass
+    except OSError:
+        pass
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[1] == "--pmr":
         pmr(sys.argv[2])
+    elif len(sys.argv) > 2 and sys.argv[1] == "--mesh":
+        mesh_node(sys.argv[2])
     else:
         demo(sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1:8088", int(sys.argv[2]) if len(sys.argv) > 2 else 600)

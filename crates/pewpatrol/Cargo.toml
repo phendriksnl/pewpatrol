@@ -40,6 +40,9 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 futures-util = "0.3"
 bytes = "1"
 time = "0.3"
+prost = "0.13"
+# USB-serieel naar Meshtastic-nodes; zonder libudev (statisch, musl)
+serialport = { version = "4", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

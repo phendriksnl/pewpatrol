@@ -23,7 +23,7 @@ set -euo pipefail
 mv /usr/local/bin/pewpatrol.nieuw /usr/local/bin/pewpatrol
 chmod 755 /usr/local/bin/pewpatrol
 D=/var/lib/pewpatrol
-systemctl stop pewpatrol-spelers pewpatrol 2>/dev/null || true
+systemctl stop pewpatrol-spelers pewpatrol-mesh-sim pewpatrol 2>/dev/null || true
 if [ "$OPNIEUW" = --opnieuw ]; then rm -rf "$D/data" "$D/pewpatrol.toml"; fi
 mkdir -p "$D"
 if [ ! -f "$D/pewpatrol.toml" ]; then
@@ -55,6 +55,21 @@ source = "file:/var/lib/pewpatrol/pmr.cu8"
 format = "cu8"
 EOF
 fi
+if ! grep -q '^\[\[meshtastic\]\]' "$D/pewpatrol.toml"; then
+	cat >> "$D/pewpatrol.toml" <<'EOF'
+
+# nagebootste node (demo.py --mesh): twee T1000-E-trackers en een telefoon met de ATAK-plugin
+[[meshtastic]]
+name = "veld-demo"
+source = "tcp://127.0.0.1:4403"
+team = "Cyan"
+min_gap_ms = 2000
+
+[meshtastic.names]
+"!c0ffee01" = "sniper-lora, Rood"
+"!c0ffee02" = "medic-lora, Blauw"
+EOF
+fi
 [ -f "$D/pmr.cu8" ] || python3 /usr/local/share/pewpatrol/demo.py --pmr "$D/pmr.cu8"
 chown -R pewpatrol:pewpatrol "$D"
 pp() { runuser -u pewpatrol -- /usr/local/bin/pewpatrol --config "$D/pewpatrol.toml" "$@"; }
@@ -67,8 +82,8 @@ if ! pp user list 2>/dev/null | grep -q '^demo\b'; then
 	for n in viper hawk raven ghost; do pp user add $n --groups Blauw --password "$(head -c 12 /dev/urandom | base64)" >/dev/null; done
 	for n in wolf cobra bear fox; do pp user add $n --groups Rood --password "$(head -c 12 /dev/urandom | base64)" >/dev/null; done
 fi
-systemctl start pewpatrol pewpatrol-spelers
+systemctl start pewpatrol-mesh-sim pewpatrol pewpatrol-spelers
 sleep 3
-systemctl is-active pewpatrol pewpatrol-spelers
+systemctl is-active pewpatrol pewpatrol-spelers pewpatrol-mesh-sim
 OP
 echo "== https://pewpatrol-demo.barfu.nl"
