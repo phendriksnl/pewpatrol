@@ -33,10 +33,11 @@ Flipper One (crowdfunding nov 2026): RK3576 (4×A72 + 4×A53), 4–16 GB, Linux 
 
 ## 3. Spraak ("Mumble-achtig")
 - [x] PMR-kanalen live in de webapp (WebSocket PCM, WebAudio).
-- [ ] Mumble-brug: per PMR-kanaal een bot in een Mumble-kanaal (Opus encoderen). Zo hoor je PMR ook in Mumble
-  en in de ATAK-Mumble-plugin.
-- [ ] Eigen spraakkanalen (push-to-talk) in de webapp, en eventueel een ingebouwde Mumble-compatibele server
-  met login via de pewpatrol-accounts (zoals OTS met ICE doet).
+- [x] Ingebouwde Mumble-server met login via de pewpatrol-accounts: kanalen per team, commandopost, en per
+  PMR-kanaal een bot die de ontvangen audio uitzendt (Opus). Zie docs/SPRAAK.md.
+- [ ] Testen met Mumla/Mumble op echte telefoons en met de ATAK-Mumble-plugin.
+- [ ] Fluisteren naar doelen (VoiceTarget), bijv. HQ naar alle teamleiders.
+- [ ] Spraak in de webapp (push-to-talk vanuit de commandopost, WebAudio + Opus).
 - [ ] Terugspreken van de commandopost naar PMR via een zender, alleen als het wettelijk mag (PMR446:
   vergunningvrij, maar alleen met goedgekeurde portofoons met vaste antenne). Dus waarschijnlijk niet via de SDR.
 

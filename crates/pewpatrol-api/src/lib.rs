@@ -300,6 +300,9 @@ impl Default for Mumble {
 pub struct MumbleStatus {
     pub enabled: bool,
     pub listen: String,
+    /// Servernaam en poort zoals clients verbinden (voor mumble://-links).
+    pub host: String,
+    pub port: String,
     pub kanalen: Vec<MumbleKanaal>,
 }
 
@@ -640,6 +643,9 @@ pub struct Koppeling {
     pub link: String,
     /// Inschrijven via QR werkt zonder vooraf geïnstalleerde CA alleen met een publiek certificaat op 8446.
     pub publiek_cert: bool,
+    /// `mumble://naam@server:poort/?title=PewPatrol&version=1.2.0` (Mumla/Mumble), als de spraakserver aan staat.
+    #[serde(default)]
+    pub mumble: Option<String>,
 }
 
 /// `POST /api/koppel`.

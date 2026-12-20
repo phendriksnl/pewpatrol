@@ -12,6 +12,7 @@ mod db;
 mod hub;
 mod marti;
 mod mesh;
+mod mumble;
 mod package;
 mod pmr;
 mod stream;
@@ -44,6 +45,8 @@ pub struct App {
     pub pmr: Arc<pmr::Pmr>,
     pub mesh: Arc<mesh::Mesh>,
     pub kaarten: Arc<veldkit::Kaarten>,
+    /// Ingebouwde Mumble-server (spraak), als die aan staat.
+    pub mumble: Option<Arc<mumble::Mumble>>,
     /// Eenmalige code voor de installatiewizard (alleen zolang er geen beheerder is).
     pub setup_code: String,
 }
@@ -262,6 +265,13 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
     let hub = hub::Hub::new(db.clone(), store, cfg.cot.replay_on_connect);
     let cfg_clone = cfg.clone();
     let setup_code = setup_code(&cfg, &db);
+    let pmr_kanalen: Vec<u8> = match (&cfg.pmr.enabled, cfg.pmr.channels.is_empty()) {
+        (false, _) => vec![],
+        (true, true) => (1..=16).collect(),
+        (true, false) => cfg.pmr.channels.clone(),
+    };
+    let mumble = (cfg.mumble.enabled && enabled(&cfg.mumble.listen).is_some())
+        .then(|| mumble::Mumble::new(cfg.mumble.clone(), db.clone(), &pmr_kanalen));
     Ok(Arc::new(App {
         cfg,
         cfg_path,
@@ -274,6 +284,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         pmr: pmr::Pmr::new(&cfg_clone),
         mesh: mesh::Mesh::new(&cfg_clone.meshtastic),
         kaarten: veldkit::Kaarten::new(&cfg_clone.data_dir),
+        mumble,
         setup_code,
     }))
 }
@@ -331,6 +342,11 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
                 axum::serve(l, r).await?;
                 Ok(())
             });
+        }
+        if let Some(m) = &app.mumble {
+            let tls = tls::mumble_config(&app.ca, &app.cfg)?;
+            tasks.spawn(m.clone().serve(app.cfg.mumble.listen.clone(), tls));
+            tokio::spawn(m.clone().pmr_brug(app.pmr.audio.subscribe()));
         }
         tasks.spawn(housekeeping(app.clone()));
         tracing::info!("PewPatrol {} draait als {}", env!("CARGO_PKG_VERSION"), app.cfg.hostname);

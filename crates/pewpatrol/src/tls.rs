@@ -51,6 +51,14 @@ pub fn enroll_config(ca: &Ca, cfg: &crate::config::Config) -> anyhow::Result<Arc
     Ok(Arc::new(s))
 }
 
+/// Mumble: het publieke certificaat als dat er is (dan geen "vertrouw je deze server?" in Mumla), anders het
+/// eigen servercertificaat. Geen clientcertificaat (inloggen met wachtwoord), geen ALPN.
+pub fn mumble_config(ca: &Ca, cfg: &crate::config::Config) -> anyhow::Result<Arc<ServerConfig>> {
+    let mut c = (*enroll_config(ca, cfg)?).clone();
+    c.alpn_protocols.clear();
+    Ok(Arc::new(c))
+}
+
 /// Gebruiker bij een (door rustls al tegen de CA gecontroleerd) clientcertificaat.
 /// Controleert intrekking en of de gebruiker nog actief is.
 pub fn user_for_cert(db: &Db, certs: Option<&[CertificateDer<'_>]>) -> Option<String> {

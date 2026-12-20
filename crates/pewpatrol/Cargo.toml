@@ -42,6 +42,8 @@ futures-util = "0.3"
 bytes = "1"
 time = "0.3"
 prost = "0.13"
+# Opus voor de Mumble-server (PMR-audio); libopus naar Rust omgezet, dus geen C-toolchain (musl/aarch64)
+unsafe-libopus = "0.2"
 # PDOK-tegels ophalen voor offline luchtfoto (MBTiles); rustls/ring, geen OpenSSL
 ureq = { version = "2", default-features = false, features = ["tls"] }
 # USB-serieel naar Meshtastic-nodes; zonder libudev (statisch, musl)

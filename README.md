@@ -41,6 +41,8 @@ De echte server: **https://app.pewpatrol.nl** (teamsite https://pewpatrol.nl, TA
   chat/omroep/alarm van de commandopost gaat het mesh in. Zie [docs/MESHTASTIC.md](docs/MESHTASTIC.md).
 - **Kaartpakketten per veld** als ATAK-data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay,
   objecten en spawns. Downloaden, op de server zetten of naar alle telefoons pushen. Zie [docs/KAARTEN.md](docs/KAARTEN.md).
+- **Spraak (ingebouwde Mumble-server)**: Mumla/Mumble loggen in met het PewPatrol-account; kanalen per team, een
+  commandopost-kanaal en de PMR446-kanalen live mee te luisteren (Opus). Zie [docs/SPRAAK.md](docs/SPRAAK.md).
 - **Telefoon koppelen met QR of link**: eenmalige koppelcode (24 uur, 3×). QR voor ATAK en iTAK, een aparte
   pakketvorm voor iTAK, en een koppelpagina om naar de telefoon te sturen. Rekening gehouden met wat iOS anders doet
   (certificaatduur, p12-formaat, JSON bij inschrijven). Zie [docs/TELEFOONS.md](docs/TELEFOONS.md).
@@ -85,7 +87,7 @@ cargo run -p pewpatrol-ui -- http://127.0.0.1:8080               # webapp native
 | `crates/pewpatrol-api` | gedeelde types (instellingen en JSON-API) voor server en webapp |
 | `crates/pewpatrol-ui` | webapp (egui/eframe → wasm), wordt in de server ingebakken |
 | `kaarten/` | onderzoek airsoftvelden NL (VELDEN.md, GeoJSON, KML), ATAK-kaartbronnen (PDOK), veldkits (`velden/<veld>/`) |
-| `docs/` | [ARCHITECTUUR.md](docs/ARCHITECTUUR.md), [ROADMAP.md](docs/ROADMAP.md), [SCREENSHOTS.md](docs/SCREENSHOTS.md), [KAARTEN.md](docs/KAARTEN.md), [MESHTASTIC.md](docs/MESHTASTIC.md), [TELEFOONS.md](docs/TELEFOONS.md) |
+| `docs/` | [ARCHITECTUUR.md](docs/ARCHITECTUUR.md), [ROADMAP.md](docs/ROADMAP.md), [SCREENSHOTS.md](docs/SCREENSHOTS.md), [KAARTEN.md](docs/KAARTEN.md), [MESHTASTIC.md](docs/MESHTASTIC.md), [TELEFOONS.md](docs/TELEFOONS.md), [SPRAAK.md](docs/SPRAAK.md) |
 | `deploy/` | systemd-unit en voorbeeldconfig |
 | `scripts/` | `build.sh`, `rooktest.sh`, `demo.py` (gesimuleerde spelers en PMR-testsignaal) |
 

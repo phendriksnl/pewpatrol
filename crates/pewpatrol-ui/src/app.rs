@@ -23,13 +23,14 @@ pub enum Tab {
     Commandopost,
     Pmr,
     Mesh,
+    Spraak,
     Instellingen,
     Api,
     Account,
 }
 
 impl Tab {
-    const ADMIN: [Tab; 11] = [
+    const ADMIN: [Tab; 12] = [
         Tab::Kaart,
         Tab::Commandopost,
         Tab::Verbindingen,
@@ -38,11 +39,12 @@ impl Tab {
         Tab::Bestanden,
         Tab::Pmr,
         Tab::Mesh,
+        Tab::Spraak,
         Tab::Instellingen,
         Tab::Api,
         Tab::Account,
     ];
-    const USER: [Tab; 2] = [Tab::Kaart, Tab::Account];
+    const USER: [Tab; 3] = [Tab::Kaart, Tab::Spraak, Tab::Account];
     fn naam(self) -> &'static str {
         match self {
             Tab::Kaart => "🗺 Kaart",
@@ -53,6 +55,7 @@ impl Tab {
             Tab::Commandopost => "📣 Commandopost",
             Tab::Pmr => "📻 PMR446",
             Tab::Mesh => "📶 Mesh",
+            Tab::Spraak => "🎧 Spraak",
             Tab::Instellingen => "⚙ Instellingen",
             Tab::Api => "🔑 API",
             Tab::Account => "👤 Mijn account",
@@ -89,6 +92,7 @@ pub enum Msg {
     SetupDone(Res<SetupDone>),
     PmrStatus(Res<PmrStatus>),
     Mesh(Res<Vec<MeshStatus>>),
+    Mumble(Res<MumbleStatus>),
     Kaarten(Res<Vec<KaartKit>>),
     Objecten(Res<serde_json::Value>),
     Recordings(Res<Vec<PmrRecording>>),
@@ -177,6 +181,8 @@ pub struct App {
     mesh: Option<Vec<MeshStatus>>,
     mesh_tekst: String,
     mesh_ververs: f64,
+    mumble: Option<MumbleStatus>,
+    mumble_ververs: f64,
     /// per gateway in de instellingen: [groepen, namen]
     mesh_cfg_tekst: Vec<[String; 2]>,
     recordings: Vec<PmrRecording>,
@@ -287,6 +293,8 @@ impl App {
             objecten_gevraagd: false,
             mesh_tekst: String::new(),
             mesh_ververs: 0.0,
+            mumble: None,
+            mumble_ververs: 0.0,
             mesh_cfg_tekst: vec![],
             recordings: vec![],
             luister: None,
@@ -341,6 +349,7 @@ impl App {
             Tab::Instellingen => n.get("/api/config", Msg::Config),
             Tab::Api => n.get("/api/tokens", Msg::Tokens),
             Tab::Mesh => n.get("/api/mesh", Msg::Mesh),
+            Tab::Spraak => n.get("/api/mumble", Msg::Mumble),
             Tab::Pmr => {
                 n.get("/api/pmr/status", Msg::PmrStatus);
                 n.get("/api/pmr/recordings", Msg::Recordings);
@@ -496,6 +505,7 @@ impl App {
                 Msg::Config(r) => match r {
                     Ok(c) => {
                         self.config_tekst.insert("extra_names", c.extra_names.join(", "));
+                        self.config_tekst.insert("mumble_kanalen", c.mumble.kanalen.join(", "));
                         self.config_tekst.insert("channels", c.pmr.channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", "));
                         self.mesh_cfg_tekst = c.meshtastic.iter().map(mesh_cfg_tekst).collect();
                         self.config = Some(c);
@@ -545,6 +555,11 @@ impl App {
                 Msg::Objecten(r) => {
                     if let Ok(g) = r {
                         self.veld_objecten.extend(kaart::veld_objecten(&g));
+                    }
+                }
+                Msg::Mumble(r) => {
+                    if let Ok(m) = r {
+                        self.mumble = Some(m);
                     }
                 }
                 Msg::Mesh(r) => match r {
@@ -1145,6 +1160,73 @@ impl App {
         });
     }
 
+    /// Spraak (ingebouwde Mumble-server): kanalen, wie er in zit en wie praat; hoe je verbindt.
+    fn spraak_tab(&mut self, ui: &mut egui::Ui) {
+        let nu = ui.input(|i| i.time);
+        if nu - self.mumble_ververs > 2.0 {
+            self.mumble_ververs = nu;
+            self.ververs(Tab::Spraak);
+        }
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+        ui.heading("🎧 Spraak (Mumble)");
+        let Some(m) = self.mumble.clone() else {
+            ui.label("laden…");
+            return;
+        };
+        if !m.enabled {
+            ui.label("De spraakserver staat uit. Zet hem aan onder ⚙ Instellingen → 🎧 Spraak (Mumble) en herstart de server.");
+            return;
+        }
+        let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Verbinden met");
+            ui.label(RichText::new("Mumla").strong());
+            ui.label("(Android) of");
+            ui.label(RichText::new("Mumble").strong());
+            ui.label(format!("(iPhone, pc): server {}, poort {}, je callsign en PewPatrol-wachtwoord.", m.host, m.port));
+            if !me.is_empty() && ui.button("🎧 Openen in Mumla/Mumble").on_hover_text("Op de telefoon: opent de app met deze server").clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("mumble://{me}@{}:{}/?title=PewPatrol&version=1.2.0", m.host, m.port)));
+            }
+        });
+        ui.label(RichText::new("Teamkanalen zijn alleen voor de leden van die groep. Onder PMR446 hoor je de portofoons live mee (alleen luisteren). Met \"meeluisteren\" (Mumble 1.4+) volg je een PMR-kanaal vanuit je teamkanaal.").small().weak());
+        ui.separator();
+        let aantal: usize = m.kanalen.iter().map(|k| k.gebruikers.iter().filter(|g| !g.bot).count()).sum();
+        ui.label(format!("{aantal} verbonden"));
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            fn boom(ui: &mut egui::Ui, alle: &[MumbleKanaal], ouder: Option<u32>, diepte: usize) {
+                for k in alle.iter().filter(|k| k.parent == ouder) {
+                    ui.horizontal(|ui| {
+                        ui.add_space(diepte as f32 * 18.0);
+                        let icoon = if k.pmr.is_some() { "📻" } else if ouder.is_none() { "🏠" } else { "#" };
+                        ui.label(RichText::new(format!("{icoon} {}", k.naam)).strong());
+                        if let Some(c) = k.pmr {
+                            ui.label(RichText::new(format!("{:.5} MHz", 446.00625 + (c as f64 - 1.0) * 0.0125)).small().weak());
+                        }
+                    });
+                    for g in &k.gebruikers {
+                        ui.horizontal(|ui| {
+                            ui.add_space(diepte as f32 * 18.0 + 22.0);
+                            let (icoon, kleur) = if g.praat {
+                                ("🔊", Color32::LIGHT_GREEN)
+                            } else if g.deaf {
+                                ("🔇", Color32::GRAY)
+                            } else if g.mute {
+                                ("🎙̸", Color32::GRAY)
+                            } else {
+                                ("•", ui.visuals().text_color())
+                            };
+                            ui.label(RichText::new(icoon).color(kleur));
+                            let t = RichText::new(&g.naam).color(kleur);
+                            ui.label(if g.bot { t.italics() } else { t });
+                        });
+                    }
+                    boom(ui, alle, Some(k.id), diepte + 1);
+                }
+            }
+            boom(ui, &m.kanalen, None, 0);
+        });
+    }
+
     fn mesh_tab(&mut self, ui: &mut egui::Ui) {
         // elke 5 s verversen zolang de tab open is
         let nu = ui.input(|i| i.time);
@@ -1470,6 +1552,28 @@ impl App {
                     ui.end_row();
                 });
             });
+            egui::CollapsingHeader::new("🎧 Spraak (Mumble)").show(ui, |ui| {
+                ui.label(RichText::new("Ingebouwde Mumble-server: Mumla (Android) en Mumble (iPhone/pc) loggen in met het PewPatrol-account.").weak());
+                ui.checkbox(&mut c.mumble.enabled, "spraakserver aan");
+                egui::Grid::new("cfg-mumble").num_columns(2).show(ui, |ui| {
+                    veld(ui, "poort", "ip:poort, standaard 0.0.0.0:64738 (TCP; spraak gaat over dezelfde verbinding)", &mut c.mumble.listen);
+                    veld(ui, "welkomsttekst", "Zien spelers na het verbinden", &mut c.mumble.welcome);
+                    let t = self.config_tekst.entry("mumble_kanalen").or_default();
+                    veld(ui, "vaste kanalen", "Komma-gescheiden, voor iedereen (bijv. Algemeen, Briefing)", t);
+                    ui.label("Commandopost");
+                    ui.checkbox(&mut c.mumble.commandopost, "kanaal voor beheerders en groep *");
+                    ui.end_row();
+                    ui.label("teamkanalen");
+                    ui.checkbox(&mut c.mumble.groep_kanalen, "één kanaal per groep (alleen voor leden)");
+                    ui.end_row();
+                    ui.label("PMR-kanalen");
+                    ui.checkbox(&mut c.mumble.pmr_kanalen, "portofoons live meeluisteren (als de PMR-ontvanger aan staat)");
+                    ui.end_row();
+                    ui.label("PMR-bitrate");
+                    ui.add(egui::DragValue::new(&mut c.mumble.pmr_bitrate).range(6000..=64000).speed(500.0).suffix(" bit/s"));
+                    ui.end_row();
+                });
+            });
             egui::CollapsingHeader::new("📶 Meshtastic (LoRa)").show(ui, |ui| {
                 ui.label(RichText::new("Eén node per gateway, via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (node met wifi, meshtasticd op Linux/Flipper One).").weak());
                 let mut weg = None;
@@ -1532,6 +1636,11 @@ impl App {
             opslaan = ui.button(RichText::new("💾 Opslaan").strong()).clicked();
         });
         c.extra_names = groepen(self.config_tekst.get("extra_names").map(String::as_str).unwrap_or(""));
+        c.mumble.kanalen = self
+            .config_tekst
+            .get("mumble_kanalen")
+            .map(|t| t.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+            .unwrap_or_default();
         for (m, t) in c.meshtastic.iter_mut().zip(&self.mesh_cfg_tekst) {
             m.groups = groepen(&t[0]);
             m.names = t[1]
@@ -1757,6 +1866,13 @@ impl App {
                             if ui.button("🔗 Openen").clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(k.link.clone()));
                             }
+                            if let Some(m) = &k.mumble {
+                                ui.add_space(6.0);
+                                ui.label(RichText::new("Spraak: op de koppelpagina staat ook een knop voor Mumla/Mumble.").small().weak());
+                                if ui.small_button("🎧 mumble-link kopiëren").clicked() {
+                                    ui.ctx().copy_text(m.clone());
+                                }
+                            }
                         });
                     });
                 }
@@ -1877,6 +1993,7 @@ impl eframe::App for App {
                 Tab::Commandopost => self.commandopost_tab(ui),
                 Tab::Pmr => self.pmr_tab(ui),
                 Tab::Mesh => self.mesh_tab(ui),
+                Tab::Spraak => self.spraak_tab(ui),
                 Tab::Instellingen => self.instellingen_tab(ui),
                 Tab::Api => self.api_tab(ui),
                 Tab::Account => self.account_tab(ui),

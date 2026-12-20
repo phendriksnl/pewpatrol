@@ -165,6 +165,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/kaartpakketten/{slug}/objecten", get(kaart_objecten))
         .route("/api/kaartpakketten/{slug}/publiceer", post(kaart_publiceer))
         .route("/api/mesh", get(mesh_status))
+        .route("/api/mumble", get(mumble_status))
         .route("/api/mesh/send", post(mesh_send))
         .route("/api/pmr/status", get(pmr_status))
         .route("/api/pmr/recordings", get(pmr_recordings))
@@ -414,6 +415,7 @@ fn koppeling(app: &App, headers: &HeaderMap, username: &str, code: &str, exp: i6
         itak_qr: crate::package::itak_qr(app),
         link: format!("{}/koppel/{code}", web_basis(app, headers)),
         publiek_cert: app.cfg.ca.public_cert.is_some(),
+        mumble: mumble_link(app, username),
     }
 }
 
@@ -537,6 +539,7 @@ async fn koppel_pagina(State(app): State<Arc<App>>, headers: HeaderMap, Path(cod
 <p class=zwak>Of met QR: iTAK → Settings → Network → Servers → <b>+</b> → <b>Scan QR</b>, scan deze code en vul bij de vraag om inloggegevens gebruikersnaam <code>{user}</code> en als wachtwoord de koppelcode <code>{code}</code> in.</p>
 <div class=rij>{itak_svg}</div>{qr_waarschuwing}</div>
 
+{spraak}
 <div class=kaart><h2>⌨ Met de hand (ATAK, iTAK, WinTAK)</h2>
 <p>Server <code>{server}</code> · poort <code>{poort}</code> · protocol <b>SSL/TLS</b> · <i>Enroll for client certificate</i> / <i>Use authentication</i> aan<br>
 Gebruikersnaam <code>{user}</code> · wachtwoord: je PewPatrol-wachtwoord of koppelcode <code>{code}</code></p></div>
@@ -555,6 +558,20 @@ Gebruikersnaam <code>{user}</code> · wachtwoord: je PewPatrol-wachtwoord of kop
         itak_svg = qr_svg(&k.itak_qr),
         link_svg = qr_svg(&k.link),
         link = e(&k.link),
+        spraak = match &k.mumble {
+            Some(m) => format!(
+                r#"<div class=kaart><h2>🎧 Spraak (Mumble)</h2>
+<p>Installeer <b>Mumla</b> (Android, F-Droid/Play Store) of <b>Mumble</b> (iPhone, App Store) en tik op:</p>
+<p><a class=knop href="{m}">🎧 Openen in Mumla/Mumble</a></p>
+<p class=zwak>Of met de hand: server <code>{server}</code>, poort <code>{mp}</code>, gebruikersnaam <code>{user}</code>, wachtwoord: je PewPatrol-wachtwoord.
+Accepteer het certificaat als de app erom vraagt. Kanalen per team; onder <b>PMR446</b> hoor je de portofoons live mee. Zet push-to-talk aan.</p></div>"#,
+                m = e(m),
+                server = e(&k.server),
+                user = e(&k.username),
+                mp = e(app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738")),
+            ),
+            None => String::new(),
+        },
     );
     let mut r = ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], pagina("Telefoon koppelen", &inhoud)).into_response();
     r.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
@@ -1127,6 +1144,22 @@ async fn pmr_listen(State(app): State<Arc<App>>, Admin(_): Admin, Query(q): Quer
 }
 
 // ---------- Meshtastic ----------
+
+/// Spraakserver: kanalen en wie er in zit (iedereen die is ingelogd, ook kijkers).
+async fn mumble_status(State(app): State<Arc<App>>, Auth(_): Auth) -> Json<MumbleStatus> {
+    let poort = app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738").to_string();
+    Json(match &app.mumble {
+        Some(m) => MumbleStatus { host: app.cfg.hostname.clone(), port: poort, ..m.status() },
+        None => MumbleStatus { enabled: false, listen: app.cfg.mumble.listen.clone(), host: app.cfg.hostname.clone(), port: poort, kanalen: vec![] },
+    })
+}
+
+/// `mumble://naam@server:poort/?title=…`: Mumla (Android) en Mumble (iOS/desktop) openen dit als nieuwe server.
+pub fn mumble_link(app: &App, username: &str) -> Option<String> {
+    app.mumble.as_ref()?;
+    let poort = app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738");
+    Some(format!("mumble://{username}@{}:{poort}/?title=PewPatrol&version=1.2.0", app.cfg.hostname))
+}
 
 async fn mesh_status(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<pewpatrol_api::MeshStatus>> {
     Json(app.mesh.status())
