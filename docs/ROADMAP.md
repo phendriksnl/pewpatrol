@@ -31,6 +31,14 @@ Flipper One (crowdfunding nov 2026): RK3576 (4×A72 + 4×A53), 4–16 GB, Linux 
 - [ ] SDR-extra's: ADS-B (readsb/dump1090 → CoT `a-n-A`), AIS (AIS-catcher), en "RF-activiteit" als
   spelelement (welk PMR-kanaal en welke CTCSS-code een team gebruikt).
 
+## Team (afspreken)
+- [x] Veldenagenda (skirmincontrol, onecheckin, WooCommerce, vaste regel), datumprikker, bevestigen met
+  ATAK-bericht en kaartpakket, herinnering, aanmelden, carpool. Zie docs/TEAM.md.
+- [ ] iCal-feed per speler (bevestigde skirms in de telefoonagenda).
+- [ ] Uitrusting en chrono: replica's met joule per speler, naast de limiet van het veld; wie neemt wat mee.
+- [ ] Prikbord met "alert iedereen" (ATAK-chat, eventueel WhatsApp via CallMeBot of e-mail).
+- [ ] Pot: entree, BB's en benzine verdelen ("wie betaalt wie").
+
 ## 3. Spraak ("Mumble-achtig")
 - [x] PMR-kanalen live in de webapp (WebSocket PCM, WebAudio).
 - [x] Ingebouwde Mumble-server met login via de pewpatrol-accounts: kanalen per team, commandopost, en per

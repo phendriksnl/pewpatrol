@@ -797,3 +797,132 @@ pub struct PmrStatus {
     /// (kanaal, open, niveau dB)
     pub channels: Vec<(u8, bool, f32)>,
 }
+
+// ======================= team: skirmkalender, datumprikker, carpool =======================
+
+/// Keuzes in de datumprikker (beschikbaarheid), met gewicht voor de score.
+pub const BESCHIKBAAR: [(&str, &str, f32); 4] = [("voorkeur", "⭐ voorkeur", 1.5), ("kan", "✅ kan", 1.0), ("misschien", "❔ misschien", 0.4), ("nee", "❌ kan niet", -1.0)];
+/// Antwoorden bij een bevestigde skirm.
+pub const AANMELDING: [(&str, &str); 3] = [("ja", "✅ ik ga"), ("misschien", "❔ misschien"), ("nee", "❌ ik ga niet")];
+
+/// Een skirm(datum): opgehaald van de website van een veld of met de hand toegevoegd.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Skirm {
+    pub id: i64,
+    /// Slug van het kaartpakket van het veld (als dat er is).
+    pub veld: Option<String>,
+    /// Naam van het veld/de plek.
+    pub locatie: String,
+    pub titel: String,
+    /// Lokale tijd (Europe/Amsterdam), `YYYY-MM-DDTHH:MM`.
+    pub start: String,
+    pub eind: Option<String>,
+    /// Entree in euro.
+    pub prijs: Option<f64>,
+    /// Beschikbaarheid volgens het veld, bijv. "12 vrij" of "vol".
+    pub plekken: Option<String>,
+    /// Inschrijfpagina bij het veld.
+    pub url: Option<String>,
+    /// `handmatig`, `skirmincontrol`, `onecheckin`, `woocommerce` of `regel`.
+    pub bron: String,
+    /// `agenda` (alleen in de veldenagenda), `kandidaat` (in de datumprikker), `bevestigd` of `afgelast`.
+    pub status: String,
+    pub notitie: String,
+    pub voorgesteld_door: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub stemmen: Vec<SkirmStem>,
+    pub rijders: Vec<Rijder>,
+    /// Score uit de datumprikker (som van de gewichten).
+    pub score: f32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SkirmStem {
+    pub username: String,
+    /// `voorkeur`, `kan`, `misschien` of `nee`.
+    pub beschikbaar: Option<String>,
+    /// `ja`, `misschien` of `nee` (bij een bevestigde skirm).
+    pub aanmelding: Option<String>,
+    /// Heeft zich bij het veld ingeschreven (en betaald).
+    pub ingeschreven: bool,
+    /// Rijdt mee met deze bestuurder.
+    pub rijdt_mee: Option<String>,
+    pub opmerking: String,
+}
+
+/// Iemand die rijdt, met vrije plekken.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rijder {
+    pub username: String,
+    pub plekken: u32,
+    /// Vertrekplaats en -tijd, vrije tekst.
+    pub vertrek: String,
+}
+
+/// `GET /api/team`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TeamOverzicht {
+    pub skirms: Vec<Skirm>,
+    /// Teamleden (gebruikers zonder kijkrol).
+    pub leden: Vec<String>,
+    /// Wanneer de veldenagenda's voor het laatst zijn opgehaald, en per bron het resultaat.
+    pub opgehaald: Option<String>,
+    pub bronnen: Vec<SkirmBron>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SkirmBron {
+    pub naam: String,
+    pub aantal: usize,
+    pub fout: Option<String>,
+}
+
+/// `POST /api/team/skirms`: zelf een datum toevoegen.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SkirmNieuw {
+    pub veld: Option<String>,
+    pub locatie: String,
+    pub titel: String,
+    pub start: String,
+    pub eind: Option<String>,
+    pub prijs: Option<f64>,
+    pub url: Option<String>,
+    pub notitie: String,
+}
+
+/// `POST /api/team/skirms/{id}/stem`: eigen keuze (alleen de velden die meekomen veranderen).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StemVraag {
+    /// Lege string = keuze wissen.
+    pub beschikbaar: Option<String>,
+    pub aanmelding: Option<String>,
+    pub ingeschreven: Option<bool>,
+    /// Lege string = niet meer meerijden.
+    pub rijdt_mee: Option<String>,
+    pub opmerking: Option<String>,
+}
+
+/// `POST /api/team/skirms/{id}/rijder`: zelf rijden (0 plekken = niet meer rijden).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RijderVraag {
+    pub plekken: u32,
+    pub vertrek: String,
+}
+
+/// `POST /api/team/skirms/{id}/status`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SkirmStatusVraag {
+    pub status: String,
+    /// Bij bevestigen: bericht naar alle telefoons (ATAK-chat) en kaartpakket van het veld klaarzetten.
+    pub melden: bool,
+}

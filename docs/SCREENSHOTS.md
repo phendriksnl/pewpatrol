@@ -61,6 +61,14 @@ Bij de eerste start, zolang er nog geen beheerder is. Je hebt de code uit het lo
 ![Telefoon koppelen](screenshots/22-koppelen-atak.png)
 ![Koppelpagina](screenshots/21-koppelpagina.png)
 
+**Team**: de bevestigde skirm met aanmeldingen (✔ = ingeschreven bij het veld) en carpool, de datumprikker met per teamlid een keuze en de score, en de veldenagenda die de server zelf van de websites van de velden haalt.
+
+![Team: bevestigd](screenshots/24-team-bevestigd.png)
+
+![Team: datumprikker](screenshots/25-team-prikker.png)
+
+![Team: veldenagenda](screenshots/26-team-agenda.png)
+
 **Spraak**: de ingebouwde Mumble-server met kanalen per team en per PMR-kanaal. Je ziet wie er verbonden is en wie praat (🔊). Met een knop open je Mumla of Mumble op de telefoon.
 
 ![Spraak](screenshots/23-spraak.png)

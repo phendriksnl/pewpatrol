@@ -12,10 +12,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{channel, Receiver};
 use walkers::{HttpTiles, Map, MapMemory, Position};
 
+mod team;
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
 pub enum Tab {
     #[default]
     Kaart,
+    Team,
     Verbindingen,
     Spelers,
     Certificaten,
@@ -30,8 +33,9 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ADMIN: [Tab; 12] = [
+    const ADMIN: [Tab; 13] = [
         Tab::Kaart,
+        Tab::Team,
         Tab::Commandopost,
         Tab::Verbindingen,
         Tab::Spelers,
@@ -44,10 +48,11 @@ impl Tab {
         Tab::Api,
         Tab::Account,
     ];
-    const USER: [Tab; 3] = [Tab::Kaart, Tab::Spraak, Tab::Account];
+    const USER: [Tab; 4] = [Tab::Kaart, Tab::Team, Tab::Spraak, Tab::Account];
     fn naam(self) -> &'static str {
         match self {
             Tab::Kaart => "🗺 Kaart",
+            Tab::Team => "📅 Team",
             Tab::Verbindingen => "📡 Verbindingen",
             Tab::Spelers => "👥 Spelers",
             Tab::Certificaten => "🔐 Certificaten",
@@ -93,6 +98,7 @@ pub enum Msg {
     PmrStatus(Res<PmrStatus>),
     Mesh(Res<Vec<MeshStatus>>),
     Mumble(Res<MumbleStatus>),
+    Team(Res<TeamOverzicht>),
     Kaarten(Res<Vec<KaartKit>>),
     Objecten(Res<serde_json::Value>),
     Recordings(Res<Vec<PmrRecording>>),
@@ -183,6 +189,8 @@ pub struct App {
     mesh_ververs: f64,
     mumble: Option<MumbleStatus>,
     mumble_ververs: f64,
+    team: Option<TeamOverzicht>,
+    team_ui: team::TeamUi,
     /// per gateway in de instellingen: [groepen, namen]
     mesh_cfg_tekst: Vec<[String; 2]>,
     recordings: Vec<PmrRecording>,
@@ -295,6 +303,8 @@ impl App {
             mesh_ververs: 0.0,
             mumble: None,
             mumble_ververs: 0.0,
+            team: None,
+            team_ui: Default::default(),
             mesh_cfg_tekst: vec![],
             recordings: vec![],
             luister: None,
@@ -350,6 +360,7 @@ impl App {
             Tab::Api => n.get("/api/tokens", Msg::Tokens),
             Tab::Mesh => n.get("/api/mesh", Msg::Mesh),
             Tab::Spraak => n.get("/api/mumble", Msg::Mumble),
+            Tab::Team => n.get("/api/team", Msg::Team),
             Tab::Pmr => {
                 n.get("/api/pmr/status", Msg::PmrStatus);
                 n.get("/api/pmr/recordings", Msg::Recordings);
@@ -557,6 +568,10 @@ impl App {
                         self.veld_objecten.extend(kaart::veld_objecten(&g));
                     }
                 }
+                Msg::Team(r) => match r {
+                    Ok(t) => self.team = Some(t),
+                    Err(e) => self.melden(format!("team: {e}"), true, ctx),
+                },
                 Msg::Mumble(r) => {
                     if let Ok(m) = r {
                         self.mumble = Some(m);
@@ -1986,6 +2001,7 @@ impl eframe::App for App {
             }
             match self.v.tab {
                 Tab::Kaart => self.kaart_tab(ui),
+                Tab::Team => self.team_tab(ui),
                 Tab::Verbindingen => self.verbindingen_tab(ui),
                 Tab::Spelers => self.spelers_tab(ui),
                 Tab::Certificaten => self.certificaten_tab(ui),

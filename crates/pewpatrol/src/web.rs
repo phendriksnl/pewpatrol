@@ -108,15 +108,15 @@ impl FromRequestParts<Arc<App>> for Admin {
     }
 }
 
-fn err(code: StatusCode, msg: impl Into<String>) -> Response {
+pub(crate) fn err(code: StatusCode, msg: impl Into<String>) -> Response {
     (code, Json(json!({"error": msg.into()}))).into_response()
 }
 
-fn bad(e: impl std::fmt::Display) -> Response {
+pub(crate) fn bad(e: impl std::fmt::Display) -> Response {
     err(StatusCode::BAD_REQUEST, e.to_string())
 }
 
-fn ok() -> Response {
+pub(crate) fn ok() -> Response {
     Json(json!({"ok": true})).into_response()
 }
 
@@ -179,6 +179,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/ManageEmergency/deleteEmergency", delete(fts_delete_emergency))
         .route("/ManageEmergency/getEmergency", get(fts_get_emergency))
         .route("/ManagePresence/postPresence", post(fts_presence))
+        .merge(crate::team::routes())
         .fallback(get(asset))
         .with_state(app.clone());
     if app.cfg.web.marti_anonymous {

@@ -112,6 +112,12 @@ impl Db {
         Ok(Db { conn: Arc::new(Mutex::new(conn)) })
     }
 
+    /// Directe toegang voor modules met eigen tabellen (team).
+    pub fn met<R>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<R>) -> anyhow::Result<R> {
+        let c = self.conn.lock().unwrap();
+        Ok(f(&c)?)
+    }
+
     #[cfg(test)]
     pub fn memory() -> Db {
         let conn = Connection::open_in_memory().unwrap();

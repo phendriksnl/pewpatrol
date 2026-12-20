@@ -16,6 +16,7 @@ mod mumble;
 mod package;
 mod pmr;
 mod stream;
+mod team;
 mod tls;
 mod veldkit;
 mod web;
@@ -272,6 +273,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
     };
     let mumble = (cfg.mumble.enabled && enabled(&cfg.mumble.listen).is_some())
         .then(|| mumble::Mumble::new(cfg.mumble.clone(), db.clone(), &pmr_kanalen));
+    db.met(|c| c.execute_batch(team::SCHEMA))?;
     Ok(Arc::new(App {
         cfg,
         cfg_path,
@@ -349,6 +351,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             tokio::spawn(m.clone().pmr_brug(app.pmr.audio.subscribe()));
         }
         tasks.spawn(housekeeping(app.clone()));
+        tokio::spawn(team::achtergrond(app.clone()));
         tracing::info!("PewPatrol {} draait als {}", env!("CARGO_PKG_VERSION"), app.cfg.hostname);
 
         let restart = tokio::select! {
