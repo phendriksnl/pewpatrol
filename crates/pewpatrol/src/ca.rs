@@ -141,7 +141,9 @@ impl Ca {
                 .and_then(|p| pem_to_der(&p).ok())
                 .and_then(|d| {
                     let (_, c) = x509_parser::parse_x509_certificate(&d).ok()?;
-                    Some(c.validity().not_after.timestamp() - OffsetDateTime::now_utc().unix_timestamp() > 30 * 86400)
+                    let v = c.validity();
+                    let ios_ok = v.not_after.timestamp() - v.not_before.timestamp() <= 825 * 86400;
+                    Some(ios_ok && v.not_after.timestamp() - OffsetDateTime::now_utc().unix_timestamp() > 30 * 86400)
                 })
                 .unwrap_or(false);
         if fresh {
@@ -154,7 +156,8 @@ impl Ca {
         p.key_usages = vec![KeyUsagePurpose::DigitalSignature, KeyUsagePurpose::KeyEncipherment];
         p.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth, ExtendedKeyUsagePurpose::ClientAuth];
         p.not_before = OffsetDateTime::now_utc() - Duration::days(1);
-        p.not_after = OffsetDateTime::now_utc() + Duration::days(825);
+        // iOS (iTAK) weigert servercertificaten die langer dan 825 dagen geldig zijn (van not_before tot not_after)
+        p.not_after = OffsetDateTime::now_utc() + Duration::days(800);
         p.serial_number = Some(random_serial().0);
         let c = p.signed_by(&key, &self.cert, &self.key)?;
         write_private(&self.server_key_path(), &key.serialize_pem())?;

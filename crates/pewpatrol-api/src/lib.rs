@@ -24,6 +24,8 @@ pub struct Config {
     pub pmr: Pmr,
     /// Meshtastic-gateways (LoRa): `[[meshtastic]]`, één per node.
     pub meshtastic: Vec<Meshtastic>,
+    /// Ingebouwde Mumble-server (spraak, ook de PMR-kanalen).
+    pub mumble: Mumble,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -107,6 +109,7 @@ impl Default for Config {
             web: Web::default(),
             pmr: Pmr::default(),
             meshtastic: vec![],
+            mumble: Mumble::default(),
         }
     }
 }
@@ -250,6 +253,72 @@ pub struct MeshNode {
 pub struct MeshSend {
     pub gateway: Option<String>,
     pub text: String,
+}
+
+/// Ingebouwde Mumble-server: spraak voor ATAK-spelers via Mumla (Android), Mumble (iOS/desktop) of de
+/// Mumble-plugin. Inloggen met het pewpatrol-account (callsign + wachtwoord).
+/// Kanalen: de vaste kanalen, één per groep (alleen voor leden) en onder "PMR446" één per PMR-kanaal,
+/// waarin de ontvangen portofoonaudio live te horen is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mumble {
+    pub enabled: bool,
+    /// TCP (spraak gaat getunneld over TCP; UDP is niet nodig).
+    pub listen: String,
+    pub welcome: String,
+    /// Vaste kanalen voor iedereen.
+    pub kanalen: Vec<String>,
+    /// Kanaal "Commandopost" voor beheerders en groep `*`.
+    pub commandopost: bool,
+    /// Per groep een kanaal (alleen leden en `*` mogen erin).
+    pub groep_kanalen: bool,
+    /// PMR-kanalen als Mumble-kanalen (als de PMR-ontvanger aan staat).
+    pub pmr_kanalen: bool,
+    /// Bitrate van de PMR-audio in bit/s (Opus).
+    pub pmr_bitrate: u32,
+    pub max_bandwidth: u32,
+}
+
+impl Default for Mumble {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            listen: "0.0.0.0:64738".into(),
+            welcome: "Welkom bij PewPatrol. Kies je teamkanaal; onder PMR446 hoor je de portofoons live mee.".into(),
+            kanalen: vec!["Algemeen".into()],
+            commandopost: true,
+            groep_kanalen: true,
+            pmr_kanalen: true,
+            pmr_bitrate: 16000,
+            max_bandwidth: 72000,
+        }
+    }
+}
+
+/// `GET /api/mumble`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MumbleStatus {
+    pub enabled: bool,
+    pub listen: String,
+    pub kanalen: Vec<MumbleKanaal>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MumbleKanaal {
+    pub id: u32,
+    pub parent: Option<u32>,
+    pub naam: String,
+    pub pmr: Option<u8>,
+    pub gebruikers: Vec<MumbleGebruiker>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MumbleGebruiker {
+    pub naam: String,
+    pub praat: bool,
+    pub mute: bool,
+    pub deaf: bool,
+    pub bot: bool,
 }
 
 /// Kaartpakket voor één veld (`GET /api/kaartpakketten`): data package met offline luchtfoto,
@@ -550,6 +619,39 @@ pub struct UpdateUser {
     pub role: Option<String>,
     pub groups: Option<Vec<String>>,
     pub active: Option<bool>,
+}
+
+/// Antwoord van `POST /api/koppel`: een koppelcode met alles om een telefoon te verbinden.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Koppeling {
+    pub username: String,
+    /// Eenmalige code: werkt als wachtwoord bij inschrijven en in de link.
+    pub code: String,
+    /// Verloopt (RFC 3339).
+    pub verloopt: String,
+    pub keer: i64,
+    pub server: String,
+    pub poort: String,
+    /// `tak://com.atakmap.app/enroll?...` met de code (QR in ATAK of tikken op Android).
+    pub atak_qr: String,
+    /// "PewPatrol,host,8089,SSL" (QR in iTAK).
+    pub itak_qr: String,
+    /// Openbare pagina om door te sturen: https://server/koppel/<code>.
+    pub link: String,
+    /// Inschrijven via QR werkt zonder vooraf geïnstalleerde CA alleen met een publiek certificaat op 8446.
+    pub publiek_cert: bool,
+}
+
+/// `POST /api/koppel`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KoppelVraag {
+    /// Leeg = jezelf; een ander alleen als beheerder.
+    pub username: String,
+    /// Geldig (uren), standaard 24.
+    pub uren: Option<i64>,
+    /// Aantal keer te gebruiken, standaard 3.
+    pub keer: Option<i64>,
 }
 
 /// Antwoord bij aanmaken/wachtwoord resetten: wachtwoord en inschrijflinks, één keer.

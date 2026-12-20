@@ -56,6 +56,11 @@ Bij de eerste start, zolang er nog geen beheerder is. Je hebt de code uit het lo
 ![Kaartpakketten](screenshots/18-kaartpakketten.png)
 ![Kaart met veldobjecten](screenshots/20-kaart-veldobjecten.png)
 
+**Telefoon koppelen**: QR-codes voor ATAK en iTAK met een eenmalige koppelcode, en een link om door te sturen. De koppelpagina werkt op de telefoon zonder inloggen.
+
+![Telefoon koppelen](screenshots/22-koppelen-atak.png)
+![Koppelpagina](screenshots/21-koppelpagina.png)
+
 **Instellingen**: alle instellingen van `pewpatrol.toml`. Na opslaan herstart je de server vanuit de webapp.
 
 ![Instellingen](screenshots/15-instellingen.png)

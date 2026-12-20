@@ -67,6 +67,12 @@ CREATE TABLE IF NOT EXISTS sessions (
     username   TEXT NOT NULL,
     expires    TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS koppelcodes (
+    hash       TEXT PRIMARY KEY,                  -- sha256 van de code
+    username   TEXT NOT NULL,
+    expires    INTEGER NOT NULL,                  -- unix-tijd
+    uses       INTEGER NOT NULL                   -- nog over
+);
 CREATE TABLE IF NOT EXISTS api_tokens (
     hash       TEXT PRIMARY KEY,                  -- sha256 van het token
     name       TEXT NOT NULL,
@@ -459,6 +465,56 @@ impl Db {
     pub fn delete_api_token(&self, name: &str) -> bool {
         self.c().execute("DELETE FROM api_tokens WHERE name=?1", params![name]).unwrap_or(0) > 0
     }
+    // ---------- koppelcodes ----------
+    // Eenmalige code om een telefoon te koppelen (QR, link): werkt als wachtwoord bij inschrijven en geeft
+    // toegang tot de verbindingspakketten op /koppel/<code>. Beperkt in tijd en aantal keer.
+
+    pub fn new_koppelcode(&self, username: &str, hours: i64, uses: i64) -> anyhow::Result<(String, i64)> {
+        use rand::Rng;
+        const W: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+        let mut r = rand::thread_rng();
+        let code: String = (0..14).map(|i| if i == 4 || i == 9 { '-' } else { W[r.gen_range(0..W.len())] as char }).collect();
+        let exp = chrono::Utc::now().timestamp() + hours * 3600;
+        let c = self.c();
+        c.execute("DELETE FROM koppelcodes WHERE expires < ?1 OR uses <= 0", params![chrono::Utc::now().timestamp()])?;
+        c.execute(
+            "INSERT INTO koppelcodes(hash,username,expires,uses) VALUES(?1,?2,?3,?4)",
+            params![sha256_hex(code.as_bytes()), username, exp, uses],
+        )?;
+        Ok((code, exp))
+    }
+
+    /// Gebruiker bij een geldige code (niet verlopen, nog bruikbaar, account actief, geen kijker).
+    pub fn koppelcode_user(&self, code: &str) -> Option<User> {
+        let code = code.trim().to_lowercase();
+        let name: String = self
+            .c()
+            .query_row(
+                "SELECT username FROM koppelcodes WHERE hash=?1 AND expires>=?2 AND uses>0",
+                params![sha256_hex(code.as_bytes()), chrono::Utc::now().timestamp()],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()?;
+        self.user(&name).filter(|u| u.active && !u.is_viewer())
+    }
+
+    pub fn use_koppelcode(&self, code: &str) {
+        let code = code.trim().to_lowercase();
+        let _ = self.c().execute("UPDATE koppelcodes SET uses=uses-1 WHERE hash=?1", params![sha256_hex(code.as_bytes())]);
+    }
+
+    pub fn koppelcode_info(&self, code: &str) -> Option<(String, i64, i64)> {
+        let code = code.trim().to_lowercase();
+        self.c()
+            .query_row("SELECT username,expires,uses FROM koppelcodes WHERE hash=?1", params![sha256_hex(code.as_bytes())], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .optional()
+            .ok()
+            .flatten()
+    }
 }
 
 pub fn random_token() -> String {
@@ -483,6 +539,25 @@ pub fn valid_username(u: &str) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn koppelcode_beperkt() {
+        let db = Db::memory();
+        db.add_user("viper", "geheim123", "user", &["Blauw".into()]).unwrap();
+        db.add_user("kijk", "geheim123", "kijker", &[]).unwrap();
+        let (code, _) = db.new_koppelcode("viper", 24, 2).unwrap();
+        assert_eq!(code.len(), 14);
+        assert_eq!(db.koppelcode_user(&code.to_uppercase()).unwrap().username, "viper");
+        db.use_koppelcode(&code);
+        assert!(db.koppelcode_user(&code).is_some());
+        db.use_koppelcode(&code);
+        assert!(db.koppelcode_user(&code).is_none(), "op na 2×");
+        let (verlopen, _) = db.new_koppelcode("viper", -1, 3).unwrap();
+        assert!(db.koppelcode_user(&verlopen).is_none());
+        let (k, _) = db.new_koppelcode("kijk", 24, 3).unwrap();
+        assert!(db.koppelcode_user(&k).is_none(), "kijkers niet");
+        assert!(db.koppelcode_user("onzin").is_none());
+    }
+
     use super::*;
 
     #[test]
@@ -510,4 +585,5 @@ mod tests {
         db.delete_user("rick").unwrap();
         assert!(db.session_user(&t).is_none());
     }
+
 }

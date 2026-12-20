@@ -32,13 +32,23 @@ fn err(code: StatusCode, msg: impl Into<String>) -> Response {
     (code, Json(json!({"success": false, "error": msg.into()}))).into_response()
 }
 
-fn basic_auth(app: &App, headers: &HeaderMap) -> Option<String> {
+/// Inschrijven: gebruikersnaam + wachtwoord, of gebruikersnaam + koppelcode (QR/link). Geeft (gebruiker, code).
+/// Hoofdletters in de naam mogen (iOS zet vaak een hoofdletter vooraan).
+fn basic_auth_code(app: &App, headers: &HeaderMap) -> Option<(String, Option<String>)> {
     let h = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let b = h.strip_prefix("Basic ").or_else(|| h.strip_prefix("basic "))?;
     let dec = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(b.trim()).ok()?).ok()?;
     let (u, p) = dec.split_once(':')?;
+    let u = u.trim();
     // kijkers krijgen geen certificaat
-    app.db.verify(u, p).filter(|u| !u.is_viewer()).map(|u| u.username)
+    if let Some(user) = app.db.verify(u, p).or_else(|| app.db.verify(&u.to_lowercase(), p)).filter(|u| !u.is_viewer()) {
+        return Some((user.username, None));
+    }
+    app.db.koppelcode_user(p).filter(|k| k.username.eq_ignore_ascii_case(u)).map(|k| (k.username, Some(p.to_string())))
+}
+
+fn basic_auth(app: &App, headers: &HeaderMap) -> Option<String> {
+    basic_auth_code(app, headers).map(|(u, _)| u)
 }
 
 fn base_url(app: &App, headers: &HeaderMap, scheme: &str, default_port: &str) -> String {
@@ -82,7 +92,7 @@ async fn sign_client_v1(State(app): State<Arc<App>>, headers: HeaderMap) -> Resp
 }
 
 async fn sign_client_v2(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Q, body: Bytes) -> Response {
-    let Some(user) = basic_auth(&app, &headers) else {
+    let Some((user, code)) = basic_auth_code(&app, &headers) else {
         tracing::warn!("inschrijving geweigerd: fout wachtwoord");
         return StatusCode::UNAUTHORIZED.into_response();
     };
@@ -95,7 +105,10 @@ async fn sign_client_v2(State(app): State<Arc<App>>, headers: HeaderMap, Query(q
             return err(StatusCode::BAD_REQUEST, format!("{e:#}"));
         }
     };
-    tracing::info!("certificaat {} uitgegeven aan {user} (uid {:?})", issued.serial, uid);
+    tracing::info!("certificaat {} uitgegeven aan {user} (uid {:?}{})", issued.serial, uid, if code.is_some() { ", koppelcode" } else { "" });
+    if let Some(c) = code {
+        app.db.use_koppelcode(&c);
+    }
     let signed = Ca::strip_pem(&issued.cert_pem);
     let ca = Ca::strip_pem(&app.ca.ca_pem);
     let accept = headers.get(header::ACCEPT).and_then(|a| a.to_str().ok()).unwrap_or("");
@@ -260,7 +273,8 @@ async fn mission_upload(State(app): State<Arc<App>>, peer: Option<Extension<Peer
     let Some(data) = data else { return err(StatusCode::BAD_REQUEST, "geen bestand") };
     let name = safe_name(&fname.unwrap_or_else(|| "datapackage.zip".into()));
     let mime = if name.ends_with(".zip") { "application/x-zip-compressed" } else { "application/octet-stream" };
-    match store_file(&app, &data, &name, mime, user.as_deref(), q.get("creatorUid").map(String::as_str), "missionpackage") {
+    let creator = q.get("creatorUid").or_else(|| q.get("CreatorUid")).map(String::as_str); // iTAK: CreatorUid
+    match store_file(&app, &data, &name, mime, user.as_deref(), creator, "missionpackage") {
         Ok(hash) => {
             if q.get("hash").is_some_and(|h| !h.eq_ignore_ascii_case(&hash)) {
                 tracing::warn!("hash van {name} wijkt af van wat de client opgaf");
@@ -304,8 +318,9 @@ pub async fn content(State(app): State<Arc<App>>, Query(q): Q) -> Response {
     }
 }
 
-/// Zoals TAK Server. ATAK (MissionPackageQueryResult) leest `PrimaryKey` met `getInt` en verwerpt bij een
-/// fout de héle lijst; `SubmissionDateTime` met milliseconden. Geen `null`-velden.
+/// Zoals TAK Server/OTS (getallen als tekst). ATAK (MissionPackageQueryResult) leest `PrimaryKey` met `getInt`
+/// (tekst met cijfers mag) en verwerpt bij een fout de héle lijst; `SubmissionDateTime` met milliseconden.
+/// Geen `null`-velden.
 fn file_json(f: &crate::db::FileRow) -> serde_json::Value {
     let pk = i64::from_str_radix(f.hash.get(..7).unwrap_or("0"), 16).unwrap_or(0);
     let tijd = match f.created.strip_suffix('Z') {
@@ -313,11 +328,12 @@ fn file_json(f: &crate::db::FileRow) -> serde_json::Value {
         _ => f.created.clone(),
     };
     json!({
-        "UID": f.hash, "Name": f.name, "Hash": f.hash, "PrimaryKey": pk, "SubmissionDateTime": tijd,
+        "UID": f.hash, "Name": f.name, "Hash": f.hash, "PrimaryKey": pk.to_string(), "SubmissionDateTime": tijd,
         "SubmissionUser": f.uploader.clone().unwrap_or_else(|| "anonymous".into()),
         "CreatorUid": f.creator_uid.clone().unwrap_or_else(|| "PEWPATROL-HQ".into()),
-        "Keywords": if f.keywords.is_empty() { "missionpackage".to_string() } else { f.keywords.clone() },
-        "MIMEType": f.mime, "Size": f.size, "Expiration": -1, "Tool": f.tool
+        // als array, zoals TAK Server (iTAK); ATAK leest het met getString en dat gaat ook goed
+        "Keywords": [if f.keywords.is_empty() { "missionpackage".to_string() } else { f.keywords.clone() }],
+        "MIMEType": f.mime, "Size": f.size.to_string(), "Expiration": -1, "EXPIRATION": "-1", "Tool": f.tool
     })
 }
 
@@ -399,12 +415,14 @@ mod atak_tests {
             created: "2026-12-20T06:45:46Z".into(),
         };
         let j = file_json(&f);
-        let pk = j["PrimaryKey"].as_i64().expect("PrimaryKey moet een getal zijn");
+        // Android org.json getInt/getLong accepteert tekst met cijfers
+        let pk: i64 = j["PrimaryKey"].as_str().unwrap().parse().expect("PrimaryKey moet een getal zijn");
         assert!((0..=i32::MAX as i64).contains(&pk));
-        for k in ["UID", "Name", "Hash", "SubmissionDateTime", "SubmissionUser", "CreatorUid", "Keywords", "MIMEType"] {
+        for k in ["UID", "Name", "Hash", "SubmissionDateTime", "SubmissionUser", "CreatorUid", "MIMEType"] {
             assert!(j[k].as_str().is_some_and(|s| !s.is_empty()), "{k}");
         }
+        assert_eq!(j["Keywords"][0], "kaartpakket");
         assert_eq!(j["SubmissionDateTime"], "2026-12-20T06:45:46.000Z");
-        assert!(j["Size"].is_i64());
+        assert_eq!(j["Size"].as_str().unwrap().parse::<i64>().unwrap(), 16206295);
     }
 }

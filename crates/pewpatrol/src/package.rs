@@ -76,6 +76,20 @@ pub fn connection_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> 
     ])
 }
 
+/// iTAK-pakket (iPhone/iPad): config.pref en de twee .p12-bestanden in de root van de zip, zonder MANIFEST.
+/// Openen: deel de zip naar iTAK (Bestanden → delen → iTAK), of iTAK → Settings → Network → Servers → + →
+/// Upload Server Package. De paden `cert/...` in de prefs zoekt iTAK op bestandsnaam op.
+pub fn itak_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> {
+    let pw = &app.cfg.ca.p12_password;
+    let issued = app.ca.issue_client(&app.db, username)?;
+    let client = app.ca.client_p12(&issued, pw, username)?;
+    let trust = app.ca.truststore_p12(pw)?;
+    let p12_name = format!("{username}.p12");
+    let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
+    let pref = prefs(&format!("PewPatrol ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false);
+    zip(&[("config.pref", pref.as_bytes()), ("truststore.p12", &trust), (&p12_name, &client)])
+}
+
 /// Pakket zonder clientcertificaat: ATAK schrijft zichzelf in met gebruikersnaam en wachtwoord.
 pub fn enrollment_package(app: &App) -> anyhow::Result<Vec<u8>> {
     let pw = &app.cfg.ca.p12_password;
@@ -97,7 +111,13 @@ pub fn quick_connect(app: &App, username: &str, password: &str) -> String {
     format!("tak://com.atakmap.app/enroll?host={}&username={}&token={}", enc(&app.cfg.hostname), enc(username), enc(password))
 }
 
-/// iTAK-variant: "naam,host,poort,ssl" als QR-tekst (iTAK: Add Server → Scan QR).
+/// iTAK-variant: "naam,host,poort,SSL" als QR-tekst (iTAK: Settings → Network → Servers → + → Scan QR).
+/// Daarna vraagt iTAK gebruikersnaam en wachtwoord (of koppelcode) en schrijft zich in op 8446.
 pub fn itak_qr(app: &App) -> String {
+    // geen komma's in de naam: iTAK splitst op komma
     format!("PewPatrol,{},{},SSL", app.cfg.hostname, tls_port(app))
+}
+
+pub fn tls_poort(app: &App) -> String {
+    tls_port(app)
 }

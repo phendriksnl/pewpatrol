@@ -93,6 +93,7 @@ fn viewer_allowed(method: &axum::http::Method, path: &str) -> bool {
         && !path.starts_with("/api/tokens")
         && !path.starts_with("/api/files/")
         && !path.ends_with("/pakket")
+        && !path.ends_with("/itak")
 }
 
 impl FromRequestParts<Arc<App>> for Admin {
@@ -135,9 +136,15 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/users/{u}", delete(delete_user).patch(update_user))
         .route("/api/users/{u}/password", post(reset_password))
         .route("/api/users/{u}/package", get(user_package))
+        .route("/api/users/{u}/itak", get(user_itak))
+        .route("/api/me/itak", get(my_itak))
         .route("/api/me/package", get(my_package))
         .route("/api/me/password", post(my_password))
         .route("/api/enrollment-package", get(enrollment_package))
+        .route("/api/koppel", post(koppel_nieuw))
+        .route("/koppel/{code}", get(koppel_pagina))
+        .route("/koppel/{code}/atak.zip", get(koppel_atak))
+        .route("/koppel/{code}/itak.zip", get(koppel_itak))
         .route("/api/certs", get(certs))
         .route("/api/certs/{serial}/revoke", post(revoke))
         .route("/api/files", get(files).post(upload))
@@ -354,6 +361,205 @@ async fn my_package(State(app): State<Arc<App>>, Auth(u): Auth) -> Response {
         Ok(z) => zip_response(&format!("pewpatrol-{}.zip", u.username), z),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
+}
+
+async fn user_itak(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>) -> Response {
+    if a.is_viewer() {
+        return err(StatusCode::FORBIDDEN, "kijkers kunnen geen pakketten maken");
+    }
+    if app.db.user(&u).is_none() {
+        return err(StatusCode::NOT_FOUND, "onbekende gebruiker");
+    }
+    tracing::info!("{} maakt iTAK-pakket voor {u}", a.username);
+    match crate::package::itak_package(&app, &u) {
+        Ok(z) => zip_response(&format!("pewpatrol-{u}-itak.zip"), z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn my_itak(State(app): State<Arc<App>>, Auth(u): Auth) -> Response {
+    if u.username.starts_with("api:") || u.is_viewer() {
+        return bad("niet voor API-tokens of kijkers");
+    }
+    match crate::package::itak_package(&app, &u.username) {
+        Ok(z) => zip_response(&format!("pewpatrol-{}-itak.zip", u.username), z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+// ---------- telefoon koppelen (QR, link) ----------
+
+/// Basis-URL zoals de browser de server ziet (achter Caddy: X-Forwarded-Proto).
+fn web_basis(app: &App, headers: &HeaderMap) -> String {
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).map(str::to_string).unwrap_or_else(|| app.cfg.hostname.clone());
+    let proto = headers.get("x-forwarded-proto").and_then(|h| h.to_str().ok()).unwrap_or(if host.contains(':') { "http" } else { "https" });
+    format!("{proto}://{host}")
+}
+
+fn koppeling(app: &App, headers: &HeaderMap, username: &str, code: &str, exp: i64, keer: i64) -> Koppeling {
+    let enc = |s: &str| -> String {
+        s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+    };
+    Koppeling {
+        username: username.into(),
+        code: code.into(),
+        verloopt: chrono::DateTime::from_timestamp(exp, 0)
+            .unwrap_or_default()
+            .with_timezone(&chrono::Local)
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        keer,
+        server: app.cfg.hostname.clone(),
+        poort: crate::package::tls_poort(app),
+        atak_qr: format!("tak://com.atakmap.app/enroll?host={}&username={}&token={}", enc(&app.cfg.hostname), enc(username), enc(code)),
+        itak_qr: crate::package::itak_qr(app),
+        link: format!("{}/koppel/{code}", web_basis(app, headers)),
+        publiek_cert: app.cfg.ca.public_cert.is_some(),
+    }
+}
+
+async fn koppel_nieuw(State(app): State<Arc<App>>, headers: HeaderMap, Auth(u): Auth, Json(v): Json<KoppelVraag>) -> Response {
+    if u.is_viewer() || u.username.starts_with("api:") && v.username.is_empty() {
+        return err(StatusCode::FORBIDDEN, "kijkers kunnen geen telefoon koppelen");
+    }
+    let wie = if v.username.is_empty() { u.username.clone() } else { v.username.to_lowercase() };
+    if wie != u.username && !u.is_admin() {
+        return err(StatusCode::FORBIDDEN, "alleen beheerders kunnen een ander koppelen");
+    }
+    match app.db.user(&wie) {
+        Some(t) if t.active && !t.is_viewer() => {}
+        Some(_) => return bad("dit account is uitgezet of een kijker"),
+        None => return err(StatusCode::NOT_FOUND, "onbekende gebruiker"),
+    }
+    let uren = v.uren.unwrap_or(24).clamp(1, 24 * 14);
+    let keer = v.keer.unwrap_or(3).clamp(1, 20);
+    match app.db.new_koppelcode(&wie, uren, keer) {
+        Ok((code, exp)) => {
+            tracing::info!("{} maakt koppelcode voor {wie} ({uren} u, {keer}×)", u.username);
+            Json(koppeling(&app, &headers, &wie, &code, exp, keer)).into_response()
+        }
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+fn koppel_fout() -> Response {
+    let html = pagina(
+        "Link verlopen",
+        "<h1>Deze koppellink werkt niet meer</h1><p>Hij is verlopen of al te vaak gebruikt. Vraag een nieuwe aan de beheerder, of maak er zelf een in de webapp: <b>Mijn account → 📱 Telefoon koppelen</b>.</p>",
+    );
+    (StatusCode::NOT_FOUND, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
+}
+
+async fn koppel_pakket(app: Arc<App>, code: String, itak: bool) -> Response {
+    let Some(u) = app.db.koppelcode_user(&code) else { return koppel_fout() };
+    let r = if itak { crate::package::itak_package(&app, &u.username) } else { crate::package::connection_package(&app, &u.username) };
+    match r {
+        Ok(z) => {
+            app.db.use_koppelcode(&code);
+            tracing::info!("koppellink: {}-pakket voor {}", if itak { "iTAK" } else { "ATAK" }, u.username);
+            let naam = if itak { format!("pewpatrol-{}-itak.zip", u.username) } else { format!("pewpatrol-{}.zip", u.username) };
+            let mut r = zip_response(&naam, z);
+            r.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+            r
+        }
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn koppel_atak(State(app): State<Arc<App>>, Path(code): Path<String>) -> Response {
+    koppel_pakket(app, code, false).await
+}
+
+async fn koppel_itak(State(app): State<Arc<App>>, Path(code): Path<String>) -> Response {
+    koppel_pakket(app, code, true).await
+}
+
+/// QR-code als inline SVG.
+fn qr_svg(tekst: &str) -> String {
+    let Ok(code) = qrcode::QrCode::new(tekst.as_bytes()) else { return String::new() };
+    let w = code.width();
+    let kleuren = code.to_colors();
+    let mut pad = String::new();
+    for y in 0..w {
+        for x in 0..w {
+            if kleuren[y * w + x] == qrcode::Color::Dark {
+                pad.push_str(&format!("M{} {}h1v1h-1z", x + 4, y + 4));
+            }
+        }
+    }
+    let n = w + 8;
+    format!(r##"<svg class="qr" viewBox="0 0 {n} {n}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="{n}" height="{n}" fill="#fff"/><path d="{pad}" fill="#000"/></svg>"##)
+}
+
+fn pagina(titel: &str, inhoud: &str) -> String {
+    format!(
+        r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{titel} · PewPatrol</title><style>
+body{{font-family:system-ui,-apple-system,sans-serif;background:#16181c;color:#e6e6e6;margin:0;padding:16px;max-width:760px;margin:auto;line-height:1.45}}
+h1{{font-size:1.4em}} h2{{font-size:1.15em;margin-top:0}} a{{color:#7fb4ff}}
+.kaart{{background:#22252b;border-radius:10px;padding:14px 16px;margin:14px 0}}
+.knop{{display:inline-block;background:#2f6fde;color:#fff;text-decoration:none;padding:11px 16px;border-radius:8px;margin:4px 6px 4px 0;font-weight:600}}
+.knop.grijs{{background:#3a3e46}} .qr{{width:210px;height:210px;border-radius:6px}} .rij{{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}}
+code{{background:#30343b;padding:2px 6px;border-radius:4px;font-size:1.05em;user-select:all}} small,.zwak{{color:#9aa0a8}} .let{{color:#f0be3c}}
+ol{{padding-left:20px}} li{{margin:4px 0}}
+</style></head><body>{inhoud}</body></html>"#,
+        titel = crate::cot::esc(titel)
+    )
+}
+
+async fn koppel_pagina(State(app): State<Arc<App>>, headers: HeaderMap, Path(code): Path<String>) -> Response {
+    let Some(u) = app.db.koppelcode_user(&code) else { return koppel_fout() };
+    let (_, exp, keer) = app.db.koppelcode_info(&code).unwrap_or_default();
+    let k = koppeling(&app, &headers, &u.username, &code.trim().to_lowercase(), exp, keer);
+    let e = crate::cot::esc;
+    let verloopt = chrono::DateTime::from_timestamp(exp, 0)
+        .map(|d| d.with_timezone(&chrono::Local).format("%d-%m-%Y %H:%M").to_string())
+        .unwrap_or_default();
+    let qr_waarschuwing = if k.publiek_cert {
+        String::new()
+    } else {
+        "<p class=let>Lukt inschrijven via QR niet (certificaatfout)? Gebruik dan het pakket hierboven: dat werkt altijd.</p>".to_string()
+    };
+    let inhoud = format!(
+        r#"<h1>📱 Telefoon koppelen</h1>
+<p>Voor <b>{user}</b> op <b>{server}</b>. Deze link werkt tot {verloopt} en nog {keer}×. Stuur hem alleen naar {user} zelf.</p>
+
+<div class=kaart><h2>🤖 Android – ATAK</h2>
+<p><a class=knop href="atak.zip">📦 Verbindingspakket downloaden</a></p>
+<ol><li>Tik op de download en kies <b>Openen met ATAK</b> (of ATAK → ☰ → Import Manager → Local SD → het bestand).</li>
+<li>ATAK verbindt meteen; het groene bolletje rechtsonder betekent verbonden.</li></ol>
+<p class=zwak>Of laat ATAK zichzelf inschrijven: <a class="knop grijs" href="{atak_qr}">Openen in ATAK</a> of scan de QR in ATAK → Settings → Network → Quick Connect / Scan QR.</p>
+<div class=rij>{atak_svg}</div>{qr_waarschuwing}</div>
+
+<div class=kaart><h2>🍏 iPhone/iPad – iTAK</h2>
+<p><a class=knop href="itak.zip">📦 iTAK-pakket downloaden</a></p>
+<ol><li>Tik op de download; Safari zet hem in <b>Bestanden → Downloads</b>.</li>
+<li>Houd het bestand ingedrukt → <b>Deel</b> → <b>iTAK</b>. Of in iTAK: Settings → Network → Servers → <b>+</b> → <b>Upload Server Package</b> → kies het bestand.</li>
+<li>Wachtwoord van de certificaten (als iTAK erom vraagt): <code>{p12pw}</code></li></ol>
+<p class=zwak>Of met QR: iTAK → Settings → Network → Servers → <b>+</b> → <b>Scan QR</b>, scan deze code en vul bij de vraag om inloggegevens gebruikersnaam <code>{user}</code> en als wachtwoord de koppelcode <code>{code}</code> in.</p>
+<div class=rij>{itak_svg}</div>{qr_waarschuwing}</div>
+
+<div class=kaart><h2>⌨ Met de hand (ATAK, iTAK, WinTAK)</h2>
+<p>Server <code>{server}</code> · poort <code>{poort}</code> · protocol <b>SSL/TLS</b> · <i>Enroll for client certificate</i> / <i>Use authentication</i> aan<br>
+Gebruikersnaam <code>{user}</code> · wachtwoord: je PewPatrol-wachtwoord of koppelcode <code>{code}</code></p></div>
+
+<div class=kaart><h2>🔗 Doorsturen naar je telefoon</h2>
+<p>Open deze pagina op de telefoon: scan deze code met de camera.</p><div class=rij>{link_svg}</div>
+<p><small>{link}</small></p></div>
+<p class=zwak><small>PewPatrol · na gebruik kan de beheerder de link intrekken door het certificaat in te trekken.</small></p>"#,
+        user = e(&k.username),
+        server = e(&k.server),
+        poort = e(&k.poort),
+        code = e(&k.code),
+        p12pw = e(&app.cfg.ca.p12_password),
+        atak_qr = e(&k.atak_qr),
+        atak_svg = qr_svg(&k.atak_qr),
+        itak_svg = qr_svg(&k.itak_qr),
+        link_svg = qr_svg(&k.link),
+        link = e(&k.link),
+    );
+    let mut r = ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], pagina("Telefoon koppelen", &inhoud)).into_response();
+    r.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    r.headers_mut().insert("referrer-policy", "no-referrer".parse().unwrap());
+    r
 }
 
 async fn enrollment_package(State(app): State<Arc<App>>, Auth(_): Auth) -> Response {

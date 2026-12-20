@@ -2951,6 +2951,7 @@ dependencies = [
  "p12",
  "pewpatrol-api",
  "prost",
+ "qrcode",
  "rand 0.8.8",
  "rcgen",
  "roxmltree",

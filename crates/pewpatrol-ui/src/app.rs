@@ -84,6 +84,7 @@ pub enum Msg {
     Config(Res<Config>),
     ConfigSaved(Res<ConfigSaved>),
     Credentials(Res<Credentials>),
+    Koppel(Res<Koppeling>),
     Bulk(Res<BulkResult>),
     SetupDone(Res<SetupDone>),
     PmrStatus(Res<PmrStatus>),
@@ -154,6 +155,8 @@ pub struct App {
     config_tekst: HashMap<&'static str, String>,
     nieuw_token: (String, Option<String>),
     pub credentials: Vec<Credentials>,
+    /// Open venster "Telefoon koppelen" (QR's, link) en het gekozen tabblad (0 ATAK, 1 iTAK, 2 doorsturen).
+    koppeling: Option<(Koppeling, u8)>,
     nieuwe_speler: NewUser,
     groepen_tekst: HashMap<String, String>,
     bulk: Option<Players>,
@@ -268,6 +271,7 @@ impl App {
             config_tekst: HashMap::new(),
             nieuw_token: Default::default(),
             credentials: vec![],
+            koppeling: None,
             nieuwe_speler: NewUser { role: "user".into(), ..Default::default() },
             groepen_tekst: HashMap::new(),
             bulk: None,
@@ -503,6 +507,10 @@ impl App {
                         self.melden(s.message, false, ctx);
                         self.net.get("/api/status", Msg::Status);
                     }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Koppel(r) => match r {
+                    Ok(k) => self.koppeling = Some((k, 0)),
                     Err(e) => self.melden(e, true, ctx),
                 },
                 Msg::Credentials(r) => match r {
@@ -868,8 +876,14 @@ impl App {
                         if ui.small_button("🔑 nieuw wachtwoord").clicked() {
                             acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
                         }
-                        if ui.small_button("📦 verbindingspakket").on_hover_text("Zip met certificaat en instellingen: openen in ATAK (Import) en klaar").clicked() {
+                        if ui.small_button("📱 koppelen").on_hover_text("QR-codes voor ATAK en iTAK en een link om door te sturen (eenmalige code, 24 uur)").clicked() {
+                            acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
+                        }
+                        if ui.small_button("📦 ATAK").on_hover_text("Zip met certificaat en instellingen: openen in ATAK (Import) en klaar").clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/package", u.username))));
+                        }
+                        if ui.small_button("📦 iTAK").on_hover_text("Zip voor iPhone/iPad: delen naar iTAK of Servers → + → Upload Server Package").clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/itak", u.username))));
                         }
                         if u.username != me && ui.small_button(RichText::new("🗑").color(rood())).clicked() {
                             vraag = Some((u.username.clone(), format!("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", u.username)));
@@ -882,6 +896,8 @@ impl App {
         for (m, p, b, w) in acties {
             if m == "PASSWORD" {
                 self.net.post(&format!("/api/users/{p}/password"), serde_json::json!({}), Msg::Credentials);
+            } else if m == "KOPPEL" {
+                self.net.post("/api/koppel", serde_json::json!({"username": p}), Msg::Koppel);
             } else {
                 self.actie(&m, &p, b, &w, Some(Tab::Spelers));
             }
@@ -1579,8 +1595,22 @@ impl App {
         ui.heading(format!("👤 {}", me.username));
         ui.label(format!("rol {} · groepen {}", me.role, if me.groups.is_empty() { "__ANON__".into() } else { me.groups.join(", ") }));
         ui.add_space(8.0);
-        if ui.button("📦 Mijn verbindingspakket downloaden").on_hover_text("Openen op je telefoon in ATAK: Import → het zipbestand. Daarna ben je verbonden.").clicked() {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/package")));
+        if !me.is_viewer() {
+            if ui
+                .button(RichText::new("📱 Telefoon koppelen (QR / link)").strong())
+                .on_hover_text("QR-codes voor ATAK en iTAK, of een link om naar je telefoon te sturen")
+                .clicked()
+            {
+                self.net.post("/api/koppel", serde_json::json!({}), Msg::Koppel);
+            }
+            ui.horizontal(|ui| {
+                if ui.button("📦 ATAK-pakket").on_hover_text("Openen op je Android-telefoon in ATAK: Import → het zipbestand. Daarna ben je verbonden.").clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/package")));
+                }
+                if ui.button("📦 iTAK-pakket").on_hover_text("Voor iPhone/iPad: delen naar iTAK, of iTAK → Settings → Network → Servers → + → Upload Server Package").clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/itak")));
+                }
+            });
         }
         ui.add_space(8.0);
         ui.label(RichText::new("Wachtwoord wijzigen").strong());
@@ -1619,7 +1649,14 @@ impl App {
                             if ui.button("📋 Welkomstbericht kopiëren").clicked() {
                                 ui.ctx().copy_text(c.welcome.clone());
                             }
-                            if ui.button("📦 Verbindingspakket").clicked() {
+                            if ui.button("📦 iTAK-pakket").clicked() {
+                                let url = match &token {
+                                    Some(t) => format!("{basis}/api/users/{}/itak?token={t}", c.username),
+                                    None => format!("{basis}/api/users/{}/itak", c.username),
+                                };
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                            }
+                            if ui.button("📦 ATAK-pakket").clicked() {
                                 let url = match &token {
                                     Some(t) => format!("{basis}/api/users/{}/package?token={t}", c.username),
                                     None => format!("{basis}/api/users/{}/package", c.username),
@@ -1634,6 +1671,113 @@ impl App {
         });
         if !open || sluit {
             self.credentials.clear();
+        }
+    }
+
+    /// Telefoon koppelen: QR voor ATAK (tak://…enroll met koppelcode), QR voor iTAK, en een link om door te sturen.
+    fn koppel_venster(&mut self, ctx: &egui::Context) {
+        let Some((k, tab)) = &mut self.koppeling else { return };
+        let mut open = true;
+        let enc = |s: &str| -> String {
+            s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+        };
+        egui::Window::new(format!("📱 Telefoon koppelen: {}", k.username)).open(&mut open).default_width(440.0).collapsible(false).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.selectable_value(tab, 0, "🤖 ATAK (Android)");
+                ui.selectable_value(tab, 1, "🍏 iTAK (iPhone)");
+                ui.selectable_value(tab, 2, "🔗 Doorsturen");
+            });
+            ui.separator();
+            let waarschuwing = |ui: &mut egui::Ui| {
+                if !k.publiek_cert {
+                    ui.label(
+                        RichText::new("Geeft de telefoon een certificaatfout bij inschrijven via QR? Gebruik dan het pakket: dat werkt altijd.")
+                            .small()
+                            .color(Color32::from_rgb(240, 190, 60)),
+                    );
+                }
+            };
+            match *tab {
+                0 => {
+                    ui.horizontal(|ui| {
+                        crate::qr::show(ui, &k.atak_qr, 220.0);
+                        ui.vertical(|ui| {
+                            ui.label("ATAK → Settings → Network Preferences → Quick Connect (Scan QR).");
+                            ui.label(RichText::new("ATAK schrijft zich dan zelf in met deze koppelcode.").small().weak());
+                            ui.add_space(6.0);
+                            if ui.button("📦 ATAK-pakket").on_hover_text("Op de telefoon openen met ATAK: verbindt direct").clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/atak.zip", k.link)));
+                            }
+                        });
+                    });
+                    waarschuwing(ui);
+                }
+                1 => {
+                    ui.horizontal(|ui| {
+                        crate::qr::show(ui, &k.itak_qr, 220.0);
+                        ui.vertical(|ui| {
+                            ui.label("iTAK → Settings → Network → Servers → + → Scan QR.");
+                            ui.label("Daarna vraagt iTAK om inloggegevens:");
+                            egui::Grid::new("itak_login").show(ui, |ui| {
+                                ui.label("gebruiker");
+                                ui.label(RichText::new(&k.username).monospace().strong());
+                                ui.end_row();
+                                ui.label("wachtwoord");
+                                ui.label(RichText::new(&k.code).monospace().strong()).on_hover_text("koppelcode; je gewone wachtwoord werkt ook");
+                                if ui.small_button("📋").clicked() {
+                                    ui.ctx().copy_text(k.code.clone());
+                                }
+                                ui.end_row();
+                            });
+                            ui.add_space(6.0);
+                            if ui.button("📦 iTAK-pakket").on_hover_text("Bestanden → delen → iTAK, of Servers → + → Upload Server Package").clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/itak.zip", k.link)));
+                            }
+                        });
+                    });
+                    waarschuwing(ui);
+                }
+                _ => {
+                    ui.horizontal(|ui| {
+                        crate::qr::show(ui, &k.link, 220.0);
+                        ui.vertical(|ui| {
+                            ui.label("Scan met de camera van de telefoon, of stuur de link door.");
+                            ui.label(RichText::new("Op die pagina staan de pakketten en QR-codes voor ATAK en iTAK.").small().weak());
+                            ui.add_space(6.0);
+                            if ui.button("📋 Link kopiëren").clicked() {
+                                ui.ctx().copy_text(k.link.clone());
+                            }
+                            let tekst = format!("PewPatrol: koppel je telefoon via {} (geldig tot {}, niet doorsturen).", k.link, k.verloopt.get(..16).unwrap_or(&k.verloopt).replace('T', " "));
+                            if ui.button("💬 WhatsApp").clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://wa.me/?text={}", enc(&tekst))));
+                            }
+                            if ui.button("✉ Mail").clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("mailto:?subject={}&body={}", enc("PewPatrol koppelen"), enc(&tekst))));
+                            }
+                            if ui.button("🔗 Openen").clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(k.link.clone()));
+                            }
+                        });
+                    });
+                }
+            }
+            ui.separator();
+            ui.label(
+                RichText::new(format!(
+                    "Server {}:{} (SSL). Koppelcode {} · geldig tot {} · nog {}× te gebruiken. Alleen voor {}.",
+                    k.server,
+                    k.poort,
+                    k.code,
+                    k.verloopt.get(..16).unwrap_or(&k.verloopt).replace('T', " "),
+                    k.keer,
+                    k.username
+                ))
+                .small()
+                .weak(),
+            );
+        });
+        if !open {
+            self.koppeling = None;
         }
     }
 
@@ -1740,6 +1884,7 @@ impl eframe::App for App {
         });
         self.nieuwe_marker(&ctx);
         self.credentials_venster(&ctx);
+        self.koppel_venster(&ctx);
         self.bulk_venster(&ctx);
         self.vraag_venster(&ctx);
     }
