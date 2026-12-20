@@ -304,11 +304,20 @@ pub async fn content(State(app): State<Arc<App>>, Query(q): Q) -> Response {
     }
 }
 
+/// Zoals TAK Server. ATAK (MissionPackageQueryResult) leest `PrimaryKey` met `getInt` en verwerpt bij een
+/// fout de héle lijst; `SubmissionDateTime` met milliseconden. Geen `null`-velden.
 fn file_json(f: &crate::db::FileRow) -> serde_json::Value {
+    let pk = i64::from_str_radix(f.hash.get(..7).unwrap_or("0"), 16).unwrap_or(0);
+    let tijd = match f.created.strip_suffix('Z') {
+        Some(t) if !t.contains('.') => format!("{t}.000Z"),
+        _ => f.created.clone(),
+    };
     json!({
-        "UID": f.hash, "Name": f.name, "Hash": f.hash, "PrimaryKey": f.hash, "SubmissionDateTime": f.created,
-        "SubmissionUser": f.uploader, "CreatorUid": f.creator_uid, "Keywords": f.keywords, "MIMEType": f.mime,
-        "Size": f.size, "Expiration": -1, "Tool": f.tool
+        "UID": f.hash, "Name": f.name, "Hash": f.hash, "PrimaryKey": pk, "SubmissionDateTime": tijd,
+        "SubmissionUser": f.uploader.clone().unwrap_or_else(|| "anonymous".into()),
+        "CreatorUid": f.creator_uid.clone().unwrap_or_else(|| "PEWPATROL-HQ".into()),
+        "Keywords": if f.keywords.is_empty() { "missionpackage".to_string() } else { f.keywords.clone() },
+        "MIMEType": f.mime, "Size": f.size, "Expiration": -1, "Tool": f.tool
     })
 }
 
@@ -369,4 +378,33 @@ async fn export_kml(State(app): State<Arc<App>>, Query(q): Query<KmlQuery>) -> R
         track_kml(&q.uid, &pts),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod atak_tests {
+    use super::*;
+
+    /// Zoals ATAK's MissionPackageQueryResult.fromJSON: PrimaryKey met getInt, verplichte strings, isValid().
+    #[test]
+    fn zoekresultaat_is_leesbaar_voor_atak() {
+        let f = crate::db::FileRow {
+            hash: "a7e9348037c6dc730d90c5c81114a1bdb392b0e81ded2b2789b66e44f25eafb0".into(),
+            name: "kaart-balls-and-arrows-lelystad.zip".into(),
+            mime: "application/x-zip-compressed".into(),
+            size: 16206295,
+            uploader: None,
+            creator_uid: None,
+            keywords: "kaartpakket".into(),
+            tool: "public".into(),
+            created: "2026-12-20T06:45:46Z".into(),
+        };
+        let j = file_json(&f);
+        let pk = j["PrimaryKey"].as_i64().expect("PrimaryKey moet een getal zijn");
+        assert!((0..=i32::MAX as i64).contains(&pk));
+        for k in ["UID", "Name", "Hash", "SubmissionDateTime", "SubmissionUser", "CreatorUid", "Keywords", "MIMEType"] {
+            assert!(j[k].as_str().is_some_and(|s| !s.is_empty()), "{k}");
+        }
+        assert_eq!(j["SubmissionDateTime"], "2026-12-20T06:45:46.000Z");
+        assert!(j["Size"].is_i64());
+    }
 }

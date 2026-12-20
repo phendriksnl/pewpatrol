@@ -396,8 +396,21 @@ async fn serve_https(app: Arc<App>, addr: String, tls: Arc<rustls::ServerConfig>
             };
             let p = marti::Peer { user };
             let svc = hyper::service::service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
+                // Marti-verzoeken van telefoons loggen (handig bij "ik zie niets in ATAK")
+                let wie = p.user.clone().unwrap_or_else(|| "-".into());
+                let pad = req.uri().path_and_query().map(|x| x.to_string()).unwrap_or_default();
+                let methode = req.method().clone();
                 req.extensions_mut().insert(p.clone());
-                router.clone().oneshot(req.map(axum::body::Body::new))
+                let f = router.clone().oneshot(req.map(axum::body::Body::new));
+                async move {
+                    let r = f.await;
+                    if let Ok(res) = &r {
+                        if pad.starts_with("/Marti") {
+                            tracing::info!("marti {wie} {methode} {pad} → {}", res.status().as_u16());
+                        }
+                    }
+                    r
+                }
             });
             if let Err(e) = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new())
                 .serve_connection(TokioIo::new(tls), svc)
