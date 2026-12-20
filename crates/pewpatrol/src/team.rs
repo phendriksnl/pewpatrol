@@ -429,7 +429,7 @@ pub fn overzicht(app: &App) -> TeamOverzicht {
         .unwrap_or_default();
     let leden = app.db.users().into_iter().filter(|u| u.active && !u.is_viewer()).map(|u| u.username).collect();
     let (opgehaald, bronnen) = OPGEHAALD.lock().unwrap().clone().map(|(t, b)| (Some(t), b)).unwrap_or_default();
-    TeamOverzicht { skirms, leden, opgehaald, bronnen }
+    TeamOverzicht { skirms, leden, opgehaald, bronnen, deellink: None }
 }
 
 // ---------------- meldingen ----------------
@@ -498,6 +498,7 @@ fn herinneringen(app: &App, nu: NaiveDateTime) {
             let mee: Vec<_> = s.stemmen.iter().filter(|st| st.rijdt_mee.as_deref() == Some(&r.username)).map(|st| st.username.as_str()).collect();
             t += &format!(" 🚗 {} ({}): {}.", r.username, if r.vertrek.is_empty() { "vertrek n.t.b." } else { &r.vertrek }, if mee.is_empty() { "nog plek".to_string() } else { mee.join(", ") });
         }
+        t += &format!(" {}/{id}", crate::prik::url_onthouden(app));
         tracing::info!("teamagenda: herinnering voor skirm {id}");
         chat_iedereen(app, t);
     }
@@ -509,6 +510,7 @@ pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/api/team", get(api_overzicht))
         .route("/api/team/ophalen", post(api_ophalen))
+        .route("/api/team/deellink", post(api_deellink))
         .route("/api/team/skirms", post(api_nieuw))
         .route("/api/team/skirms/{id}", get(api_skirm).delete(api_weg))
         .route("/api/team/skirms/{id}/status", post(api_status))
@@ -516,8 +518,19 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/team/skirms/{id}/rijder", post(api_rijder))
 }
 
-async fn api_overzicht(State(app): State<Arc<App>>, Auth(_): Auth) -> Response {
-    Json(overzicht(&app)).into_response()
+async fn api_overzicht(State(app): State<Arc<App>>, headers: axum::http::HeaderMap, Auth(u): Auth) -> Response {
+    let mut o = overzicht(&app);
+    if !u.is_viewer() {
+        o.deellink = Some(crate::prik::url(&app, &headers));
+    }
+    Json(o).into_response()
+}
+
+/// Beheerder: nieuwe deellink (de oude werkt dan niet meer).
+async fn api_deellink(State(app): State<Arc<App>>, headers: axum::http::HeaderMap, Admin(a): Admin) -> Response {
+    crate::prik::vernieuw(&app);
+    tracing::info!("{} maakt een nieuwe deellink", a.username);
+    Json(serde_json::json!({"ok": true, "deellink": crate::prik::url(&app, &headers)})).into_response()
 }
 
 async fn api_skirm(State(app): State<Arc<App>>, Auth(_): Auth, Path(id): Path<i64>) -> Response {
@@ -612,7 +625,7 @@ async fn api_status(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i
         if let Some(p) = s.prijs {
             t += &format!(" Entree €{p:.2}.");
         }
-        t += " Meld je aan in de app (📅 Team) en schrijf je in bij het veld.";
+        t += &format!(" Meld je aan, regel de carpool en schrijf je in bij het veld: {}/{}", crate::prik::url_onthouden(&app), s.id);
         if let Some(p) = &pakket {
             t += &format!(" Kaartpakket {p} staat klaar in Data Package Manager.");
         }
@@ -626,79 +639,95 @@ async fn api_status(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i
 }
 
 async fn api_stem(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i64>, Json(v): Json<StemVraag>) -> Response {
-    let Some(s) = skirm(&app, id) else { return err(StatusCode::NOT_FOUND, "onbekende skirm") };
+    match stem_opslaan(&app, id, &u.username, &v) {
+        Ok(()) => Json(skirm(&app, id)).into_response(),
+        Err(r) => r,
+    }
+}
+
+/// Keuze van `wie` opslaan (webapp en deellink).
+pub fn stem_opslaan(app: &App, id: i64, wie: &str, v: &StemVraag) -> Result<(), Response> {
+    let Some(s) = skirm(app, id) else { return Err(err(StatusCode::NOT_FOUND, "onbekende skirm")) };
     if let Some(b) = v.beschikbaar.as_deref().filter(|b| !b.is_empty()) {
         if !BESCHIKBAAR.iter().any(|x| x.0 == b) {
-            return bad("onbekende keuze");
+            return Err(bad("onbekende keuze"));
         }
     }
     if let Some(b) = v.aanmelding.as_deref().filter(|b| !b.is_empty()) {
         if !AANMELDING.iter().any(|x| x.0 == b) {
-            return bad("onbekend antwoord");
+            return Err(bad("onbekend antwoord"));
         }
     }
     if let Some(r) = v.rijdt_mee.as_deref().filter(|r| !r.is_empty()) {
-        let Some(rijder) = s.rijders.iter().find(|x| x.username == r) else { return bad(format!("{r} rijdt niet")) };
-        if r == u.username {
-            return bad("je kunt niet met jezelf meerijden");
+        let Some(rijder) = s.rijders.iter().find(|x| x.username == r) else { return Err(bad(format!("{r} rijdt niet"))) };
+        if r == wie {
+            return Err(bad("je kunt niet met jezelf meerijden"));
         }
-        let bezet = s.stemmen.iter().filter(|st| st.rijdt_mee.as_deref() == Some(r) && st.username != u.username).count() as u32;
+        let bezet = s.stemmen.iter().filter(|st| st.rijdt_mee.as_deref() == Some(r) && st.username != wie).count() as u32;
         if bezet >= rijder.plekken {
-            return bad(format!("de auto van {r} is vol"));
+            return Err(bad(format!("de auto van {r} is vol")));
         }
     }
     let leeg = |o: Option<String>| o.map(|x| if x.is_empty() { None } else { Some(x) });
     let r = app.db.met(|c| {
-        c.execute("INSERT OR IGNORE INTO skirm_stemmen (skirm, username) VALUES (?1, ?2)", params![id, u.username])?;
+        c.execute("INSERT OR IGNORE INTO skirm_stemmen (skirm, username) VALUES (?1, ?2)", params![id, wie])?;
         if let Some(b) = leeg(v.beschikbaar.clone()) {
-            c.execute("UPDATE skirm_stemmen SET beschikbaar = ?1 WHERE skirm = ?2 AND username = ?3", params![b, id, u.username])?;
+            c.execute("UPDATE skirm_stemmen SET beschikbaar = ?1 WHERE skirm = ?2 AND username = ?3", params![b, id, wie])?;
         }
         if let Some(a) = leeg(v.aanmelding.clone()) {
-            c.execute("UPDATE skirm_stemmen SET aanmelding = ?1 WHERE skirm = ?2 AND username = ?3", params![a, id, u.username])?;
+            c.execute("UPDATE skirm_stemmen SET aanmelding = ?1 WHERE skirm = ?2 AND username = ?3", params![a, id, wie])?;
             // wie niet gaat, rijdt ook niet mee
             if a.as_deref() == Some("nee") {
-                c.execute("UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = ?1 AND username = ?2", params![id, u.username])?;
+                c.execute("UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = ?1 AND username = ?2", params![id, wie])?;
             }
         }
         if let Some(i) = v.ingeschreven {
-            c.execute("UPDATE skirm_stemmen SET ingeschreven = ?1 WHERE skirm = ?2 AND username = ?3", params![i as i64, id, u.username])?;
+            c.execute("UPDATE skirm_stemmen SET ingeschreven = ?1 WHERE skirm = ?2 AND username = ?3", params![i as i64, id, wie])?;
         }
         if let Some(m) = leeg(v.rijdt_mee.clone()) {
-            c.execute("UPDATE skirm_stemmen SET rijdt_mee = ?1 WHERE skirm = ?2 AND username = ?3", params![m, id, u.username])?;
+            c.execute("UPDATE skirm_stemmen SET rijdt_mee = ?1 WHERE skirm = ?2 AND username = ?3", params![m, id, wie])?;
         }
         if let Some(o) = &v.opmerking {
-            c.execute("UPDATE skirm_stemmen SET opmerking = ?1 WHERE skirm = ?2 AND username = ?3", params![o.trim(), id, u.username])?;
+            c.execute("UPDATE skirm_stemmen SET opmerking = ?1 WHERE skirm = ?2 AND username = ?3", params![o.trim(), id, wie])?;
         }
         Ok(())
     });
-    r.map(|_| Json(skirm(&app, id)).into_response()).unwrap_or_else(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+    r.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
 
 async fn api_rijder(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i64>, Json(v): Json<RijderVraag>) -> Response {
-    if skirm(&app, id).is_none() {
-        return err(StatusCode::NOT_FOUND, "onbekende skirm");
+    match rijder_opslaan(&app, id, &u.username, &v) {
+        Ok(()) => Json(skirm(&app, id)).into_response(),
+        Err(r) => r,
+    }
+}
+
+/// Zelf rijden (of niet meer) voor `wie`.
+pub fn rijder_opslaan(app: &App, id: i64, wie: &str, v: &RijderVraag) -> Result<(), Response> {
+    if skirm(app, id).is_none() {
+        return Err(err(StatusCode::NOT_FOUND, "onbekende skirm"));
     }
     if v.plekken > 8 {
-        return bad("maximaal 8 plekken");
+        return Err(bad("maximaal 8 plekken"));
     }
     let r = app.db.met(|c| {
         if v.plekken == 0 {
-            c.execute("DELETE FROM skirm_rijders WHERE skirm = ?1 AND username = ?2", params![id, u.username])?;
+            c.execute("DELETE FROM skirm_rijders WHERE skirm = ?1 AND username = ?2", params![id, wie])?;
             // meerijders moeten een andere auto zoeken
-            c.execute("UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = ?1 AND rijdt_mee = ?2", params![id, u.username])?;
+            c.execute("UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = ?1 AND rijdt_mee = ?2", params![id, wie])?;
         } else {
             c.execute(
                 "INSERT INTO skirm_rijders (skirm, username, plekken, vertrek) VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT(skirm, username) DO UPDATE SET plekken = ?3, vertrek = ?4",
-                params![id, u.username, v.plekken, v.vertrek.trim()],
+                params![id, wie, v.plekken, v.vertrek.trim()],
             )?;
-            c.execute("INSERT OR IGNORE INTO skirm_stemmen (skirm, username) VALUES (?1, ?2)", params![id, u.username])?;
-            c.execute("UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = ?1 AND username = ?2", params![id, u.username])?;
+            c.execute("INSERT OR IGNORE INTO skirm_stemmen (skirm, username) VALUES (?1, ?2)", params![id, wie])?;
+            c.execute("UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = ?1 AND username = ?2", params![id, wie])?;
         }
         Ok(())
     });
-    tracing::info!("{} rijdt {} plekken naar skirm {id}", u.username, v.plekken);
-    r.map(|_| Json(skirm(&app, id)).into_response()).unwrap_or_else(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+    tracing::info!("{} rijdt {} plekken naar skirm {id}", wie, v.plekken);
+    r.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
 
 #[cfg(test)]
@@ -835,6 +864,40 @@ mod tests {
         assert_eq!(doe("DELETE", &format!("/api/team/skirms/{eigen}"), "ian", serde_json::json!(null)).await.0, 403);
         assert_eq!(doe("DELETE", &format!("/api/team/skirms/{eigen}"), "baas", serde_json::json!(null)).await.0, 200);
         assert!(skirm(&app, eigen).is_none());
+        // deellink (WhatsApp): zonder inloggen, op naam
+        let (_, o) = doe("GET", "/api/team", "rick", serde_json::json!(null)).await;
+        let link = o["deellink"].as_str().unwrap().to_string();
+        let code = link.rsplit('/').next().unwrap().to_string();
+        assert_eq!(code.len(), 16);
+        assert!(doe("GET", "/api/team", "demo", serde_json::json!(null)).await.1["deellink"].is_null(), "kijker krijgt geen deellink");
+        let open = |m: &str, pad: String, body: serde_json::Value| {
+            let r = r.clone();
+            let m = m.to_string();
+            async move {
+                let req = axum::http::Request::builder().method(m.as_str()).uri(pad).header("content-type", "application/json").body(axum::body::Body::from(body.to_string())).unwrap();
+                let res = r.oneshot(req).await.unwrap();
+                let code = res.status().as_u16();
+                let b = axum::body::to_bytes(res.into_body(), 1 << 22).await.unwrap();
+                (code, String::from_utf8_lossy(&b).to_string())
+            }
+        };
+        let (c, html) = open("GET", format!("/prik/{code}/{id}"), serde_json::json!(null)).await;
+        assert_eq!(c, 200);
+        assert!(html.contains("og:title") && html.contains("B&amp;A skirm (bijna vol)") && html.contains("1 gaan"), "{}", &html[..800]);
+        let (c, html) = open("GET", format!("/prik/{code}"), serde_json::json!(null)).await;
+        assert!(c == 200 && html.contains("skirms prikken"));
+        let (c, b) = open("POST", format!("/prik/{code}/stem"), serde_json::json!({"naam": "ian", "skirm": id, "aanmelding": "ja"})).await;
+        assert_eq!(c, 200, "{b}");
+        assert_eq!(skirm(&app, id).unwrap().stemmen.iter().find(|x| x.username == "ian").unwrap().aanmelding.as_deref(), Some("ja"));
+        assert_eq!(open("POST", format!("/prik/{code}/rijder"), serde_json::json!({"naam": "ian", "skirm": id, "plekken": 2, "vertrek": "Hoorn"})).await.0, 200);
+        assert_eq!(open("POST", format!("/prik/{code}/stem"), serde_json::json!({"naam": "demo", "skirm": id, "aanmelding": "ja"})).await.0, 400);
+        assert_eq!(open("POST", format!("/prik/{code}/stem"), serde_json::json!({"naam": "onbekend", "skirm": id, "aanmelding": "ja"})).await.0, 400);
+        assert_eq!(open("GET", "/prik/verkeerdecode12345/data".into(), serde_json::json!(null)).await.0, 404);
+        assert_eq!(open("GET", format!("/prik/{code}/data"), serde_json::json!(null)).await.0, 200);
+        // nieuwe link: de oude werkt niet meer
+        assert_eq!(doe("POST", "/api/team/deellink", "rick", serde_json::json!(null)).await.0, 403);
+        assert_eq!(doe("POST", "/api/team/deellink", "baas", serde_json::json!(null)).await.0, 200);
+        assert_eq!(open("GET", format!("/prik/{code}/data"), serde_json::json!(null)).await.0, 404);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

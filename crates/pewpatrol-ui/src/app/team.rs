@@ -75,6 +75,39 @@ fn prijs(s: &Skirm) -> String {
     s.prijs.map(|p| format!("€{p:.2}").replace('.', ",")).unwrap_or_default()
 }
 
+/// Procent-codering voor een wa.me-link.
+fn enc(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+fn whatsapp(tekst: &str) -> String {
+    format!("https://wa.me/?text={}", enc(tekst))
+}
+
+/// Bericht voor de groep: alle datums in de prikker.
+fn bericht_prikker(team: &pewpatrol_api::TeamOverzicht, link: &str) -> String {
+    let mut t = String::from("🗳 *Skirm prikken* – wanneer kun jij?\n\n");
+    for s in team.skirms.iter().filter(|s| s.status == "kandidaat") {
+        t += &format!("• {} {} – {}{}\n", wanneer(s), s.titel, kort(s), if s.prijs.is_some() { format!(" ({})", prijs(s)) } else { String::new() });
+    }
+    t += &format!("\nTik op je naam en kies ⭐ ✅ ❔ ❌:\n{link}");
+    t
+}
+
+/// Bericht voor één bevestigde skirm: aanmelden en carpool.
+fn bericht_skirm(s: &Skirm, link: &str) -> String {
+    let gaan = s.stemmen.iter().filter(|x| x.aanmelding.as_deref() == Some("ja")).count();
+    let mut t = format!("✅ *Skirm bevestigd*: {}\n📅 {}\n📍 {}\n", s.titel, wanneer(s), s.locatie);
+    if s.prijs.is_some() {
+        t += &format!("💶 {}\n", prijs(s));
+    }
+    if gaan > 0 {
+        t += &format!("👥 {gaan} gaan al\n");
+    }
+    t += &format!("\nMeld je aan en regel de carpool:\n{link}/{}", s.id);
+    t
+}
+
 fn icoon_beschikbaar(k: Option<&str>) -> &'static str {
     match k {
         Some("voorkeur") => "⭐",
@@ -163,6 +196,9 @@ impl App {
                     ui.label(RichText::new("🚫 AFGELAST").color(rood()).strong());
                 }
                 self.kop(ui, s);
+                if s.status == "bevestigd" {
+                    self.deelbalk(ui, team, Some(s));
+                }
                 let mijn = s.stemmen.iter().find(|x| x.username == me).cloned().unwrap_or_default();
                 // aanmelden
                 ui.horizontal_wrapped(|ui| {
@@ -291,6 +327,38 @@ impl App {
         }
     }
 
+    /// Delen in WhatsApp: hele prikker of één bevestigde skirm.
+    fn deelbalk(&mut self, ui: &mut egui::Ui, team: &pewpatrol_api::TeamOverzicht, skirm: Option<&Skirm>) {
+        let Some(link) = team.deellink.clone() else { return };
+        ui.horizontal_wrapped(|ui| {
+            let tekst = match skirm {
+                Some(s) => bericht_skirm(s, &link),
+                None => bericht_prikker(team, &link),
+            };
+            if ui.button(RichText::new("📲 Deel via WhatsApp").strong()).on_hover_text(&tekst).clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(whatsapp(&tekst)));
+            }
+            if ui.button("📋 bericht kopiëren").clicked() {
+                ui.ctx().copy_text(tekst.clone());
+                self.melding = Some(("bericht gekopieerd: plak het in de groepsapp".into(), false, ui.input(|i| i.time) + 3.0));
+            }
+            let l = match skirm {
+                Some(s) => format!("{link}/{}", s.id),
+                None => link.clone(),
+            };
+            if ui.small_button("🔗 link").on_hover_text(&l).clicked() {
+                ui.ctx().copy_text(l);
+                self.melding = Some(("link gekopieerd".into(), false, ui.input(|i| i.time) + 3.0));
+            }
+            if skirm.is_none() && self.admin() && ui.small_button("🔄 nieuwe link").on_hover_text("de oude link werkt dan niet meer (bijv. als hij buiten het team terechtkwam)").clicked() {
+                self.vraag = Some(("Nieuwe deellink?".into(), "De oude link werkt dan niet meer; deel daarna de nieuwe in de groep.".into(), Box::new(|a: &App| a.actie("POST", "/api/team/deellink", None, "nieuwe deellink gemaakt", Some(Tab::Team)))));
+            }
+        });
+        if skirm.is_none() {
+            ui.label(RichText::new("Wie de link opent tikt op zijn naam en kiest; inloggen is niet nodig. Deel hem alleen in de teamgroep.").small().weak());
+        }
+    }
+
     fn prikker(&mut self, ui: &mut egui::Ui, team: &pewpatrol_api::TeamOverzicht, kijker: bool) {
         let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
         let lijst: Vec<&Skirm> = team.skirms.iter().filter(|s| s.status == "kandidaat").collect();
@@ -300,6 +368,7 @@ impl App {
             ui.label("Er staat nog niets in de prikker. Kies datums in de 📆 Veldenagenda (📌) of voeg een ➕ Eigen datum toe.");
             return;
         }
+        self.deelbalk(ui, team, None);
         let beste = lijst.iter().map(|s| s.score).fold(f32::MIN, f32::max);
         ui.add_space(6.0);
         egui::Grid::new("prikker").striped(true).spacing([10.0, 6.0]).show(ui, |ui| {

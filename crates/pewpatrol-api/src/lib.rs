@@ -873,6 +873,8 @@ pub struct TeamOverzicht {
     /// Wanneer de veldenagenda's voor het laatst zijn opgehaald, en per bron het resultaat.
     pub opgehaald: Option<String>,
     pub bronnen: Vec<SkirmBron>,
+    /// Deellink voor WhatsApp (zonder inloggen; niet voor kijkers).
+    pub deellink: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

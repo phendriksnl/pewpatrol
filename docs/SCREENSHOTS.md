@@ -69,6 +69,10 @@ Bij de eerste start, zolang er nog geen beheerder is. Je hebt de code uit het lo
 
 ![Team: veldenagenda](screenshots/26-team-agenda.png)
 
+**Deellink (WhatsApp)**: zonder inloggen, op de telefoon. Tik op je naam en kies; bij een bevestigde skirm ook aanmelden en meerijden.
+
+<img src="screenshots/27-prik-naam.png" width="260"> <img src="screenshots/28-prik-skirm.png" width="260">
+
 **Spraak**: de ingebouwde Mumble-server met kanalen per team en per PMR-kanaal. Je ziet wie er verbonden is en wie praat (🔊). Met een knop open je Mumla of Mumble op de telefoon.
 
 ![Spraak](screenshots/23-spraak.png)

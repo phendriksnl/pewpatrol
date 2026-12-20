@@ -180,6 +180,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/ManageEmergency/getEmergency", get(fts_get_emergency))
         .route("/ManagePresence/postPresence", post(fts_presence))
         .merge(crate::team::routes())
+        .merge(crate::prik::routes())
         .fallback(get(asset))
         .with_state(app.clone());
     if app.cfg.web.marti_anonymous {
@@ -392,7 +393,7 @@ async fn my_itak(State(app): State<Arc<App>>, Auth(u): Auth) -> Response {
 // ---------- telefoon koppelen (QR, link) ----------
 
 /// Basis-URL zoals de browser de server ziet (achter Caddy: X-Forwarded-Proto).
-fn web_basis(app: &App, headers: &HeaderMap) -> String {
+pub(crate) fn web_basis(app: &App, headers: &HeaderMap) -> String {
     let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).map(str::to_string).unwrap_or_else(|| app.cfg.hostname.clone());
     let proto = headers.get("x-forwarded-proto").and_then(|h| h.to_str().ok()).unwrap_or(if host.contains(':') { "http" } else { "https" });
     format!("{proto}://{host}")

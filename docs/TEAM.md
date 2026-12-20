@@ -30,6 +30,23 @@ ja/misschien/nee), maar dan voor airsoft en met dezelfde accounts als ATAK en Mu
    **🙋 meerijden**. Een volle auto wordt geweigerd; als iemand toch niet rijdt, moeten de meerijders een andere
    auto kiezen. Met **🧭 route** open je Google Maps naar het veld.
 
+## Delen in WhatsApp
+
+In de datumprikker en bij elke bevestigde skirm staat **📲 Deel via WhatsApp**. Die opent WhatsApp met een
+kant-en-klaar bericht (de datums, of datum/plaats/prijs) en een link; **📋 bericht kopiëren** doet hetzelfde via
+het klembord.
+
+- De link (`https://app.pewpatrol.nl/prik/<code>`, of `…/<code>/<skirm>`) werkt **zonder inloggen**. Wie hem
+  opent, tikt één keer op zijn naam (de telefoon onthoudt het; "niet jij?" om te wisselen) en kiest met grote
+  knoppen: ⭐ ✅ ❔ ❌ in de prikker; ik ga / misschien / niet, ingeschreven, meerijden en "ik rijd" bij een
+  bevestigde skirm.
+- WhatsApp toont een voorbeeld met titel en datums (OpenGraph), bijv. "✅ za 9-1 10:00 · Skirm @ Balls & Arrows —
+  4 gaan".
+- Het ATAK-bericht bij bevestigen en de herinnering bevatten de link ook.
+- **Vertrouwen:** iedereen met de link kan voor elke naam kiezen (zoals bij een papieren lijst). Deel hem alleen in
+  de teamgroep. Komt hij ergens anders terecht: **🔄 nieuwe link** (beheerder), dan werkt de oude niet meer.
+  Kijkers staan niet in de namenlijst.
+
 **Afgelasten** (beheerder) stuurt ook een bericht. Kijkers zien alles maar kunnen niets kiezen.
 
 ## API
@@ -43,6 +60,9 @@ ja/misschien/nee), maar dan voor airsoft en met dezelfde accounts als ATAK en Mu
 | `POST /api/team/skirms/{id}/rijder` | `{"plekken": 3, "vertrek": "Hoorn 8:30"}` (0 = niet meer rijden) |
 | `DELETE /api/team/skirms/{id}` | beheerder: eigen datum verwijderen, opgehaalde skirm verbergen |
 | `POST /api/team/ophalen` | beheerder: veldenagenda nu ophalen |
+| `POST /api/team/deellink` | beheerder: nieuwe deellink (de oude vervalt) |
+| `GET /prik/{code}[/{id}]` | deelpagina (zonder inloggen) |
+| `GET /prik/{code}/data`, `POST /prik/{code}/stem`, `POST /prik/{code}/rijder` | idem, met `{"naam": …, "skirm": id, …}` |
 
 ## Een veld toevoegen
 

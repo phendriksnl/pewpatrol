@@ -15,6 +15,7 @@ mod mesh;
 mod mumble;
 mod package;
 mod pmr;
+mod prik;
 mod stream;
 mod team;
 mod tls;
@@ -274,6 +275,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
     let mumble = (cfg.mumble.enabled && enabled(&cfg.mumble.listen).is_some())
         .then(|| mumble::Mumble::new(cfg.mumble.clone(), db.clone(), &pmr_kanalen));
     db.met(|c| c.execute_batch(team::SCHEMA))?;
+    db.met(|c| c.execute_batch(prik::SCHEMA))?;
     Ok(Arc::new(App {
         cfg,
         cfg_path,
