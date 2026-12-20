@@ -92,6 +92,7 @@ fn viewer_allowed(method: &axum::http::Method, path: &str) -> bool {
         && path != "/api/enrollment-package"
         && !path.starts_with("/api/tokens")
         && !path.starts_with("/api/files/")
+        && !path.ends_with("/pakket")
 }
 
 impl FromRequestParts<Arc<App>> for Admin {
@@ -151,6 +152,11 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/tokens", get(tokens).post(new_token))
         .route("/api/tokens/{name}", delete(delete_token))
         .route("/api/live", get(live))
+        .route("/api/kaartpakketten", get(kaart_lijst))
+        .route("/api/kaartpakketten/{slug}/luchtfoto", post(kaart_luchtfoto))
+        .route("/api/kaartpakketten/{slug}/pakket", get(kaart_pakket))
+        .route("/api/kaartpakketten/{slug}/objecten", get(kaart_objecten))
+        .route("/api/kaartpakketten/{slug}/publiceer", post(kaart_publiceer))
         .route("/api/mesh", get(mesh_status))
         .route("/api/mesh/send", post(mesh_send))
         .route("/api/pmr/status", get(pmr_status))
@@ -934,4 +940,68 @@ async fn mesh_send(State(app): State<Arc<App>>, Admin(a): Admin, Json(req): Json
         g.send_text(text);
     }
     ok()
+}
+
+// ---------- kaartpakketten ----------
+
+fn gepubliceerd(app: &App) -> impl Fn(&str) -> Option<String> {
+    let files = app.db.files(Some("kaartpakket"), false);
+    move |naam: &str| files.iter().filter(|f| f.name == naam).max_by(|a, b| a.created.cmp(&b.created)).map(|f| f.hash.clone())
+}
+
+async fn kaart_lijst(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<pewpatrol_api::KaartKit>> {
+    Json(app.kaarten.overzicht(gepubliceerd(&app)))
+}
+
+async fn kaart_luchtfoto(State(app): State<Arc<App>>, Admin(a): Admin, Path(slug): Path<String>) -> Response {
+    match app.kaarten.start_luchtfoto(&slug) {
+        Ok(true) => {
+            tracing::info!("{} haalt luchtfoto op voor {slug}", a.username);
+            ok()
+        }
+        Ok(false) => bad("wordt al opgehaald"),
+        Err(e) => err(StatusCode::NOT_FOUND, e.to_string()),
+    }
+}
+
+async fn kaart_pakket(State(app): State<Arc<App>>, Admin(_): Admin, Path(slug): Path<String>) -> Response {
+    let k = app.kaarten.clone();
+    match tokio::task::spawn_blocking(move || k.pakket(&slug)).await {
+        Ok(Ok((naam, zip))) => (
+            [(header::CONTENT_TYPE, "application/zip".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{naam}\""))],
+            zip,
+        )
+            .into_response(),
+        Ok(Err(e)) => err(StatusCode::NOT_FOUND, e.to_string()),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn kaart_objecten(State(app): State<Arc<App>>, Auth(_): Auth, Path(slug): Path<String>) -> Response {
+    match app.kaarten.objecten(&slug) {
+        Some(g) => Json(g).into_response(),
+        None => err(StatusCode::NOT_FOUND, "onbekend veld"),
+    }
+}
+
+/// Pakket op de server zetten (ATAK: Data Packages → server) en eventueel naar alle telefoons sturen.
+async fn kaart_publiceer(State(app): State<Arc<App>>, Admin(a): Admin, Path(slug): Path<String>, Json(p): Json<pewpatrol_api::Publiceer>) -> Response {
+    let k = app.kaarten.clone();
+    let s = slug.clone();
+    let (naam, zip) = match tokio::task::spawn_blocking(move || k.pakket(&s)).await {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => return err(StatusCode::NOT_FOUND, e.to_string()),
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let hash = match crate::marti::store_file(&app, &zip, &naam, "application/x-zip-compressed", Some(&a.username), Some(HQ_UID), "kaartpakket") {
+        Ok(h) => h,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    if p.push {
+        let port = app.cfg.listen.marti.rsplit(':').next().unwrap_or("8443");
+        let url = format!("https://{}:{port}/Marti/sync/content?hash={hash}", app.cfg.hostname);
+        send(&app, cot::fileshare(HQ_UID, "HQ", &naam, &url, &hash, zip.len()), &Target::All, &a.username);
+        tracing::info!("{} stuurt {naam} naar alle telefoons", a.username);
+    }
+    Json(json!({"ok": true, "hash": hash, "size": zip.len()})).into_response()
 }

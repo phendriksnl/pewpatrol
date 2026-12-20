@@ -98,6 +98,7 @@ pub struct Lagen<'a> {
     pub units: &'a HashMap<String, CotNotice>,
     pub sporen: &'a HashMap<String, Vec<[f64; 2]>>,
     pub velden: &'a [Veld],
+    pub objecten: &'a [VeldObject],
     pub toon_velden: bool,
     pub toon_sporen: bool,
     pub nu: String,
@@ -135,6 +136,33 @@ impl Plugin for Lagen<'_> {
                 painter.circle(c, 4.0, k, Stroke::new(1.0, Color32::BLACK));
                 if zoom > 9.0 {
                     label(&painter, c + egui::vec2(7.0, 0.0), &v.naam, k);
+                }
+            }
+        }
+
+        // objecten van veldkits (spawns, safe zone, objecten van de geprinte veldkaart)
+        if self.toon_velden && mem.zoom() > 15.5 {
+            let zoom = mem.zoom();
+            for o in self.objecten {
+                let k = match o.soort.as_str() {
+                    "spawn-blauw" => Color32::from_rgb(60, 120, 255),
+                    "spawn-rood" => Color32::from_rgb(240, 60, 60),
+                    "safezone" | "safezone-vlak" => Color32::from_rgb(80, 230, 80),
+                    _ => Color32::from_rgb(255, 215, 0),
+                };
+                if o.vlak.len() > 2 {
+                    if o.soort == "safezone-vlak" {
+                        let pts: Vec<Pos2> = o.vlak.iter().map(|c| p(c[1], c[0])).collect();
+                        vlak(&painter, &pts, Color32::from_rgba_unmultiplied(80, 230, 80, 30));
+                        painter.add(Shape::closed_line(pts, Stroke::new(1.5, k)));
+                    }
+                    continue;
+                }
+                let c = p(o.lat, o.lon);
+                let d = 4.5;
+                painter.add(Shape::convex_polygon(vec![c + egui::vec2(0.0, -d), c + egui::vec2(d, 0.0), c + egui::vec2(0.0, d), c + egui::vec2(-d, 0.0)], k, Stroke::new(1.0, Color32::BLACK)));
+                if zoom > 16.8 || o.soort.starts_with("spawn") {
+                    label(&painter, c + egui::vec2(6.0, 0.0), &o.naam, k);
                 }
             }
         }
@@ -206,4 +234,45 @@ impl Plugin for Lagen<'_> {
 
 pub fn positie(lat: f64, lon: f64) -> Position {
     lon_lat(lon, lat)
+}
+
+/// Object uit een veldkit (GeoJSON van /api/kaartpakketten/{slug}/objecten).
+#[derive(Clone, Debug)]
+pub struct VeldObject {
+    pub naam: String,
+    pub soort: String,
+    pub lat: f64,
+    pub lon: f64,
+    /// [lon, lat]-ring bij vlakken
+    pub vlak: Vec<[f64; 2]>,
+}
+
+pub fn veld_objecten(g: &serde_json::Value) -> Vec<VeldObject> {
+    let mut v = vec![];
+    for f in g["features"].as_array().into_iter().flatten() {
+        let p = &f["properties"];
+        let naam = p["naam"].as_str().unwrap_or_default().to_string();
+        let soort = p["soort"].as_str().unwrap_or("object").to_string();
+        let geo = &f["geometry"];
+        match geo["type"].as_str() {
+            Some("Point") => v.push(VeldObject {
+                naam,
+                soort,
+                lon: geo["coordinates"][0].as_f64().unwrap_or_default(),
+                lat: geo["coordinates"][1].as_f64().unwrap_or_default(),
+                vlak: vec![],
+            }),
+            Some("Polygon") => {
+                let ring: Vec<[f64; 2]> = geo["coordinates"][0]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|c| Some([c[0].as_f64()?, c[1].as_f64()?]))
+                    .collect();
+                v.push(VeldObject { naam, soort, lat: 0.0, lon: 0.0, vlak: ring });
+            }
+            _ => {}
+        }
+    }
+    v
 }

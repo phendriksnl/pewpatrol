@@ -14,7 +14,7 @@ Dezelfde binary draait op een server, een laptop of een Flipper One in het veld.
 
 ![Kaart met spelers op Balls & Arrows](docs/screenshots/08-kaart.png)
 
-Meer schermen, waaronder de installatiewizard en PMR446: [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+Publieke demo: **https://pewpatrol-demo.barfu.nl** (inloggen met `demo` / `demo`). Meer schermen, waaronder de installatiewizard en PMR446: [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 ## Wat het kan (stand 2026-12-20)
 
@@ -36,6 +36,12 @@ Meer schermen, waaronder de installatiewizard en PMR446: [docs/SCREENSHOTS.md](d
 - **PMR446-ontvanger** via SDR (rtl_tcp, `rx_sdr`/SoapySDR of bestand). De binary splitst alle 16 kanalen,
   doet FM-demodulatie, squelch en CTCSS-herkenning, en biedt per kanaal live meeluisteren in de webapp,
   WAV-opnames per uitzending en activiteitsmeldingen.
+- **Meshtastic-gateway** (LoRa): een node via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (wifi, `meshtasticd` op
+  Linux/Flipper One). Trackers zonder telefoon en ATAK-plugin-spelers komen op de kaart, LoRa-tekst wordt chat, en
+  chat/omroep/alarm van de commandopost gaat het mesh in. Zie [docs/MESHTASTIC.md](docs/MESHTASTIC.md).
+- **Kaartpakketten per veld** als ATAK-data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay,
+  objecten en spawns. Downloaden, op de server zetten of naar alle telefoons pushen. Zie [docs/KAARTEN.md](docs/KAARTEN.md).
+- **Rol kijker**: alles zien in de webapp, niets wijzigen (toeschouwers, demo).
 - **Openbaar meekijken** met vertraging (WebSocket `/api/public/live`, zonder chat en privéberichten).
 
 ## Snel starten
@@ -75,8 +81,8 @@ cargo run -p pewpatrol-ui -- http://127.0.0.1:8080               # webapp native
 | `crates/pewpatrol` | de server: `stream` (CoT TCP/TLS), `hub` (routering), `cot`, `ca`, `tls`, `marti`, `web`, `package`, `pmr/` (SDR-DSP), `db` |
 | `crates/pewpatrol-api` | gedeelde types (instellingen en JSON-API) voor server en webapp |
 | `crates/pewpatrol-ui` | webapp (egui/eframe → wasm), wordt in de server ingebakken |
-| `kaarten/` | onderzoek airsoftvelden NL (VELDEN.md, GeoJSON, KML) en ATAK-kaartbronnen (PDOK) |
-| `docs/` | [ARCHITECTUUR.md](docs/ARCHITECTUUR.md), [ROADMAP.md](docs/ROADMAP.md), [SCREENSHOTS.md](docs/SCREENSHOTS.md) |
+| `kaarten/` | onderzoek airsoftvelden NL (VELDEN.md, GeoJSON, KML), ATAK-kaartbronnen (PDOK), veldkits (`velden/<veld>/`) |
+| `docs/` | [ARCHITECTUUR.md](docs/ARCHITECTUUR.md), [ROADMAP.md](docs/ROADMAP.md), [SCREENSHOTS.md](docs/SCREENSHOTS.md), [KAARTEN.md](docs/KAARTEN.md), [MESHTASTIC.md](docs/MESHTASTIC.md) |
 | `deploy/` | systemd-unit en voorbeeldconfig |
 | `scripts/` | `build.sh`, `rooktest.sh`, `demo.py` (gesimuleerde spelers en PMR-testsignaal) |
 

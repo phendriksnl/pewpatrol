@@ -88,6 +88,8 @@ pub enum Msg {
     SetupDone(Res<SetupDone>),
     PmrStatus(Res<PmrStatus>),
     Mesh(Res<Vec<MeshStatus>>),
+    Kaarten(Res<Vec<KaartKit>>),
+    Objecten(Res<serde_json::Value>),
     Recordings(Res<Vec<PmrRecording>>),
     /// Actie klaar: melding + daarna lijst `ververs` opnieuw ophalen.
     Done(String, Res<serde_json::Value>, Option<Tab>),
@@ -162,6 +164,12 @@ pub struct App {
     omroep: (String, String, bool),
     // pmr
     pmr_status: Option<PmrStatus>,
+    // kaartpakketten
+    kaarten: Vec<KaartKit>,
+    kaarten_ververs: f64,
+    /// objecten van veldkits (kaart): opgehaald na inloggen
+    veld_objecten: Vec<kaart::VeldObject>,
+    objecten_gevraagd: bool,
     // meshtastic
     mesh: Option<Vec<MeshStatus>>,
     mesh_tekst: String,
@@ -269,6 +277,10 @@ impl App {
             omroep: ("Ring The Bell".into(), String::new(), false),
             pmr_status: None,
             mesh: None,
+            kaarten: vec![],
+            kaarten_ververs: 0.0,
+            veld_objecten: vec![],
+            objecten_gevraagd: false,
             mesh_tekst: String::new(),
             mesh_ververs: 0.0,
             mesh_cfg_tekst: vec![],
@@ -318,7 +330,10 @@ impl App {
             }
             Tab::Spelers => n.get("/api/users", Msg::Users),
             Tab::Certificaten => n.get("/api/certs", Msg::Certs),
-            Tab::Bestanden => n.get("/api/files", Msg::Files),
+            Tab::Bestanden => {
+                n.get("/api/files", Msg::Files);
+                n.get("/api/kaartpakketten", Msg::Kaarten);
+            }
             Tab::Instellingen => n.get("/api/config", Msg::Config),
             Tab::Api => n.get("/api/tokens", Msg::Tokens),
             Tab::Mesh => n.get("/api/mesh", Msg::Mesh),
@@ -402,6 +417,10 @@ impl App {
                         }
                     }
                     self.status = Some(s);
+                    if ingelogd && !self.objecten_gevraagd && self.admin() {
+                        self.objecten_gevraagd = true;
+                        self.net.get("/api/kaartpakketten", Msg::Kaarten);
+                    }
                     if ingelogd && matches!(self.live, Live::Uit) {
                         self.verbind_live(ctx);
                         let tab = self.v.tab;
@@ -504,6 +523,22 @@ impl App {
                     }
                     Err(e) => self.melden(e, true, ctx),
                 },
+                Msg::Kaarten(r) => match r {
+                    Ok(k) => {
+                        if self.veld_objecten.is_empty() {
+                            for kit in k.iter().filter(|k| k.volledig) {
+                                self.net.get(&format!("/api/kaartpakketten/{}/objecten", kit.slug), Msg::Objecten);
+                            }
+                        }
+                        self.kaarten = k;
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Objecten(r) => {
+                    if let Ok(g) = r {
+                        self.veld_objecten.extend(kaart::veld_objecten(&g));
+                    }
+                }
                 Msg::Mesh(r) => match r {
                     Ok(m) => self.mesh = Some(m),
                     Err(e) => self.melden(e, true, ctx),
@@ -617,6 +652,7 @@ impl App {
             units: &self.units,
             sporen: &self.sporen,
             velden: &self.velden,
+            objecten: &self.veld_objecten,
             toon_velden: self.v.velden,
             toon_sporen: self.v.sporen,
             nu,
@@ -919,6 +955,42 @@ impl App {
         }
     }
 
+    fn kaart_rij(&mut self, ui: &mut egui::Ui, k: &KaartKit) {
+        ui.label(RichText::new(&k.naam).strong()).on_hover_text(&k.plaats);
+        ui.label(if k.volledig { format!("veldkaart + {} objecten", k.objecten) } else { "grens".into() });
+        let l = &k.luchtfoto;
+        if l.bezig {
+            ui.add(egui::ProgressBar::new(l.klaar as f32 / l.totaal.max(1) as f32).text(format!("{}/{} tegels", l.klaar, l.totaal)).desired_width(160.0));
+        } else if l.aanwezig {
+            ui.label(format!("✔ z{}-{} · {:.1} MB", k.min_zoom, k.max_zoom, l.bytes as f64 / 1_048_576.0));
+        } else if ui.small_button(format!("⬇ luchtfoto ophalen (z{}-{})", k.min_zoom, k.max_zoom)).on_hover_text("PDOK 8 cm, wordt op de server bewaard en in het pakket gestopt").clicked() {
+            self.actie("POST", &format!("/api/kaartpakketten/{}/luchtfoto", k.slug), None, "luchtfoto wordt opgehaald", Some(Tab::Bestanden));
+        }
+        ui.horizontal(|ui| {
+            if ui.small_button("📦 .zip").on_hover_text("Downloaden en in ATAK openen (Import Manager)").clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/kaartpakketten/{}/pakket", k.slug))));
+            }
+            if ui.small_button("☁ op server").on_hover_text("Zichtbaar in ATAK onder Data Packages (download van de server)").clicked() {
+                self.actie("POST", &format!("/api/kaartpakketten/{}/publiceer", k.slug), Some(serde_json::json!({"push": false})), "kaartpakket staat op de server", Some(Tab::Bestanden));
+            }
+            if ui.small_button("📲 naar alle telefoons").on_hover_text("ATAK vraagt elke speler om het pakket te downloaden").clicked() {
+                let naam = k.naam.clone();
+                let slug = k.slug.clone();
+                self.vraag = Some((
+                    format!("Kaartpakket {naam} naar alle verbonden telefoons sturen?"),
+                    "Versturen".into(),
+                    Box::new(move |app: &App| {
+                        app.actie("POST", &format!("/api/kaartpakketten/{slug}/publiceer"), Some(serde_json::json!({"push": true})), "kaartpakket verstuurd", Some(Tab::Bestanden));
+                    }),
+                ));
+            }
+            if k.gepubliceerd.is_some() {
+                ui.label(RichText::new("☁").color(Color32::LIGHT_GREEN)).on_hover_text("staat op de server");
+            }
+        });
+        ui.end_row();
+    }
+
     fn bestanden_tab(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.heading("Bestanden en data packages");
@@ -926,8 +998,31 @@ impl App {
                 self.ververs(Tab::Bestanden);
             }
         });
+        // voortgang luchtfoto bijhouden
+        let nu = ui.input(|i| i.time);
+        if self.kaarten.iter().any(|k| k.luchtfoto.bezig) && nu - self.kaarten_ververs > 2.0 {
+            self.kaarten_ververs = nu;
+            self.net.get("/api/kaartpakketten", Msg::Kaarten);
+        }
         let mut weg = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.label(RichText::new("🗺 Kaartpakketten").heading());
+            ui.label(RichText::new("Per veld één data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay, objecten en spawns (KML) en de PDOK-kaartlagen.").weak());
+            let kaarten = self.kaarten.clone();
+            egui::Grid::new("kaarten-vol").striped(true).num_columns(4).show(ui, |ui| {
+                for k in kaarten.iter().filter(|k| k.volledig) {
+                    self.kaart_rij(ui, k);
+                }
+            });
+            egui::CollapsingHeader::new(format!("Andere velden ({}, alleen grens en luchtfoto)", kaarten.iter().filter(|k| !k.volledig).count())).show(ui, |ui| {
+                egui::Grid::new("kaarten-basis").striped(true).num_columns(4).show(ui, |ui| {
+                    for k in kaarten.iter().filter(|k| !k.volledig) {
+                        self.kaart_rij(ui, k);
+                    }
+                });
+            });
+            ui.add_space(12.0);
+            ui.label(RichText::new("📦 Bestanden op de server").heading());
             egui::Grid::new("files").striped(true).num_columns(6).show(ui, |ui| {
                 for h in ["naam", "grootte", "van", "wanneer", "zichtbaar", ""] {
                     ui.strong(h);
@@ -1604,9 +1699,10 @@ impl eframe::App for App {
                     if let Some(s) = &self.status {
                         let live = matches!(self.live, Live::Open(..));
                         ui.label(RichText::new(if live { "● live" } else { "○ offline" }).color(if live { Color32::LIGHT_GREEN } else { Color32::GRAY }));
-                        ui.label(RichText::new(format!("{} · {} verbonden · v{}", s.hostname, self.clients_live.len().max(s.clients), s.version)).weak());
+                        ui.label(RichText::new(format!("{} verbonden", self.clients_live.len().max(s.clients))).weak())
+                            .on_hover_text(format!("{} · PewPatrol v{}", s.hostname, s.version));
                         if s.me.as_ref().is_some_and(|u| u.is_viewer()) {
-                            ui.label(RichText::new("👁 kijkmodus").color(Color32::from_rgb(240, 190, 60)))
+                            ui.label(RichText::new("👁 kijken").color(Color32::from_rgb(240, 190, 60)))
                                 .on_hover_text("Je kunt alles bekijken, maar niets wijzigen.");
                         }
                     }

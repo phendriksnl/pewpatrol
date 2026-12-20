@@ -16,6 +16,7 @@ mod package;
 mod pmr;
 mod stream;
 mod tls;
+mod veldkit;
 mod web;
 
 use anyhow::Context;
@@ -42,6 +43,7 @@ pub struct App {
     pub restart: Notify,
     pub pmr: Arc<pmr::Pmr>,
     pub mesh: Arc<mesh::Mesh>,
+    pub kaarten: Arc<veldkit::Kaarten>,
     /// Eenmalige code voor de installatiewizard (alleen zolang er geen beheerder is).
     pub setup_code: String,
 }
@@ -73,6 +75,24 @@ enum Cmd {
     Cert(CertCmd),
     /// API-token maken (voor de REST-API / koppelingen).
     Token { name: String },
+    /// Kaartpakketten (ATAK-data packages per veld).
+    #[command(subcommand)]
+    Kaart(KaartCmd),
+}
+
+#[derive(Subcommand)]
+enum KaartCmd {
+    /// Velden met een kaartpakket.
+    Lijst,
+    /// Data package maken (.zip, openen in ATAK).
+    Pakket {
+        slug: String,
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+        /// Eerst de offline luchtfoto (PDOK 8 cm) ophalen als die er nog niet is.
+        #[arg(long)]
+        luchtfoto: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -206,6 +226,33 @@ fn main() -> anyhow::Result<()> {
             println!("{}", db.new_api_token(&name)?);
             Ok(())
         }
+        Some(Cmd::Kaart(k)) => {
+            let kaarten = veldkit::Kaarten::new(&cfg.data_dir);
+            match k {
+                KaartCmd::Lijst => {
+                    for k in kaarten.overzicht(|_| None) {
+                        println!(
+                            "{:<32} {:<45} {}{}",
+                            k.slug,
+                            k.naam,
+                            if k.volledig { format!("veldkit, {} objecten", k.objecten) } else { "basis".into() },
+                            if k.luchtfoto.aanwezig { format!(", luchtfoto {} MB", k.luchtfoto.bytes >> 20) } else { String::new() }
+                        );
+                    }
+                }
+                KaartCmd::Pakket { slug, out, luchtfoto } => {
+                    if luchtfoto && !kaarten.mbtiles_pad(&slug).exists() {
+                        eprintln!("luchtfoto ophalen…");
+                        kaarten.luchtfoto_nu(&slug)?;
+                    }
+                    let (naam, zip) = kaarten.pakket(&slug)?;
+                    let out = out.unwrap_or_else(|| PathBuf::from(naam));
+                    std::fs::write(&out, &zip)?;
+                    println!("{} ({} kB)", out.display(), zip.len() / 1024);
+                }
+            }
+            Ok(())
+        }
     }
 }
 
@@ -226,6 +273,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         restart: Notify::new(),
         pmr: pmr::Pmr::new(&cfg_clone),
         mesh: mesh::Mesh::new(&cfg_clone.meshtastic),
+        kaarten: veldkit::Kaarten::new(&cfg_clone.data_dir),
         setup_code,
     }))
 }

@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 pewpatrol-api = { workspace = true }
-rust-embed = { version = "8", features = ["mime-guess"] }
+rust-embed = { version = "8", features = ["mime-guess", "include-exclude"] }
 tokio = { version = "1", features = ["full"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"] }
@@ -41,6 +41,8 @@ futures-util = "0.3"
 bytes = "1"
 time = "0.3"
 prost = "0.13"
+# PDOK-tegels ophalen voor offline luchtfoto (MBTiles); rustls/ring, geen OpenSSL
+ureq = { version = "2", default-features = false, features = ["tls"] }
 # USB-serieel naar Meshtastic-nodes; zonder libudev (statisch, musl)
 serialport = { version = "4", default-features = false }
 

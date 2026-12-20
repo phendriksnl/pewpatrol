@@ -47,6 +47,15 @@ Bij de eerste start, zolang er nog geen beheerder is. Je hebt de code uit het lo
 
 ![PMR446](screenshots/14-pmr446.png)
 
+**Mesh**: Meshtastic-gateway met nodes (trackers zonder telefoon en ATAK-pluginspelers), SNR, hops en batterij, en een tekstvak om een bericht het mesh in te sturen.
+
+![Mesh](screenshots/19-mesh.png)
+
+**Kaartpakketten** (onder Bestanden): per veld een ATAK-data package met offline luchtfoto, de geprinte veldkaart en de objecten. De objecten en spawns staan ook op de kaart in de webapp.
+
+![Kaartpakketten](screenshots/18-kaartpakketten.png)
+![Kaart met veldobjecten](screenshots/20-kaart-veldobjecten.png)
+
 **Instellingen**: alle instellingen van `pewpatrol.toml`. Na opslaan herstart je de server vanuit de webapp.
 
 ![Instellingen](screenshots/15-instellingen.png)

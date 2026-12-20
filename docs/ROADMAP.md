@@ -6,11 +6,13 @@ Volgorde is een voorstel; zie ook de vergelijking in [ARCHITECTUUR.md](ARCHITECT
 - [ ] Testen met echte telefoons: ATAK-CIV (inschrijven via 8446, QR quick connect, verbindingspakket), iTAK, WinTAK.
   Let op: ATAK vertrouwt de eigen CA op 8446 niet vanzelf. Daarom eerst het pakket, of `ca.public_cert`
   (Let's Encrypt) op 8446.
-- [ ] Data package "send to server" en ophalen door een andere telefoon. Daarnaast vanuit de webapp een bestand
-  naar iedereen pushen (CoT `b-f-t-r` fileshare).
+- [ ] Data package "send to server" en ophalen door een andere telefoon (op een toestel testen).
+- [x] Vanuit de webapp naar iedereen pushen (CoT `b-f-t-r` fileshare), voor kaartpakketten.
 - [ ] Deploy op CT 142 `pewpatrol` (of nieuwe CT) naast/in plaats van OTS op CT 141; leden en Meshtastic-kanaal
   overnemen. systemd-unit staat in `deploy/`.
-- [ ] Kaartbronnen en velden als data package vanuit de webapp naar de telefoons (`kaarten/kaartbronnen/*.xml`, `velden.kml`).
+- [x] Kaartpakketten per veld (luchtfoto MBTiles, veldkaart-overlay, objecten, kaartbronnen) downloaden/op server/pushen.
+- [ ] Testen op een toestel of de MBTiles uit het pakket automatisch onder de kaartlagen komt.
+- [ ] Meer veldkits (Emmeloord, Gladiator, …) met hun veldkaarten.
 
 ## 2. Flipper One (veldmodus)
 Flipper One (crowdfunding nov 2026): RK3576 (4×A72 + 4×A53), 4–16 GB, Linux (mainline), wifi 6E,
@@ -22,9 +24,9 @@ Flipper One (crowdfunding nov 2026): RK3576 (4×A72 + 4×A53), 4–16 GB, Linux 
 - [ ] **Uplink**: de veld-pewpatrol verbindt via 5G als client met de centrale server (CoT over TLS met een
   servercertificaat) en stuurt alles door, in beide richtingen. Lussen voorkomen met een `<_flow-tags_>`/uid-cache.
   Valt 5G weg, dan blijft het veld gewoon werken; daarna wordt de laatste stand gesynchroniseerd.
-- [ ] **Meshtastic zonder telefoon**: `meshtasticd` (Linux-native, SX1262 via SPI) draait op de Flipper.
-  pewpatrol praat met de TCP-API (poort 4403, protobuf) voor posities, chat en node-info van spelers met
-  alleen een LoRa-radio, en vervangt zo de MQTT-route van OTS.
+- [x] **Meshtastic-gateway**: USB-serieel (RAK4631, T1000-E) en TCP-API (4403, ook `meshtasticd` op de Flipper).
+  Posities, ATAK-plugin (TAKPacket), tekst; chat/omroep naar het mesh. Vervangt de MQTT-route van OTS.
+- [ ] Testen met echte nodes (RAK4631/T1000-E) en de ATAK-Meshtastic-plugin; privéberichten mesh ↔ TAK.
 - [ ] Statusscherm op het LCD van de Flipper (256×144): verbonden spelers, PMR-activiteit, uplink. Wacht op de MCU-API.
 - [ ] SDR-extra's: ADS-B (readsb/dump1090 → CoT `a-n-A`), AIS (AIS-catcher), en "RF-activiteit" als
   spelelement (welk PMR-kanaal en welke CTCSS-code een team gebruikt).

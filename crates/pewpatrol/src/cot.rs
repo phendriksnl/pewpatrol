@@ -276,6 +276,23 @@ pub fn chat(sender_uid: &str, sender: &str, room: &str, room_id: &str, text: &st
     event(&format!("GeoChat.{sender_uid}.{room_id}.{id}"), "b-t-f", "h-g-i-g-o", 0.0, 0.0, 86400, &d)
 }
 
+/// Bestand aanbieden aan telefoons (`b-f-t-r`): ATAK vraagt of het gedownload moet worden en haalt het
+/// met het clientcertificaat op van `url` (Marti, /Marti/sync/content?hash=…).
+pub fn fileshare(sender_uid: &str, sender: &str, filename: &str, url: &str, sha256: &str, size: usize) -> String {
+    let id = uuid::Uuid::new_v4();
+    let name = filename.trim_end_matches(".zip");
+    let d = format!(
+        r#"<fileshare filename="{f}" senderUrl="{u}" sizeInBytes="{size}" sha256="{h}" senderUid="{su}" senderCallsign="{sc}" name="{n}"/><ackrequest uid="{id}" ackrequested="false" tag="{n}"/>"#,
+        f = esc(filename),
+        u = esc(url),
+        h = esc(sha256),
+        su = esc(sender_uid),
+        sc = esc(sender),
+        n = esc(name)
+    );
+    event(&id.to_string(), "b-f-t-r", "h-e", 0.0, 0.0, 3600, &d)
+}
+
 /// Bericht verwijderen bij alle telefoons (marker, tekening, verlopen speler).
 pub fn delete(sender_uid: &str, uid: &str) -> String {
     let d = format!(r#"<link uid="{}" relation="none" type="none"/><__forcedelete/>"#, esc(uid));

@@ -252,6 +252,44 @@ pub struct MeshSend {
     pub text: String,
 }
 
+/// Kaartpakket voor één veld (`GET /api/kaartpakketten`): data package met offline luchtfoto,
+/// de geprinte veldkaart als overlay, objecten/spawns en kaartbronnen.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct KaartKit {
+    pub slug: String,
+    pub naam: String,
+    pub plaats: String,
+    /// Volledige veldkit (veldkaart en objecten) of alleen grens + luchtfoto.
+    pub volledig: bool,
+    pub objecten: usize,
+    pub overlay: bool,
+    pub lat: f64,
+    pub lon: f64,
+    pub min_zoom: u8,
+    pub max_zoom: u8,
+    pub luchtfoto: Luchtfoto,
+    /// Hash van het laatst op de server gezette pakket (Marti, voor ATAK zichtbaar).
+    pub gepubliceerd: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Luchtfoto {
+    /// MBTiles staat klaar (wordt meegenomen in het pakket).
+    pub aanwezig: bool,
+    pub bytes: u64,
+    pub bezig: bool,
+    pub klaar: u32,
+    pub totaal: u32,
+    pub fout: Option<String>,
+}
+
+/// `POST /api/kaartpakketten/{slug}/publiceer`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Publiceer {
+    /// Ook naar alle telefoons sturen (ATAK vraagt dan om te downloaden).
+    pub push: bool,
+}
+
 /// PMR446-ontvanger via een SDR (bijv. de SDR-module van een Flipper One of een RTL-SDR):
 /// de hele band wordt in 16 kanalen gesplitst, FM-gedemoduleerd en per kanaal als live stroom,
 /// opname en activiteitsmelding aangeboden.
