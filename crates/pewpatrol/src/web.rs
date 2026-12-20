@@ -72,18 +72,33 @@ fn user_from_query(app: &App, query: Option<&str>) -> Option<User> {
 impl FromRequestParts<Arc<App>> for Auth {
     type Rejection = Response;
     async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> Result<Self, Self::Rejection> {
-        user_from_headers(app, &parts.headers)
+        let u = user_from_headers(app, &parts.headers)
             .or_else(|| user_from_query(app, parts.uri.query()))
-            .map(Auth)
-            .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "niet ingelogd"))
+            .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "niet ingelogd"))?;
+        if u.is_viewer() && !viewer_allowed(&parts.method, parts.uri.path()) {
+            return Err(err(StatusCode::FORBIDDEN, "kijkmodus: alleen bekijken"));
+        }
+        Ok(Auth(u))
     }
+}
+
+/// Kijkers mogen alleen lezen, en niets met sleutels of certificaten (pakketten, tokens, bestanden).
+fn viewer_allowed(method: &axum::http::Method, path: &str) -> bool {
+    if path == "/api/logout" {
+        return true;
+    }
+    method == axum::http::Method::GET
+        && !path.ends_with("/package")
+        && path != "/api/enrollment-package"
+        && !path.starts_with("/api/tokens")
+        && !path.starts_with("/api/files/")
 }
 
 impl FromRequestParts<Arc<App>> for Admin {
     type Rejection = Response;
     async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> Result<Self, Self::Rejection> {
         let Auth(u) = Auth::from_request_parts(parts, app).await?;
-        if u.is_admin() {
+        if u.can_view() {
             Ok(Admin(u))
         } else {
             Err(err(StatusCode::FORBIDDEN, "alleen voor beheerders"))
@@ -179,6 +194,7 @@ async fn status(State(app): State<Arc<App>>, headers: HeaderMap) -> Json<Status>
         ports: app.cfg.listen.clone(),
         fields: app.cfg.web.fields.clone(),
         restart_needed: app.restart_needed.load(Ordering::Relaxed),
+        login_hint: app.cfg.web.login_hint.clone(),
     })
 }
 
@@ -471,9 +487,12 @@ async fn track(State(app): State<Arc<App>>, Auth(_): Auth, Path(uid): Path<Strin
 
 // ---------- instellingen ----------
 
-async fn get_config(State(app): State<Arc<App>>, Admin(_): Admin) -> Response {
+async fn get_config(State(app): State<Arc<App>>, Admin(a): Admin) -> Response {
     // actuele inhoud van het bestand (kan al gewijzigd zijn, maar nog niet actief)
-    let cfg = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone());
+    let mut cfg = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone());
+    if a.is_viewer() {
+        cfg.ca.p12_password = "••••".into();
+    }
     Json(cfg).into_response()
 }
 

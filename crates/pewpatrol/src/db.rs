@@ -121,8 +121,8 @@ impl Db {
 
     pub fn add_user(&self, username: &str, password: &str, role: &str, groups: &[String]) -> anyhow::Result<()> {
         valid_username(username)?;
-        if !matches!(role, "user" | "admin") {
-            bail!("rol moet user of admin zijn");
+        if !matches!(role, "user" | "admin" | "kijker") {
+            bail!("rol moet user, admin of kijker zijn");
         }
         let h = hash_password(password)?;
         self.c()
@@ -146,8 +146,8 @@ impl Db {
     pub fn update_user(&self, username: &str, role: Option<&str>, groups: Option<&[String]>, active: Option<bool>) -> anyhow::Result<()> {
         let c = self.c();
         if let Some(r) = role {
-            if !matches!(r, "user" | "admin") {
-                bail!("rol moet user of admin zijn");
+            if !matches!(r, "user" | "admin" | "kijker") {
+                bail!("rol moet user, admin of kijker zijn");
             }
             c.execute("UPDATE users SET role=?2 WHERE username=?1", params![username, r])?;
         }

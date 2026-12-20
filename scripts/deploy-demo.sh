@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Publieke demo bijwerken: https://pewpatrol-demo.barfu.nl (CT 147 op slachtedyk, NixOS).
+# De container zelf staat in de homelab-repo (nix/hosts.nix "pewpatrol-demo", nix/services/pewpatrol-demo.nix).
+#   scripts/deploy-demo.sh            binary bouwen (x86_64-musl, met webapp) en uitrollen
+#   scripts/deploy-demo.sh --opnieuw  ook de demo-data wissen en opnieuw opzetten
+# Vereist: crates/pewpatrol-ui/dist is gebouwd (scripts/build.sh).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+CT=root@10.10.20.147
+opnieuw=${1:-}
+
+echo "-- bouwen (x86_64-unknown-linux-musl)"
+cargo zigbuild -q --release -p pewpatrol --target x86_64-unknown-linux-musl
+bin=target/x86_64-unknown-linux-musl/release/pewpatrol
+
+echo "-- uitrollen naar $CT"
+ssh "$CT" 'mkdir -p /usr/local/bin /usr/local/share/pewpatrol'
+scp -q "$bin" "$CT:/usr/local/bin/pewpatrol.nieuw"
+scp -q scripts/demo.py "$CT:/usr/local/share/pewpatrol/demo.py"
+
+ssh "$CT" OPNIEUW="$opnieuw" bash -s <<'OP'
+set -euo pipefail
+mv /usr/local/bin/pewpatrol.nieuw /usr/local/bin/pewpatrol
+chmod 755 /usr/local/bin/pewpatrol
+D=/var/lib/pewpatrol
+systemctl stop pewpatrol-spelers pewpatrol 2>/dev/null || true
+if [ "$OPNIEUW" = --opnieuw ]; then rm -rf "$D/data" "$D/pewpatrol.toml"; fi
+mkdir -p "$D"
+if [ ! -f "$D/pewpatrol.toml" ]; then
+	cat > "$D/pewpatrol.toml" <<'EOF'
+hostname = "pewpatrol-demo.barfu.nl"
+data_dir = "/var/lib/pewpatrol/data"
+
+[listen]
+cot_tcp = "127.0.0.1:8088"
+cot_tls = "0.0.0.0:8089"
+marti = "0.0.0.0:8443"
+enroll = "0.0.0.0:8446"
+web = "0.0.0.0:8080"
+
+[web]
+public_view = true
+public_delay_s = 30
+login_hint = "Demo: log in met  demo / demo  (alleen kijken)"
+
+[[web.fields]]
+name = "Balls & Arrows, Lelystad"
+lat = 52.52905
+lon = 5.5287
+zoom = 18.0
+
+[pmr]
+enabled = true
+source = "file:/var/lib/pewpatrol/pmr.cu8"
+format = "cu8"
+EOF
+fi
+[ -f "$D/pmr.cu8" ] || python3 /usr/local/share/pewpatrol/demo.py --pmr "$D/pmr.cu8"
+chown -R pewpatrol:pewpatrol "$D"
+pp() { runuser -u pewpatrol -- /usr/local/bin/pewpatrol --config "$D/pewpatrol.toml" "$@"; }
+if ! pp user list 2>/dev/null | grep -q '^demo\b'; then
+	echo "-- gebruikers aanmaken"
+	pw=$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 16)
+	echo -n "$pw" > "$D/beheer-wachtwoord"; chmod 600 "$D/beheer-wachtwoord"; chown pewpatrol "$D/beheer-wachtwoord"
+	pp user add patrick --role admin --groups '*' --password "$pw" >/dev/null
+	pp user add demo --role kijker --groups '*' --password demo >/dev/null
+	for n in viper hawk raven ghost; do pp user add $n --groups Blauw --password "$(head -c 12 /dev/urandom | base64)" >/dev/null; done
+	for n in wolf cobra bear fox; do pp user add $n --groups Rood --password "$(head -c 12 /dev/urandom | base64)" >/dev/null; done
+fi
+systemctl start pewpatrol pewpatrol-spelers
+sleep 3
+systemctl is-active pewpatrol pewpatrol-spelers
+OP
+echo "== https://pewpatrol-demo.barfu.nl"

@@ -37,7 +37,8 @@ fn basic_auth(app: &App, headers: &HeaderMap) -> Option<String> {
     let b = h.strip_prefix("Basic ").or_else(|| h.strip_prefix("basic "))?;
     let dec = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(b.trim()).ok()?).ok()?;
     let (u, p) = dec.split_once(':')?;
-    app.db.verify(u, p).map(|u| u.username)
+    // kijkers krijgen geen certificaat
+    app.db.verify(u, p).filter(|u| !u.is_viewer()).map(|u| u.username)
 }
 
 fn base_url(app: &App, headers: &HeaderMap, scheme: &str, default_port: &str) -> String {

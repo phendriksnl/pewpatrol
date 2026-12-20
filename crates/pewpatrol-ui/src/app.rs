@@ -261,7 +261,7 @@ impl App {
     }
 
     fn admin(&self) -> bool {
-        self.me().is_some_and(|u| u.is_admin())
+        self.me().is_some_and(|u| u.can_view())
     }
 
     pub fn melden(&mut self, t: impl Into<String>, fout: bool, ctx: &egui::Context) {
@@ -566,6 +566,10 @@ impl App {
             if ui.button("Inloggen").clicked() || enter {
                 self.net.post("/api/login", LoginRequest { username: self.login.0.trim().to_lowercase(), password: self.login.1.clone() }, Msg::Login);
             }
+            if let Some(h) = self.status.as_ref().map(|s| s.login_hint.clone()).filter(|h| !h.is_empty()) {
+                ui.add_space(8.0);
+                ui.label(RichText::new(h).color(Color32::from_rgb(120, 200, 120)));
+            }
             if self.setup.as_ref().is_some_and(|s| s.needed) && ui.button("🧭 Installatie starten").clicked() {
                 self.wizard = self.setup.as_ref().map(Wizard::new);
             }
@@ -776,6 +780,7 @@ impl App {
                     egui::ComboBox::from_id_salt(("rol", &u.username)).selected_text(&rol).show_ui(ui, |ui| {
                         ui.selectable_value(&mut rol, "user".into(), "user");
                         ui.selectable_value(&mut rol, "admin".into(), "admin");
+                        ui.selectable_value(&mut rol, "kijker".into(), "kijker");
                     });
                     if rol != u.role {
                         acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"role": rol})), format!("rol {} gewijzigd", u.username)));
@@ -823,6 +828,7 @@ impl App {
             egui::ComboBox::from_id_salt("nieuw-rol").selected_text(&self.nieuwe_speler.role).show_ui(ui, |ui| {
                 ui.selectable_value(&mut self.nieuwe_speler.role, "user".into(), "user");
                 ui.selectable_value(&mut self.nieuwe_speler.role, "admin".into(), "admin");
+                ui.selectable_value(&mut self.nieuwe_speler.role, "kijker".into(), "kijker");
             });
             if ui.add_enabled(!self.nieuwe_speler.username.trim().is_empty(), egui::Button::new("➕ Toevoegen")).clicked() {
                 let mut n = self.nieuwe_speler.clone();
@@ -1415,6 +1421,10 @@ impl eframe::App for App {
                         let live = matches!(self.live, Live::Open(..));
                         ui.label(RichText::new(if live { "● live" } else { "○ offline" }).color(if live { Color32::LIGHT_GREEN } else { Color32::GRAY }));
                         ui.label(RichText::new(format!("{} · {} verbonden · v{}", s.hostname, self.clients_live.len().max(s.clients), s.version)).weak());
+                        if s.me.as_ref().is_some_and(|u| u.is_viewer()) {
+                            ui.label(RichText::new("👁 kijkmodus").color(Color32::from_rgb(240, 190, 60)))
+                                .on_hover_text("Je kunt alles bekijken, maar niets wijzigen.");
+                        }
                     }
                 });
             });

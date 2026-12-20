@@ -79,6 +79,8 @@ pub struct Web {
     /// Header met de gebruikersnaam van een vertrouwde login-proxy (bijv. oauth2-proxy:
     /// `X-Forwarded-User`). Leeg = uit. Alleen gebruiken als de webpoort niet direct bereikbaar is.
     pub proxy_user_header: String,
+    /// Tekst op het inlogscherm, bijv. "Demo: log in met demo / demo".
+    pub login_hint: String,
     /// Kaartvelden om snel naartoe te springen.
     pub fields: Vec<Field>,
 }
@@ -144,6 +146,7 @@ impl Default for Web {
             public_delay_s: 300,
             marti_anonymous: false,
             proxy_user_header: String::new(),
+            login_hint: String::new(),
             fields: vec![Field { name: "Balls & Arrows, Lelystad".into(), lat: 52.52984, lon: 5.52861, zoom: 16.5 }],
         }
     }
@@ -257,6 +260,14 @@ pub struct User {
 impl User {
     pub fn is_admin(&self) -> bool {
         self.role == "admin"
+    }
+    /// Kijker: ziet alles wat een beheerder ziet, maar kan niets wijzigen of downloaden (demo, toeschouwers).
+    pub fn is_viewer(&self) -> bool {
+        self.role == "kijker"
+    }
+    /// Mag de beheerschermen zien.
+    pub fn can_view(&self) -> bool {
+        self.is_admin() || self.is_viewer()
     }
 }
 
@@ -375,6 +386,9 @@ pub struct Status {
     pub fields: Vec<Field>,
     /// Er zijn instellingen opgeslagen die pas na een herstart werken.
     pub restart_needed: bool,
+    /// Tekst op het inlogscherm.
+    #[serde(default)]
+    pub login_hint: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

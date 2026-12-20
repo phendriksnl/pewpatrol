@@ -91,7 +91,7 @@ where
                     if user.is_some() {
                         continue; // al bekend via certificaat
                     }
-                    match app.db.verify(&a.username, &a.password) {
+                    match app.db.verify(&a.username, &a.password).filter(|u| !u.is_viewer()) {
                         Some(u) => {
                             tracing::info!("verbinding {id}: ingelogd als {}", u.username);
                             hub.set_user(id, &u.username, u.groups);

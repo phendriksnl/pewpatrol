@@ -78,6 +78,7 @@ enum UserCmd {
     /// Gebruiker toevoegen (wachtwoord wordt gevraagd of gekozen).
     Add {
         username: String,
+        /// user, admin of kijker (alleen bekijken in de webapp)
         #[arg(long, default_value = "user")]
         role: String,
         /// Groepen, komma-gescheiden (leeg = __ANON__, * = alles).
