@@ -1,0 +1,513 @@
+//! SQLite-opslag (ingebakken, geen aparte databaseserver): gebruikers, certificaten, apparaten,
+//! CoT-geschiedenis, bestanden (data packages), sessies en API-tokens.
+
+use anyhow::{bail, Context};
+use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::Argon2;
+use rusqlite::{params, Connection, OptionalExtension};
+pub use pewpatrol_api::{CertRow, Eud, FileRow, User};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+const SCHEMA: &str = r#"
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS users (
+    username   TEXT PRIMARY KEY,
+    password   TEXT NOT NULL,
+    role       TEXT NOT NULL DEFAULT 'user',      -- user | admin
+    groups     TEXT NOT NULL DEFAULT '',          -- komma-lijst; leeg = __ANON__
+    active     INTEGER NOT NULL DEFAULT 1,
+    created    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS certs (
+    serial     TEXT PRIMARY KEY,                  -- hex
+    username   TEXT NOT NULL,
+    uid        TEXT,
+    issued     TEXT NOT NULL,
+    expires    TEXT NOT NULL,
+    revoked    TEXT                               -- tijdstip van intrekken
+);
+CREATE TABLE IF NOT EXISTS euds (
+    uid        TEXT PRIMARY KEY,
+    callsign   TEXT,
+    username   TEXT,
+    device     TEXT, os TEXT, platform TEXT, version TEXT,
+    team       TEXT, role TEXT,
+    lat REAL, lon REAL,
+    last_seen  TEXT,
+    connected  INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS cot (
+    id         INTEGER PRIMARY KEY,
+    uid        TEXT NOT NULL,
+    type       TEXT NOT NULL,
+    callsign   TEXT,
+    sender     TEXT,
+    lat REAL, lon REAL,
+    time       TEXT,
+    received   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    xml        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cot_uid ON cot(uid, id);
+CREATE INDEX IF NOT EXISTS cot_received ON cot(received);
+CREATE TABLE IF NOT EXISTS files (
+    hash       TEXT PRIMARY KEY,                  -- sha256 hex
+    name       TEXT NOT NULL,
+    mime       TEXT NOT NULL,
+    size       INTEGER NOT NULL,
+    uploader   TEXT,
+    creator_uid TEXT,
+    keywords   TEXT NOT NULL DEFAULT '',
+    tool       TEXT NOT NULL DEFAULT 'public',    -- public | private
+    created    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token      TEXT PRIMARY KEY,
+    username   TEXT NOT NULL,
+    expires    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS api_tokens (
+    hash       TEXT PRIMARY KEY,                  -- sha256 van het token
+    name       TEXT NOT NULL,
+    created    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+"#;
+
+#[derive(Clone)]
+pub struct Db {
+    conn: Arc<Mutex<Connection>>,
+}
+
+pub fn hash_password(pw: &str) -> anyhow::Result<String> {
+    let salt = SaltString::generate(&mut OsRng);
+    Ok(Argon2::default().hash_password(pw.as_bytes(), &salt).map_err(|e| anyhow::anyhow!("{e}"))?.to_string())
+}
+
+fn verify_hash(pw: &str, hash: &str) -> bool {
+    PasswordHash::new(hash).map(|h| Argon2::default().verify_password(pw.as_bytes(), &h).is_ok()).unwrap_or(false)
+}
+
+fn split_groups(s: &str) -> Vec<String> {
+    s.split(',').map(str::trim).filter(|g| !g.is_empty()).map(str::to_string).collect()
+}
+
+fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+impl Db {
+    pub fn open(path: &Path) -> anyhow::Result<Db> {
+        if let Some(p) = path.parent() {
+            std::fs::create_dir_all(p)?;
+        }
+        let conn = Connection::open(path).with_context(|| format!("database {}", path.display()))?;
+        conn.execute_batch(SCHEMA)?;
+        Ok(Db { conn: Arc::new(Mutex::new(conn)) })
+    }
+
+    #[cfg(test)]
+    pub fn memory() -> Db {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        Db { conn: Arc::new(Mutex::new(conn)) }
+    }
+
+    fn c(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    // ---------- gebruikers ----------
+
+    pub fn add_user(&self, username: &str, password: &str, role: &str, groups: &[String]) -> anyhow::Result<()> {
+        valid_username(username)?;
+        if !matches!(role, "user" | "admin") {
+            bail!("rol moet user of admin zijn");
+        }
+        let h = hash_password(password)?;
+        self.c()
+            .execute(
+                "INSERT INTO users(username,password,role,groups) VALUES(?1,?2,?3,?4)",
+                params![username, h, role, groups.join(",")],
+            )
+            .map_err(|e| anyhow::anyhow!("gebruiker {username} aanmaken: {e}"))?;
+        Ok(())
+    }
+
+    pub fn set_password(&self, username: &str, password: &str) -> anyhow::Result<()> {
+        let h = hash_password(password)?;
+        let n = self.c().execute("UPDATE users SET password=?2 WHERE username=?1", params![username, h])?;
+        if n == 0 {
+            bail!("gebruiker {username} bestaat niet");
+        }
+        Ok(())
+    }
+
+    pub fn update_user(&self, username: &str, role: Option<&str>, groups: Option<&[String]>, active: Option<bool>) -> anyhow::Result<()> {
+        let c = self.c();
+        if let Some(r) = role {
+            if !matches!(r, "user" | "admin") {
+                bail!("rol moet user of admin zijn");
+            }
+            c.execute("UPDATE users SET role=?2 WHERE username=?1", params![username, r])?;
+        }
+        if let Some(g) = groups {
+            c.execute("UPDATE users SET groups=?2 WHERE username=?1", params![username, g.join(",")])?;
+        }
+        if let Some(a) = active {
+            c.execute("UPDATE users SET active=?2 WHERE username=?1", params![username, a])?;
+        }
+        Ok(())
+    }
+
+    pub fn delete_user(&self, username: &str) -> anyhow::Result<()> {
+        let c = self.c();
+        c.execute("DELETE FROM users WHERE username=?1", params![username])?;
+        c.execute("DELETE FROM sessions WHERE username=?1", params![username])?;
+        // certificaten van een verwijderde gebruiker direct intrekken
+        c.execute("UPDATE certs SET revoked=?2 WHERE username=?1 AND revoked IS NULL", params![username, now()])?;
+        Ok(())
+    }
+
+    pub fn user(&self, username: &str) -> Option<User> {
+        self.c()
+            .query_row("SELECT username,role,groups,active,created FROM users WHERE username=?1", params![username], |r| {
+                Ok(User {
+                    username: r.get(0)?,
+                    role: r.get(1)?,
+                    groups: split_groups(&r.get::<_, String>(2)?),
+                    active: r.get(3)?,
+                    created: r.get(4)?,
+                })
+            })
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn users(&self) -> Vec<User> {
+        let c = self.c();
+        let mut st = c.prepare("SELECT username,role,groups,active,created FROM users ORDER BY username").unwrap();
+        st.query_map([], |r| {
+            Ok(User {
+                username: r.get(0)?,
+                role: r.get(1)?,
+                groups: split_groups(&r.get::<_, String>(2)?),
+                active: r.get(3)?,
+                created: r.get(4)?,
+            })
+        })
+        .unwrap()
+        .filter_map(Result::ok)
+        .collect()
+    }
+
+    /// Wachtwoord controleren; alleen actieve gebruikers.
+    pub fn verify(&self, username: &str, password: &str) -> Option<User> {
+        let hash: Option<String> = self
+            .c()
+            .query_row("SELECT password FROM users WHERE username=?1 AND active=1", params![username], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten();
+        let hash = hash?;
+        verify_hash(password, &hash).then(|| self.user(username)).flatten()
+    }
+
+    // ---------- certificaten ----------
+
+    pub fn add_cert(&self, serial: &str, username: &str, uid: Option<&str>, issued: &str, expires: &str) -> anyhow::Result<()> {
+        self.c().execute(
+            "INSERT OR REPLACE INTO certs(serial,username,uid,issued,expires) VALUES(?1,?2,?3,?4,?5)",
+            params![serial, username, uid, issued, expires],
+        )?;
+        Ok(())
+    }
+
+    pub fn certs(&self, username: Option<&str>) -> Vec<CertRow> {
+        let c = self.c();
+        let mut st = c
+            .prepare("SELECT serial,username,uid,issued,expires,revoked FROM certs WHERE ?1 IS NULL OR username=?1 ORDER BY issued DESC")
+            .unwrap();
+        st.query_map(params![username], |r| {
+            Ok(CertRow { serial: r.get(0)?, username: r.get(1)?, uid: r.get(2)?, issued: r.get(3)?, expires: r.get(4)?, revoked: r.get(5)? })
+        })
+        .unwrap()
+        .filter_map(Result::ok)
+        .collect()
+    }
+
+    pub fn revoke_cert(&self, serial: &str) -> anyhow::Result<bool> {
+        Ok(self.c().execute("UPDATE certs SET revoked=?2 WHERE serial=?1 AND revoked IS NULL", params![serial, now()])? > 0)
+    }
+
+    /// Mag een clientcertificaat verbinden? Bekend, niet ingetrokken en de gebruiker is actief.
+    /// Certificaten die niet in de database staan (bijv. door de CLI vóór deze versie uitgegeven) worden geweigerd.
+    pub fn cert_ok(&self, serial: &str) -> Option<String> {
+        self.c()
+            .query_row(
+                "SELECT c.username FROM certs c JOIN users u ON u.username=c.username WHERE c.serial=?1 AND c.revoked IS NULL AND u.active=1",
+                params![serial],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    // ---------- apparaten (EUD's) ----------
+
+    pub fn upsert_eud(&self, e: &Eud) {
+        let r = self.c().execute(
+            "INSERT INTO euds(uid,callsign,username,device,os,platform,version,team,role,lat,lon,last_seen,connected)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+             ON CONFLICT(uid) DO UPDATE SET callsign=excluded.callsign, username=COALESCE(excluded.username,username),
+               device=COALESCE(excluded.device,device), os=COALESCE(excluded.os,os), platform=COALESCE(excluded.platform,platform),
+               version=COALESCE(excluded.version,version), team=excluded.team, role=excluded.role, lat=excluded.lat, lon=excluded.lon,
+               last_seen=excluded.last_seen, connected=excluded.connected",
+            params![e.uid, e.callsign, e.username, e.device, e.os, e.platform, e.version, e.team, e.role, e.lat, e.lon, e.last_seen, e.connected],
+        );
+        if let Err(err) = r {
+            tracing::warn!("eud opslaan: {err}");
+        }
+    }
+
+    pub fn set_eud_connected(&self, uid: &str, connected: bool) {
+        let _ = self.c().execute("UPDATE euds SET connected=?2, last_seen=?3 WHERE uid=?1", params![uid, connected, now()]);
+    }
+
+    pub fn reset_connected(&self) {
+        let _ = self.c().execute("UPDATE euds SET connected=0", []);
+    }
+
+    pub fn euds(&self) -> Vec<Eud> {
+        let c = self.c();
+        let mut st = c
+            .prepare("SELECT uid,callsign,username,device,os,platform,version,team,role,lat,lon,last_seen,connected FROM euds ORDER BY callsign")
+            .unwrap();
+        st.query_map([], |r| {
+            Ok(Eud {
+                uid: r.get(0)?,
+                callsign: r.get(1)?,
+                username: r.get(2)?,
+                device: r.get(3)?,
+                os: r.get(4)?,
+                platform: r.get(5)?,
+                version: r.get(6)?,
+                team: r.get(7)?,
+                role: r.get(8)?,
+                lat: r.get(9)?,
+                lon: r.get(10)?,
+                last_seen: r.get(11)?,
+                connected: r.get(12)?,
+            })
+        })
+        .unwrap()
+        .filter_map(Result::ok)
+        .collect()
+    }
+
+    // ---------- CoT-geschiedenis ----------
+
+    pub fn insert_cots(&self, rows: &[(crate::cot::Event, Option<String>, String)]) {
+        let mut c = self.c();
+        let Ok(tx) = c.transaction() else { return };
+        {
+            let mut st = tx
+                .prepare_cached("INSERT INTO cot(uid,type,callsign,sender,lat,lon,time,xml) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)")
+                .unwrap();
+            for (e, sender, xml) in rows {
+                let _ = st.execute(params![e.uid, e.cot_type, e.callsign, sender, e.lat, e.lon, e.time, xml]);
+            }
+        }
+        let _ = tx.commit();
+    }
+
+    pub fn prune_cots(&self, days: u32) -> usize {
+        self.c()
+            .execute("DELETE FROM cot WHERE received < strftime('%Y-%m-%dT%H:%M:%fZ','now', ?1)", params![format!("-{days} days")])
+            .unwrap_or(0)
+    }
+
+    /// Laatste bericht per uid (voor `/Marti/api/cot/xml/<uid>`).
+    pub fn latest_cot(&self, uid: &str) -> Option<String> {
+        self.c()
+            .query_row("SELECT xml FROM cot WHERE uid=?1 ORDER BY id DESC LIMIT 1", params![uid], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    /// Spoor van één uid: (tijd, lat, lon), oudste eerst.
+    pub fn track(&self, uid: &str, since: Option<&str>, until: Option<&str>) -> Vec<(String, f64, f64)> {
+        let c = self.c();
+        let mut st = c
+            .prepare(
+                "SELECT COALESCE(time,received),lat,lon FROM cot WHERE uid=?1 AND type LIKE 'a-%'
+                 AND (?2 IS NULL OR received >= ?2) AND (?3 IS NULL OR received <= ?3) ORDER BY id",
+            )
+            .unwrap();
+        st.query_map(params![uid, since, until], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect()
+    }
+
+    // ---------- bestanden ----------
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_file(&self, hash: &str, name: &str, mime: &str, size: i64, uploader: Option<&str>, creator_uid: Option<&str>, keywords: &str) -> anyhow::Result<()> {
+        self.c().execute(
+            "INSERT INTO files(hash,name,mime,size,uploader,creator_uid,keywords) VALUES(?1,?2,?3,?4,?5,?6,?7)
+             ON CONFLICT(hash) DO UPDATE SET name=excluded.name, keywords=excluded.keywords",
+            params![hash, name, mime, size, uploader, creator_uid, keywords],
+        )?;
+        Ok(())
+    }
+
+    fn file_from_row(r: &rusqlite::Row) -> rusqlite::Result<FileRow> {
+        Ok(FileRow {
+            hash: r.get(0)?,
+            name: r.get(1)?,
+            mime: r.get(2)?,
+            size: r.get(3)?,
+            uploader: r.get(4)?,
+            creator_uid: r.get(5)?,
+            keywords: r.get(6)?,
+            tool: r.get(7)?,
+            created: r.get(8)?,
+        })
+    }
+
+    pub fn file(&self, hash: &str) -> Option<FileRow> {
+        self.c()
+            .query_row(
+                "SELECT hash,name,mime,size,uploader,creator_uid,keywords,tool,created FROM files WHERE hash=?1",
+                params![hash],
+                Self::file_from_row,
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn files(&self, keyword: Option<&str>, public_only: bool) -> Vec<FileRow> {
+        let c = self.c();
+        let mut st = c
+            .prepare(
+                "SELECT hash,name,mime,size,uploader,creator_uid,keywords,tool,created FROM files
+                 WHERE (?1 IS NULL OR keywords LIKE '%' || ?1 || '%' OR name LIKE '%' || ?1 || '%')
+                 AND (?2 = 0 OR tool='public') ORDER BY created DESC",
+            )
+            .unwrap();
+        st.query_map(params![keyword, public_only], Self::file_from_row).unwrap().filter_map(Result::ok).collect()
+    }
+
+    pub fn set_file_tool(&self, hash: &str, tool: &str) -> bool {
+        self.c().execute("UPDATE files SET tool=?2 WHERE hash=?1", params![hash, tool]).unwrap_or(0) > 0
+    }
+
+    pub fn delete_file(&self, hash: &str) -> bool {
+        self.c().execute("DELETE FROM files WHERE hash=?1", params![hash]).unwrap_or(0) > 0
+    }
+
+    // ---------- sessies en API-tokens ----------
+
+    pub fn new_session(&self, username: &str, hours: i64) -> String {
+        let token = random_token();
+        let exp = (chrono::Utc::now() + chrono::Duration::hours(hours)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let c = self.c();
+        let _ = c.execute("DELETE FROM sessions WHERE expires < ?1", params![now()]);
+        let _ = c.execute("INSERT INTO sessions(token,username,expires) VALUES(?1,?2,?3)", params![token, username, exp]);
+        token
+    }
+
+    pub fn session_user(&self, token: &str) -> Option<User> {
+        let u: Option<String> = self
+            .c()
+            .query_row("SELECT username FROM sessions WHERE token=?1 AND expires > ?2", params![token, now()], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten();
+        self.user(&u?).filter(|u| u.active)
+    }
+
+    pub fn end_session(&self, token: &str) {
+        let _ = self.c().execute("DELETE FROM sessions WHERE token=?1", params![token]);
+    }
+
+    pub fn new_api_token(&self, name: &str) -> anyhow::Result<String> {
+        let token = random_token();
+        self.c().execute("INSERT INTO api_tokens(hash,name) VALUES(?1,?2)", params![sha256_hex(token.as_bytes()), name])?;
+        Ok(token)
+    }
+
+    pub fn api_token_name(&self, token: &str) -> Option<String> {
+        self.c()
+            .query_row("SELECT name FROM api_tokens WHERE hash=?1", params![sha256_hex(token.as_bytes())], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn api_tokens(&self) -> Vec<(String, String)> {
+        let c = self.c();
+        let mut st = c.prepare("SELECT name,created FROM api_tokens ORDER BY created").unwrap();
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().filter_map(Result::ok).collect()
+    }
+
+    pub fn delete_api_token(&self, name: &str) -> bool {
+        self.c().execute("DELETE FROM api_tokens WHERE name=?1", params![name]).unwrap_or(0) > 0
+    }
+}
+
+pub fn random_token() -> String {
+    use rand::RngCore;
+    let mut b = [0u8; 24];
+    rand::thread_rng().fill_bytes(&mut b);
+    hex::encode(b)
+}
+
+pub fn sha256_hex(b: &[u8]) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(b))
+}
+
+/// Gebruikersnaam = callsign in kleine letters (Mumble en certificaat-CN letten op hoofdletters).
+pub fn valid_username(u: &str) -> anyhow::Result<()> {
+    if u.is_empty() || u.len() > 32 || !u.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_') {
+        bail!("gebruikersnaam: 1-32 tekens, kleine letters, cijfers, - of _");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gebruikers_en_certs() {
+        let db = Db::memory();
+        db.add_user("rick", "geheim123", "user", &["Blauw".into()]).unwrap();
+        assert!(db.add_user("Rick", "x", "user", &[]).is_err());
+        assert!(db.verify("rick", "geheim123").is_some());
+        assert!(db.verify("rick", "fout").is_none());
+        assert_eq!(db.user("rick").unwrap().groups, vec!["Blauw"]);
+
+        db.add_cert("0a0b", "rick", Some("ANDROID-1"), "2026-01-01", "2027-01-01").unwrap();
+        assert_eq!(db.cert_ok("0a0b").as_deref(), Some("rick"));
+        assert!(db.cert_ok("ffff").is_none());
+        db.update_user("rick", None, None, Some(false)).unwrap();
+        assert!(db.cert_ok("0a0b").is_none(), "gedeactiveerde gebruiker");
+        db.update_user("rick", None, None, Some(true)).unwrap();
+        assert!(db.revoke_cert("0a0b").unwrap());
+        assert!(db.cert_ok("0a0b").is_none(), "ingetrokken");
+
+        let t = db.new_session("rick", 1);
+        assert_eq!(db.session_user(&t).unwrap().username, "rick");
+        let a = db.new_api_token("node-red").unwrap();
+        assert_eq!(db.api_token_name(&a).as_deref(), Some("node-red"));
+        db.delete_user("rick").unwrap();
+        assert!(db.session_user(&t).is_none());
+    }
+}

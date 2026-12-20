@@ -1,0 +1,83 @@
+# PewPatrol — TAK-server in één Rust-binary
+
+Werknaam **pewpatrol**. Een TAK-server voor ATAK, iTAK en WinTAK, gebouwd voor de airsoftgroep PewPatrol.
+OpenTAKServer en FreeTAKServer zijn als voorbeeld gebruikt (gedrag, API's, valkuilen), maar de code is eigen werk.
+Alles zit in **één statische binary** zonder externe diensten, met de webapp (Rust → WebAssembly) erin.
+Dezelfde binary draait op een server, een laptop of een Flipper One in het veld.
+
+| OpenTAKServer heeft nodig | PewPatrol |
+|---|---|
+| Flask, RabbitMQ, PostgreSQL, nginx, losse eud_handler/cot_parser-processen | één proces, interne bus, ingebakken SQLite, eigen TLS |
+| `openssl`-scripts voor de CA | eigen CA in Rust (rcgen), inschrijving, verbindingspakketten |
+| certificaten intrekken werkt niet | intrekken werkt direct (controle bij elke verbinding, verbinding wordt verbroken) |
+| Python-venv + apt | `pewpatrol` kopiëren en starten (x86_64 en aarch64, musl) |
+
+![Kaart met spelers op Balls & Arrows](docs/screenshots/08-kaart.png)
+
+Meer schermen, waaronder de installatiewizard en PMR446: [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+
+## Wat het kan (stand 2026-12-20)
+
+- **CoT-routering**: TCP (8088) en TLS met clientcertificaat (8089). Groepen bepalen wie elkaar ziet
+  (bijv. Blauw/Rood gescheiden; `*` = commandopost ziet alles). Privéberichten via `<dest>` gaan alleen naar
+  de ontvanger. Ping/pong. Nieuwe telefoons krijgen bij verbinden de laatste stand van iedereen (zoals de officiële TAK Server).
+- **Eigen CA**: servercertificaat met eigen namen/IP's, **inschrijving** (`/Marti/api/tls/signClient/v2`, ATAK + iTAK),
+  **verbindingspakketten** (.zip met truststore + clientcertificaat + instellingen, openen in ATAK en klaar),
+  **QR quick connect** (`tak://com.atakmap.app/enroll?...`), en **intrekken** van certificaten.
+  Optioneel een publiek certificaat (Let's Encrypt) op de inschrijfpoort.
+- **Marti-API** (8443): data packages (upload, search, content, missionquery), clientEndPoints, contacts, groups,
+  version, `cot/xml/<uid>`, spoorexport als KML (`ExportMissionKML`).
+- **Webapp** (8080): installatiewizard, live kaart (PDOK luchtfoto/BRT, 39 NL-airsoftvelden met veldgrenzen),
+  verbindingen, spelers (ook in bulk, met QR en welkomstbericht), certificaten, bestanden, commandopost
+  (chat naar iedereen/groep/speler, markers via rechtsklik, omroep/alarm), PMR446, alle instellingen met
+  opslaan en herstarten, API-tokens.
+- **REST-API** met tokens, ook **compatibel met FreeTAKServer** (`/ManageChat/postChatToAll`, `/ManageGeoObject/postGeoObject`,
+  `/ManageEmergency/*`, `/ManagePresence/postPresence`).
+- **PMR446-ontvanger** via SDR (rtl_tcp, `rx_sdr`/SoapySDR of bestand). De binary splitst alle 16 kanalen,
+  doet FM-demodulatie, squelch en CTCSS-herkenning, en biedt per kanaal live meeluisteren in de webapp,
+  WAV-opnames per uitzending en activiteitsmeldingen.
+- **Openbaar meekijken** met vertraging (WebSocket `/api/public/live`, zonder chat en privéberichten).
+
+## Snel starten
+
+```sh
+pewpatrol init --hostname tak.example.nl      # maakt pewpatrol.toml
+pewpatrol serve                                # CA, servercertificaat en database worden aangemaakt
+# open http://<server>:8080 → installatiewizard (code staat in het log en in data/installatiecode)
+```
+
+Zonder webapp kan het ook via de CLI:
+
+```sh
+pewpatrol user add patrick --role admin --groups '*'
+pewpatrol user add rick --groups Blauw
+pewpatrol cert package rick                   # pewpatrol-rick.zip → openen in ATAK
+pewpatrol cert list | pewpatrol cert revoke <serie>
+pewpatrol token node-red                      # API-token
+```
+
+Telefoon koppelen: ATAK/iTAK → server `<hostname>`, poort 8089, SSL, "enroll for client certificate" met
+gebruikersnaam/wachtwoord; of de QR-code uit de webapp (Quick Connect); of het verbindingspakket.
+
+## Bouwen
+
+```sh
+nix shell nixpkgs#wasm-bindgen-cli_0_2_129 -c scripts/build.sh   # tests, webapp, dist/pewpatrol-{x86_64,aarch64}
+cargo test -p pewpatrol                                          # unit-tests (CoT, CA, routering, PMR-DSP)
+scripts/rooktest.sh                                              # end-to-end met echte TLS, openssl en curl
+cargo run -p pewpatrol-ui -- http://127.0.0.1:8080               # webapp native, om te ontwikkelen
+```
+
+## Structuur
+
+| Map | Inhoud |
+|---|---|
+| `crates/pewpatrol` | de server: `stream` (CoT TCP/TLS), `hub` (routering), `cot`, `ca`, `tls`, `marti`, `web`, `package`, `pmr/` (SDR-DSP), `db` |
+| `crates/pewpatrol-api` | gedeelde types (instellingen en JSON-API) voor server en webapp |
+| `crates/pewpatrol-ui` | webapp (egui/eframe → wasm), wordt in de server ingebakken |
+| `kaarten/` | onderzoek airsoftvelden NL (VELDEN.md, GeoJSON, KML) en ATAK-kaartbronnen (PDOK) |
+| `docs/` | [ARCHITECTUUR.md](docs/ARCHITECTUUR.md), [ROADMAP.md](docs/ROADMAP.md), [SCREENSHOTS.md](docs/SCREENSHOTS.md) |
+| `deploy/` | systemd-unit en voorbeeldconfig |
+| `scripts/` | `build.sh`, `rooktest.sh`, `demo.py` (gesimuleerde spelers en PMR-testsignaal) |
+
+Licentie: nog te kiezen.

@@ -1,0 +1,539 @@
+//! Gedeelde types van server (`pewpatrol`) en webapp (`pewpatrol-ui`): instellingen (`pewpatrol.toml`)
+//! en alles wat over de JSON-API en de WebSocket gaat. Zo blijven beide kanten gelijk.
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+// ======================= instellingen =======================
+
+/// `pewpatrol.toml`. Alles heeft een standaardwaarde; een leeg bestand werkt ook.
+/// Een poort uitzetten: lege string (`cot_tcp = ""`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    /// Naam waaronder telefoons de server bereiken (servercertificaat, verbindingspakketten).
+    pub hostname: String,
+    /// Extra namen/IP's voor het servercertificaat.
+    pub extra_names: Vec<String>,
+    /// Map met database, CA en bestanden.
+    pub data_dir: PathBuf,
+    pub listen: Listen,
+    pub ca: Ca,
+    pub cot: Cot,
+    pub web: Web,
+    pub pmr: Pmr,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Listen {
+    /// CoT zonder TLS (alleen LAN/tests; standaard alleen localhost).
+    pub cot_tcp: String,
+    /// CoT over TLS met clientcertificaat (ATAK "SSL").
+    pub cot_tls: String,
+    /// Marti-API (data packages, contacten, groepen) met clientcertificaat.
+    pub marti: String,
+    /// Certificaat-inschrijving (gebruikersnaam/wachtwoord).
+    pub enroll: String,
+    /// Webapp en JSON-API (zet er een reverse proxy met TLS voor).
+    pub web: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ca {
+    pub organization: String,
+    pub org_unit: String,
+    /// Geldigheid van clientcertificaten in dagen.
+    pub client_days: u32,
+    /// Wachtwoord van de .p12-bestanden in verbindingspakketten.
+    pub p12_password: String,
+    /// Optioneel publiek vertrouwd certificaat (bijv. Let's Encrypt) voor de inschrijfpoort, zodat
+    /// telefoons zonder vooraf geïnstalleerde CA kunnen inschrijven (QR/"quick connect").
+    pub public_cert: Option<PathBuf>,
+    pub public_key: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Cot {
+    /// CoT-berichten bewaren (dagen; 0 = niet bewaren).
+    pub history_days: u32,
+    /// Bij verbinden de laatste stand van iedereen sturen (zoals de officiële TAK Server).
+    pub replay_on_connect: bool,
+    /// Maximale grootte van één CoT-bericht in bytes.
+    pub max_message: usize,
+    /// Op de TCP-poort alleen berichten na een geldige `<auth>`-login doorgeven.
+    pub tcp_requires_auth: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Web {
+    /// Openbaar meekijken (alleen kaart, met vertraging) zonder login.
+    pub public_view: bool,
+    /// Vertraging van het openbare beeld in seconden (tegenstanders kijken niet live mee).
+    pub public_delay_s: u64,
+    /// Marti-API (data packages) ook zonder login op de webpoort, voor telefoons op de TCP-poort.
+    pub marti_anonymous: bool,
+    /// Header met de gebruikersnaam van een vertrouwde login-proxy (bijv. oauth2-proxy:
+    /// `X-Forwarded-User`). Leeg = uit. Alleen gebruiken als de webpoort niet direct bereikbaar is.
+    pub proxy_user_header: String,
+    /// Kaartvelden om snel naartoe te springen.
+    pub fields: Vec<Field>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Field {
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub zoom: f64,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            hostname: "localhost".into(),
+            extra_names: vec![],
+            data_dir: PathBuf::from("./data"),
+            listen: Listen::default(),
+            ca: Ca::default(),
+            cot: Cot::default(),
+            web: Web::default(),
+            pmr: Pmr::default(),
+        }
+    }
+}
+
+impl Default for Listen {
+    fn default() -> Self {
+        Self {
+            cot_tcp: "127.0.0.1:8088".into(),
+            cot_tls: "0.0.0.0:8089".into(),
+            marti: "0.0.0.0:8443".into(),
+            enroll: "0.0.0.0:8446".into(),
+            web: "0.0.0.0:8080".into(),
+        }
+    }
+}
+
+impl Default for Ca {
+    fn default() -> Self {
+        Self {
+            organization: "PewPatrol".into(),
+            org_unit: "TAK".into(),
+            client_days: 365,
+            p12_password: "atakatak".into(),
+            public_cert: None,
+            public_key: None,
+        }
+    }
+}
+
+impl Default for Cot {
+    fn default() -> Self {
+        Self { history_days: 30, replay_on_connect: true, max_message: 1 << 20, tcp_requires_auth: false }
+    }
+}
+
+impl Default for Web {
+    fn default() -> Self {
+        Self {
+            public_view: false,
+            public_delay_s: 300,
+            marti_anonymous: false,
+            proxy_user_header: String::new(),
+            fields: vec![Field { name: "Balls & Arrows, Lelystad".into(), lat: 52.52984, lon: 5.52861, zoom: 16.5 }],
+        }
+    }
+}
+
+/// PMR446-ontvanger via een SDR (bijv. de SDR-module van een Flipper One of een RTL-SDR):
+/// de hele band wordt in 16 kanalen gesplitst, FM-gedemoduleerd en per kanaal als live stroom,
+/// opname en activiteitsmelding aangeboden.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pmr {
+    pub enabled: bool,
+    /// Bron van IQ-samples:
+    /// - `rtl_tcp://host:1234` (rtl_tcp, ook op de Flipper zelf),
+    /// - `exec:rx_sdr -f {center} -s {rate} -F CF32 -` (commando met IQ op stdout; `{center}`/`{rate}` worden ingevuld),
+    /// - `file:/pad/opname.cu8` (om te testen).
+    pub source: String,
+    /// Formaat bij `exec:`/`file:`: `cu8` (rtl_sdr), `cs16` of `cf32`.
+    pub format: String,
+    pub sample_rate: u32,
+    /// Afstemfrequentie; standaard 250 kHz onder het midden van de band (geen DC-piek op een kanaal).
+    pub center_hz: u32,
+    /// Correctie van het kristal in ppm.
+    pub ppm: f64,
+    /// Versterking in dB; leeg = automatisch.
+    pub gain_db: Option<f32>,
+    /// Kanalen 1-16; leeg = alle.
+    pub channels: Vec<u8>,
+    /// Squelch: ruisdrempel (0-1, lager = gevoeliger).
+    pub squelch: f32,
+    /// Uitzendingen als WAV opslaan in `data/pmr/`.
+    pub record: bool,
+    /// Opnames bewaren (dagen).
+    pub keep_days: u32,
+}
+
+impl Default for Pmr {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            source: "rtl_tcp://127.0.0.1:1234".into(),
+            format: "cu8".into(),
+            sample_rate: 1_024_000,
+            center_hz: 445_850_000,
+            ppm: 0.0,
+            gain_db: None,
+            channels: vec![],
+            squelch: 0.35,
+            record: true,
+            keep_days: 14,
+        }
+    }
+}
+
+/// Frequentie van PMR446-kanaal 1-16 (analoog, 12,5 kHz raster).
+pub fn pmr_channel_hz(ch: u8) -> u32 {
+    446_006_250 + (ch.clamp(1, 16) as u32 - 1) * 12_500
+}
+
+/// CTCSS-tonen (code 1-38) zoals op PMR-portofoons.
+pub const CTCSS: [f32; 38] = [
+    67.0, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4, 100.0, 103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3,
+    131.8, 136.5, 141.3, 146.2, 151.4, 156.7, 162.2, 167.9, 173.8, 179.9, 186.2, 192.8, 203.5, 210.7, 218.1, 225.7, 233.6,
+    241.8, 250.3,
+];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PmrActivity {
+    pub channel: u8,
+    pub active: bool,
+    /// CTCSS-code (1-38) als die herkend is.
+    pub ctcss: Option<u8>,
+    /// Signaalsterkte (dBFS, ruw).
+    pub level_db: f32,
+    pub time: String,
+    /// Duur in seconden (bij einde).
+    pub duration_s: Option<f32>,
+    /// Bestandsnaam van de opname (bij einde).
+    pub recording: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PmrRecording {
+    pub name: String,
+    pub channel: u8,
+    pub time: String,
+    pub duration_s: f32,
+    pub ctcss: Option<u8>,
+    pub size: u64,
+}
+
+/// Lege string = uitgeschakeld.
+pub fn enabled(addr: &str) -> Option<&str> {
+    let a = addr.trim();
+    (!a.is_empty()).then_some(a)
+}
+
+// ======================= JSON-API =======================
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct User {
+    pub username: String,
+    /// `user` of `admin`.
+    pub role: String,
+    /// TAK-groepen; leeg = `__ANON__`, `*` = ziet alles (commandopost).
+    pub groups: Vec<String>,
+    pub active: bool,
+    pub created: String,
+}
+
+impl User {
+    pub fn is_admin(&self) -> bool {
+        self.role == "admin"
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CertRow {
+    pub serial: String,
+    pub username: String,
+    pub uid: Option<String>,
+    pub issued: String,
+    pub expires: String,
+    pub revoked: Option<String>,
+}
+
+/// Een telefoon/apparaat (End User Device) zoals laatst gezien.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct Eud {
+    pub uid: String,
+    pub callsign: Option<String>,
+    pub username: Option<String>,
+    pub device: Option<String>,
+    pub os: Option<String>,
+    pub platform: Option<String>,
+    pub version: Option<String>,
+    pub team: Option<String>,
+    pub role: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub last_seen: Option<String>,
+    pub connected: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FileRow {
+    pub hash: String,
+    pub name: String,
+    pub mime: String,
+    pub size: i64,
+    pub uploader: Option<String>,
+    pub creator_uid: Option<String>,
+    pub keywords: String,
+    /// `public` of `private`.
+    pub tool: String,
+    pub created: String,
+}
+
+/// Een open CoT-verbinding.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClientInfo {
+    pub id: u64,
+    pub addr: String,
+    pub transport: String,
+    pub username: Option<String>,
+    pub groups: Vec<String>,
+    pub uid: Option<String>,
+    pub callsign: Option<String>,
+    pub team: Option<String>,
+    pub connected: String,
+    pub messages_in: u64,
+}
+
+/// Over de WebSocket `/api/live` (en vertraagd over `/api/public/live`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Notice {
+    Cot(CotNotice),
+    Connected { client: ClientInfo },
+    Disconnected { id: u64, uid: Option<String>, callsign: Option<String> },
+    Pmr(PmrActivity),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CotNotice {
+    pub uid: String,
+    pub cot_type: String,
+    pub callsign: Option<String>,
+    pub team: Option<String>,
+    pub role: Option<String>,
+    pub lat: f64,
+    pub lon: f64,
+    pub time: String,
+    pub stale: String,
+    pub sender: Option<String>,
+    pub groups: Vec<String>,
+    /// Chatroom bij GeoChat.
+    pub chat: Option<String>,
+    pub chat_sender: Option<String>,
+    pub remarks: String,
+    /// (soort, geannuleerd)
+    pub emergency: Option<(String, bool)>,
+    /// Gericht bericht (`<dest>`); niet openbaar tonen.
+    pub private: bool,
+    /// uid's uit `<link>` (bij `t-x-d-d`: wat verwijderd wordt).
+    pub links: Vec<String>,
+    /// Koers en snelheid uit `<track>`.
+    pub course: Option<f64>,
+    pub speed: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LoginRequest {
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Status {
+    pub version: String,
+    pub hostname: String,
+    pub started: String,
+    pub clients: usize,
+    pub users: usize,
+    pub files: usize,
+    /// Wie er ingelogd is in de webapp.
+    pub me: Option<User>,
+    pub ports: Listen,
+    pub fields: Vec<Field>,
+    /// Er zijn instellingen opgeslagen die pas na een herstart werken.
+    pub restart_needed: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NewUser {
+    pub username: String,
+    /// Leeg = server kiest een wachtwoord (komt één keer terug in het antwoord).
+    #[serde(default)]
+    pub password: String,
+    #[serde(default = "default_role")]
+    pub role: String,
+    #[serde(default)]
+    pub groups: Vec<String>,
+}
+
+fn default_role() -> String {
+    "user".into()
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UpdateUser {
+    pub role: Option<String>,
+    pub groups: Option<Vec<String>>,
+    pub active: Option<bool>,
+}
+
+/// Antwoord bij aanmaken/wachtwoord resetten: wachtwoord en inschrijflinks, één keer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Credentials {
+    pub username: String,
+    pub password: String,
+    /// `tak://com.atakmap.app/enroll?...` (als QR-code te scannen in ATAK).
+    pub quick_connect: String,
+    /// QR-tekst voor iTAK ("naam,host,poort,SSL").
+    pub itak_qr: String,
+    pub welcome: String,
+}
+
+/// Ontvanger van een bericht vanuit de webapp of REST-API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(tag = "to", rename_all = "snake_case")]
+pub enum Target {
+    #[default]
+    All,
+    /// Iedereen in een TAK-groep (bijv. `Blauw`).
+    Group { group: String },
+    /// Eén telefoon (privé).
+    Callsign { callsign: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatRequest {
+    #[serde(flatten)]
+    pub target: Target,
+    pub text: String,
+    /// Afzendernaam in ATAK; standaard `HQ`.
+    #[serde(default)]
+    pub sender: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MarkerRequest {
+    /// Leeg = nieuwe uid.
+    #[serde(default)]
+    pub uid: Option<String>,
+    pub name: String,
+    /// CoT-type, bijv. `a-h-G` (vijand), `a-f-G` (eigen), `b-m-p-s-m` (spot), `b-m-p-w-GOTO` (waypoint).
+    pub cot_type: String,
+    pub lat: f64,
+    pub lon: f64,
+    #[serde(default)]
+    pub remarks: String,
+    /// Geldigheid in seconden (standaard een dag).
+    #[serde(default)]
+    pub stale_s: Option<i64>,
+    #[serde(flatten)]
+    pub target: Target,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmergencyRequest {
+    /// `Ring The Bell`, `911 Alert`, `In Contact`, `Geo-fence Breached`.
+    pub kind: String,
+    pub text: String,
+    pub lat: f64,
+    pub lon: f64,
+    #[serde(default)]
+    pub cancel: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeleteRequest {
+    pub uid: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiToken {
+    pub name: String,
+    pub created: String,
+}
+
+/// Antwoord van `PUT /api/config`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConfigSaved {
+    pub restart_needed: bool,
+    pub message: String,
+}
+
+// ======================= installatiewizard =======================
+
+/// `GET /api/setup`: moet de installatie nog gebeuren?
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SetupInfo {
+    pub needed: bool,
+    /// Voorstel (huidige instellingen) om in de wizard te tonen.
+    pub hostname: String,
+    pub organization: String,
+    pub fields: Vec<Field>,
+}
+
+/// `POST /api/setup`: alles in één keer, alleen zolang er geen beheerder is en met de installatiecode.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SetupRequest {
+    /// Eenmalige code uit het serverlog / `data/installatiecode`.
+    pub code: String,
+    pub hostname: String,
+    pub organization: String,
+    pub admin_username: String,
+    pub admin_password: String,
+    pub public_view: bool,
+    pub public_delay_s: u64,
+    pub pmr_enabled: bool,
+    pub pmr_source: String,
+    pub fields: Vec<Field>,
+    /// Spelers die meteen aangemaakt worden (wachtwoord leeg = server kiest).
+    pub players: Vec<NewUser>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SetupDone {
+    /// Sessie van de nieuwe beheerder (ook als cookie gezet).
+    pub token: String,
+    pub players: BulkResult,
+    pub restart_needed: bool,
+}
+
+/// `POST /api/users/bulk`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BulkResult {
+    pub created: Vec<Credentials>,
+    pub errors: Vec<String>,
+}
+
+/// `GET /api/pmr/status`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PmrStatus {
+    pub enabled: bool,
+    pub source: String,
+    pub running: bool,
+    pub error: Option<String>,
+    /// (kanaal, open, niveau dB)
+    pub channels: Vec<(u8, bool, f32)>,
+}

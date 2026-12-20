@@ -1,0 +1,9 @@
+[package]
+name = "pewpatrol-api"
+version = "0.1.0"
+edition = "2021"
+description = "Gedeelde types van de PewPatrol-server en de webapp: instellingen en JSON-API"
+publish = false
+
+[dependencies]
+serde = { workspace = true }

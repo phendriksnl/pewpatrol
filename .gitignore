@@ -1,0 +1,7 @@
+/target
+/dist
+/crates/pewpatrol-ui/dist
+/data
+pewpatrol.toml
+pewpatrol.toml.vorig
+*.zip

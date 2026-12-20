@@ -1,0 +1,894 @@
+//! Webpoort: de ingebakken webapp (egui/WebAssembly), de JSON-API voor beheer en commandopost,
+//! WebSockets voor live (en vertraagd openbaar) beeld, en een REST-API in FreeTAKServer-stijl.
+
+use crate::config::Paths;
+use crate::cot::{self, Event};
+use crate::hub::{shares, Envelope, ALL};
+use crate::App;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{FromRequestParts, Multipart, Path, Query, State};
+use axum::http::request::Parts;
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use pewpatrol_api::*;
+use serde_json::json;
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+pub const HQ_UID: &str = "PEWPATROL-HQ";
+const COOKIE: &str = "pp_sessie";
+
+#[derive(rust_embed::RustEmbed)]
+#[folder = "../pewpatrol-ui/dist"]
+struct Assets;
+
+// ---------- authenticatie ----------
+
+/// Ingelogde gebruiker (sessiecookie, Bearer-sessie, API-token of vertrouwde proxyheader).
+pub struct Auth(pub User);
+/// Ingelogde beheerder.
+pub struct Admin(pub User);
+
+fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(|c| {
+        let (k, v) = c.trim().split_once('=')?;
+        (k == name).then(|| v.to_string())
+    })
+}
+
+fn user_from_headers(app: &App, headers: &HeaderMap) -> Option<User> {
+    if let Some(t) = cookie(headers, COOKIE) {
+        if let Some(u) = app.db.session_user(&t) {
+            return Some(u);
+        }
+    }
+    if let Some(b) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")) {
+        let b = b.trim();
+        if let Some(u) = app.db.session_user(b) {
+            return Some(u);
+        }
+        if let Some(name) = app.db.api_token_name(b) {
+            return Some(User { username: format!("api:{name}"), role: "admin".into(), groups: vec![ALL.into()], active: true, created: String::new() });
+        }
+    }
+    let h = &app.cfg.web.proxy_user_header;
+    if !h.is_empty() {
+        if let Some(name) = headers.get(h.as_str()).and_then(|v| v.to_str().ok()) {
+            return app.db.user(name).filter(|u| u.active);
+        }
+    }
+    None
+}
+
+/// `?token=` (sessie) voor WebSockets en downloadlinks, waar geen header mee kan.
+fn user_from_query(app: &App, query: Option<&str>) -> Option<User> {
+    let t = query?.split('&').find_map(|kv| kv.strip_prefix("token="))?;
+    app.db.session_user(t)
+}
+
+impl FromRequestParts<Arc<App>> for Auth {
+    type Rejection = Response;
+    async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> Result<Self, Self::Rejection> {
+        user_from_headers(app, &parts.headers)
+            .or_else(|| user_from_query(app, parts.uri.query()))
+            .map(Auth)
+            .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "niet ingelogd"))
+    }
+}
+
+impl FromRequestParts<Arc<App>> for Admin {
+    type Rejection = Response;
+    async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> Result<Self, Self::Rejection> {
+        let Auth(u) = Auth::from_request_parts(parts, app).await?;
+        if u.is_admin() {
+            Ok(Admin(u))
+        } else {
+            Err(err(StatusCode::FORBIDDEN, "alleen voor beheerders"))
+        }
+    }
+}
+
+fn err(code: StatusCode, msg: impl Into<String>) -> Response {
+    (code, Json(json!({"error": msg.into()}))).into_response()
+}
+
+fn bad(e: impl std::fmt::Display) -> Response {
+    err(StatusCode::BAD_REQUEST, e.to_string())
+}
+
+fn ok() -> Response {
+    Json(json!({"ok": true})).into_response()
+}
+
+// ---------- router ----------
+
+pub fn router(app: Arc<App>) -> Router {
+    let mut r = Router::new()
+        .route("/api/status", get(status))
+        .route("/api/login", post(login))
+        .route("/api/logout", post(logout))
+        .route("/api/clients", get(clients))
+        .route("/api/clients/{id}/kick", post(kick))
+        .route("/api/euds", get(euds))
+        .route("/api/setup", get(setup_info).post(setup))
+        .route("/api/users", get(users).post(add_user))
+        .route("/api/users/bulk", post(bulk_users))
+        .route("/api/users/{u}", delete(delete_user).patch(update_user))
+        .route("/api/users/{u}/password", post(reset_password))
+        .route("/api/users/{u}/package", get(user_package))
+        .route("/api/me/package", get(my_package))
+        .route("/api/me/password", post(my_password))
+        .route("/api/enrollment-package", get(enrollment_package))
+        .route("/api/certs", get(certs))
+        .route("/api/certs/{serial}/revoke", post(revoke))
+        .route("/api/files", get(files).post(upload))
+        .route("/api/files/{hash}", get(file_content).delete(delete_file))
+        .route("/api/chat", post(chat))
+        .route("/api/marker", post(marker))
+        .route("/api/emergency", post(emergency))
+        .route("/api/delete", post(delete_item))
+        .route("/api/track/{uid}", get(track))
+        .route("/api/config", get(get_config).put(put_config))
+        .route("/api/restart", post(restart))
+        .route("/api/tokens", get(tokens).post(new_token))
+        .route("/api/tokens/{name}", delete(delete_token))
+        .route("/api/live", get(live))
+        .route("/api/pmr/status", get(pmr_status))
+        .route("/api/pmr/recordings", get(pmr_recordings))
+        .route("/api/pmr/recordings/{name}", get(pmr_recording).delete(pmr_delete))
+        .route("/api/pmr/listen", get(pmr_listen))
+        .route("/api/public/live", get(public_live))
+        // FreeTAKServer-compatibele REST-API (Bearer API-token)
+        .route("/ManageChat/postChatToAll", post(fts_chat))
+        .route("/ManageGeoObject/postGeoObject", post(fts_geo))
+        .route("/ManageEmergency/postEmergency", post(fts_emergency))
+        .route("/ManageEmergency/deleteEmergency", delete(fts_delete_emergency))
+        .route("/ManageEmergency/getEmergency", get(fts_get_emergency))
+        .route("/ManagePresence/postPresence", post(fts_presence))
+        .fallback(get(asset))
+        .with_state(app.clone());
+    if app.cfg.web.marti_anonymous {
+        r = r.merge(crate::marti::marti_router(app));
+    }
+    r
+}
+
+async fn asset(uri: axum::http::Uri) -> Response {
+    let path = uri.path().trim_start_matches('/');
+    let path = if path.is_empty() { "index.html" } else { path };
+    match Assets::get(path).or_else(|| (!path.contains('.')).then(|| Assets::get("index.html")).flatten()) {
+        Some(f) => ([(header::CONTENT_TYPE, f.metadata.mimetype().to_string())], f.data).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+// ---------- status en login ----------
+
+async fn status(State(app): State<Arc<App>>, headers: HeaderMap) -> Json<Status> {
+    Json(Status {
+        version: env!("CARGO_PKG_VERSION").into(),
+        hostname: app.cfg.hostname.clone(),
+        started: app.started.clone(),
+        clients: app.hub.clients().len(),
+        users: app.db.users().len(),
+        files: app.db.files(None, false).len(),
+        me: user_from_headers(&app, &headers),
+        ports: app.cfg.listen.clone(),
+        fields: app.cfg.web.fields.clone(),
+        restart_needed: app.restart_needed.load(Ordering::Relaxed),
+    })
+}
+
+async fn login(State(app): State<Arc<App>>, Json(req): Json<LoginRequest>) -> Response {
+    let Some(u) = app.db.verify(&req.username, &req.password) else {
+        tracing::warn!("web-login {} geweigerd", req.username);
+        return err(StatusCode::UNAUTHORIZED, "onbekende gebruiker of fout wachtwoord");
+    };
+    let token = app.db.new_session(&u.username, 24 * 7);
+    let c = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}", 7 * 86400);
+    ([(header::SET_COOKIE, c)], Json(json!({"user": u, "token": token}))).into_response()
+}
+
+async fn logout(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Some(t) = cookie(&headers, COOKIE) {
+        app.db.end_session(&t);
+    }
+    ([(header::SET_COOKIE, format!("{COOKIE}=; Path=/; Max-Age=0"))], ok()).into_response()
+}
+
+// ---------- verbindingen en apparaten ----------
+
+async fn clients(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<ClientInfo>> {
+    Json(app.hub.clients())
+}
+
+async fn kick(State(app): State<Arc<App>>, Admin(a): Admin, Path(id): Path<u64>) -> Response {
+    tracing::info!("{} verbreekt verbinding {id}", a.username);
+    app.hub.kick(id);
+    ok()
+}
+
+async fn euds(State(app): State<Arc<App>>, Auth(_): Auth) -> Json<Vec<Eud>> {
+    Json(app.db.euds())
+}
+
+// ---------- gebruikers ----------
+
+fn random_password() -> String {
+    use rand::Rng;
+    const W: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+    let mut r = rand::thread_rng();
+    (0..12).map(|i| if i % 4 == 3 && i < 11 { '-' } else { W[r.gen_range(0..W.len())] as char }).collect()
+}
+
+fn credentials(app: &App, username: &str, password: String) -> Credentials {
+    let quick = crate::package::quick_connect(app, username, &password);
+    let welcome = format!(
+        "Welkom bij PewPatrol!\n\nATAK/iTAK: server {host}, poort {port}, SSL, \"enroll for client certificate\".\nGebruikersnaam: {username}\nWachtwoord: {password}\n\nOf scan de QR-code in ATAK (Network Preferences → Quick Connect).\nCallsign = gebruikersnaam in kleine letters.",
+        host = app.cfg.hostname,
+        port = app.cfg.listen.cot_tls.rsplit(':').next().unwrap_or("8089")
+    );
+    Credentials { username: username.into(), password, quick_connect: quick, itak_qr: crate::package::itak_qr(app), welcome }
+}
+
+async fn users(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<User>> {
+    Json(app.db.users())
+}
+
+async fn add_user(State(app): State<Arc<App>>, Admin(a): Admin, Json(n): Json<NewUser>) -> Response {
+    let pw = if n.password.is_empty() { random_password() } else { n.password.clone() };
+    if let Err(e) = app.db.add_user(&n.username, &pw, &n.role, &n.groups) {
+        return bad(e);
+    }
+    tracing::info!("{} maakt gebruiker {} ({})", a.username, n.username, n.role);
+    Json(credentials(&app, &n.username, pw)).into_response()
+}
+
+async fn update_user(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>, Json(up): Json<UpdateUser>) -> Response {
+    if app.db.user(&u).is_none() {
+        return err(StatusCode::NOT_FOUND, "onbekende gebruiker");
+    }
+    if a.username == u && (up.active == Some(false) || up.role.as_deref() == Some("user")) {
+        return bad("je kunt jezelf niet uitzetten of je beheerrechten afnemen");
+    }
+    if let Err(e) = app.db.update_user(&u, up.role.as_deref(), up.groups.as_deref(), up.active) {
+        return bad(e);
+    }
+    // nieuwe groepen of uitgezet: opnieuw laten verbinden
+    if up.groups.is_some() || up.active == Some(false) {
+        app.hub.kick_user(&u);
+    }
+    ok()
+}
+
+async fn delete_user(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>) -> Response {
+    if a.username == u {
+        return bad("je kunt jezelf niet verwijderen");
+    }
+    if let Err(e) = app.db.delete_user(&u) {
+        return bad(e);
+    }
+    let n = app.hub.kick_user(&u);
+    tracing::info!("{} verwijdert gebruiker {u} (certificaten ingetrokken, {n} verbindingen verbroken)", a.username);
+    ok()
+}
+
+async fn reset_password(State(app): State<Arc<App>>, Admin(_): Admin, Path(u): Path<String>) -> Response {
+    let pw = random_password();
+    match app.db.set_password(&u, &pw) {
+        Ok(()) => Json(credentials(&app, &u, pw)).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct PasswordChange {
+    old: String,
+    new: String,
+}
+
+async fn my_password(State(app): State<Arc<App>>, Auth(u): Auth, Json(p): Json<PasswordChange>) -> Response {
+    if p.new.len() < 8 {
+        return bad("nieuw wachtwoord: minstens 8 tekens");
+    }
+    if app.db.verify(&u.username, &p.old).is_none() {
+        return err(StatusCode::FORBIDDEN, "huidig wachtwoord klopt niet");
+    }
+    match app.db.set_password(&u.username, &p.new) {
+        Ok(()) => ok(),
+        Err(e) => bad(e),
+    }
+}
+
+fn zip_response(name: &str, data: Vec<u8>) -> Response {
+    (
+        [(header::CONTENT_TYPE, "application/zip".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))],
+        data,
+    )
+        .into_response()
+}
+
+async fn user_package(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>) -> Response {
+    if app.db.user(&u).is_none() {
+        return err(StatusCode::NOT_FOUND, "onbekende gebruiker");
+    }
+    tracing::info!("{} maakt verbindingspakket voor {u}", a.username);
+    match crate::package::connection_package(&app, &u) {
+        Ok(z) => zip_response(&format!("pewpatrol-{u}.zip"), z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn my_package(State(app): State<Arc<App>>, Auth(u): Auth) -> Response {
+    if u.username.starts_with("api:") {
+        return bad("niet voor API-tokens");
+    }
+    match crate::package::connection_package(&app, &u.username) {
+        Ok(z) => zip_response(&format!("pewpatrol-{}.zip", u.username), z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn enrollment_package(State(app): State<Arc<App>>, Auth(_): Auth) -> Response {
+    match crate::package::enrollment_package(&app) {
+        Ok(z) => zip_response("pewpatrol-inschrijven.zip", z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+// ---------- certificaten ----------
+
+async fn certs(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<CertRow>> {
+    Json(app.db.certs(None))
+}
+
+async fn revoke(State(app): State<Arc<App>>, Admin(a): Admin, Path(serial): Path<String>) -> Response {
+    let user = app.db.certs(None).into_iter().find(|c| c.serial == serial).map(|c| c.username);
+    match app.db.revoke_cert(&serial) {
+        Ok(true) => {
+            // verbindingen van die gebruiker verbreken; met een ander geldig certificaat kunnen ze terug
+            if let Some(u) = &user {
+                app.hub.kick_user(u);
+            }
+            tracing::info!("{} trekt certificaat {serial} in ({user:?})", a.username);
+            ok()
+        }
+        Ok(false) => err(StatusCode::NOT_FOUND, "onbekend of al ingetrokken"),
+        Err(e) => bad(e),
+    }
+}
+
+// ---------- bestanden ----------
+
+async fn files(State(app): State<Arc<App>>, Auth(_): Auth) -> Json<Vec<FileRow>> {
+    Json(app.db.files(None, false))
+}
+
+async fn file_content(State(app): State<Arc<App>>, Auth(_): Auth, Path(hash): Path<String>) -> Response {
+    let q = Query(HashMap::from([("hash".to_string(), hash)]));
+    crate::marti::content(State(app), q).await
+}
+
+async fn delete_file(State(app): State<Arc<App>>, Admin(_): Admin, Path(hash): Path<String>) -> Response {
+    if app.db.delete_file(&hash) {
+        let _ = std::fs::remove_file(app.cfg.files_dir().join(&hash));
+        ok()
+    } else {
+        err(StatusCode::NOT_FOUND, "onbekend bestand")
+    }
+}
+
+async fn upload(State(app): State<Arc<App>>, Admin(a): Admin, mut mp: Multipart) -> Response {
+    let mut stored = vec![];
+    while let Ok(Some(f)) = mp.next_field().await {
+        let name = f.file_name().unwrap_or("bestand").to_string();
+        let mime = f.content_type().unwrap_or("application/octet-stream").to_string();
+        let Ok(data) = f.bytes().await else { return bad("upload afgebroken") };
+        match crate::marti::store_file(&app, &data, &name, &mime, Some(&a.username), Some(HQ_UID), "web") {
+            Ok(h) => stored.push(h),
+            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        }
+    }
+    Json(stored).into_response()
+}
+
+// ---------- commandopost: berichten naar de telefoons ----------
+
+/// Bericht van de server de bus op, naar iedereen, een groep of één callsign.
+pub fn send(app: &App, xml: String, target: &Target, sender: &str) {
+    let (xml, groups) = match target {
+        Target::All => (xml, vec![ALL.to_string()]),
+        Target::Group { group } => (xml, vec![group.clone()]),
+        Target::Callsign { callsign } => (cot::with_dest(&xml, callsign), vec![ALL.to_string()]),
+    };
+    let Some(event) = Event::parse(&xml) else {
+        tracing::error!("zelfgemaakt CoT ongeldig: {xml}");
+        return;
+    };
+    app.hub.publish(Envelope { from: None, sender: Some(sender.to_string()), groups, event, xml: xml.into() });
+}
+
+fn hq_callsign(req: Option<&str>) -> String {
+    req.filter(|s| !s.trim().is_empty()).unwrap_or("HQ").to_string()
+}
+
+pub fn do_chat(app: &App, req: &ChatRequest, by: &str) {
+    let cs = hq_callsign(req.sender.as_deref());
+    let (room, room_id) = match &req.target {
+        Target::All => ("All Chat Rooms".to_string(), "All Chat Rooms".to_string()),
+        Target::Group { group } => (group.clone(), group.clone()),
+        Target::Callsign { callsign } => {
+            let uid = app.db.euds().into_iter().find(|e| e.callsign.as_deref() == Some(callsign)).map(|e| e.uid).unwrap_or_else(|| callsign.clone());
+            (callsign.clone(), uid)
+        }
+    };
+    send(app, cot::chat(HQ_UID, &cs, &room, &room_id, &req.text), &req.target, by);
+}
+
+async fn chat(State(app): State<Arc<App>>, Admin(a): Admin, Json(req): Json<ChatRequest>) -> Response {
+    tracing::info!("{} chat naar {:?}: {}", a.username, req.target, req.text);
+    do_chat(&app, &req, &a.username);
+    ok()
+}
+
+async fn marker(State(app): State<Arc<App>>, Admin(a): Admin, Json(m): Json<MarkerRequest>) -> Response {
+    let uid = m.uid.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let xml = cot::marker(&uid, &m.cot_type, &m.name, m.lat, m.lon, &m.remarks, m.stale_s.unwrap_or(86400));
+    send(&app, xml, &m.target, &a.username);
+    Json(json!({"uid": uid})).into_response()
+}
+
+async fn emergency(State(app): State<Arc<App>>, Admin(a): Admin, Json(e): Json<EmergencyRequest>) -> Response {
+    tracing::info!("{} omroep {} {}: {}", a.username, e.kind, if e.cancel { "uit" } else { "aan" }, e.text);
+    let xml = cot::emergency(HQ_UID, "HQ", &e.kind, e.lat, e.lon, &e.text, e.cancel);
+    send(&app, xml, &Target::All, &a.username);
+    ok()
+}
+
+async fn delete_item(State(app): State<Arc<App>>, Admin(a): Admin, Json(d): Json<DeleteRequest>) -> Response {
+    send(&app, cot::delete(HQ_UID, &d.uid), &Target::All, &a.username);
+    app.hub.forget(&d.uid);
+    ok()
+}
+
+#[derive(serde::Deserialize)]
+struct TrackQuery {
+    since: Option<String>,
+    until: Option<String>,
+    format: Option<String>,
+}
+
+async fn track(State(app): State<Arc<App>>, Auth(_): Auth, Path(uid): Path<String>, Query(q): Query<TrackQuery>) -> Response {
+    let pts = app.db.track(&uid, q.since.as_deref(), q.until.as_deref());
+    if q.format.as_deref() == Some("kml") {
+        return ([(header::CONTENT_TYPE, "application/vnd.google-earth.kml+xml")], crate::marti::track_kml(&uid, &pts)).into_response();
+    }
+    Json(pts).into_response()
+}
+
+// ---------- instellingen ----------
+
+async fn get_config(State(app): State<Arc<App>>, Admin(_): Admin) -> Response {
+    // actuele inhoud van het bestand (kan al gewijzigd zijn, maar nog niet actief)
+    let cfg = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone());
+    Json(cfg).into_response()
+}
+
+async fn put_config(State(app): State<Arc<App>>, Admin(a): Admin, Json(new): Json<Config>) -> Response {
+    if new.hostname.trim().is_empty() {
+        return bad("hostname mag niet leeg zijn");
+    }
+    for addr in [&new.listen.cot_tcp, &new.listen.cot_tls, &new.listen.marti, &new.listen.enroll, &new.listen.web] {
+        if let Some(a) = crate::config::enabled(addr) {
+            if a.parse::<std::net::SocketAddr>().is_err() {
+                return bad(format!("ongeldig adres: {a} (verwacht ip:poort)"));
+            }
+        }
+    }
+    if let Err(e) = crate::config::save(&app.cfg_path, &new) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    // alles wordt pas actief na een herstart; meld of dat nodig is t.o.v. wat nu draait
+    let restart = new != app.cfg;
+    app.restart_needed.store(restart, Ordering::Relaxed);
+    tracing::info!("{} slaat instellingen op (herstart nodig: {restart})", a.username);
+    let message = if restart { "Opgeslagen. Herstart de server om de wijzigingen te laten werken." } else { "Opgeslagen, geen wijzigingen." };
+    Json(ConfigSaved { restart_needed: restart, message: message.into() }).into_response()
+}
+
+async fn restart(State(app): State<Arc<App>>, Admin(a): Admin) -> Response {
+    tracing::warn!("{} herstart de server", a.username);
+    app.restart.notify_one();
+    ok()
+}
+
+// ---------- API-tokens ----------
+
+async fn tokens(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<ApiToken>> {
+    Json(app.db.api_tokens().into_iter().map(|(name, created)| ApiToken { name, created }).collect())
+}
+
+#[derive(serde::Deserialize)]
+struct NewToken {
+    name: String,
+}
+
+async fn new_token(State(app): State<Arc<App>>, Admin(_): Admin, Json(t): Json<NewToken>) -> Response {
+    match app.db.new_api_token(&t.name) {
+        Ok(token) => Json(json!({"name": t.name, "token": token})).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
+async fn delete_token(State(app): State<Arc<App>>, Admin(_): Admin, Path(name): Path<String>) -> Response {
+    if app.db.delete_api_token(&name) {
+        ok()
+    } else {
+        err(StatusCode::NOT_FOUND, "onbekend token")
+    }
+}
+
+// ---------- live ----------
+
+async fn live(State(app): State<Arc<App>>, Auth(u): Auth, ws: WebSocketUpgrade) -> Response {
+    let groups = if u.is_admin() { vec![ALL.to_string()] } else { crate::hub::effective_groups(&u.groups) };
+    ws.on_upgrade(move |s| live_socket(app, s, groups, 0))
+}
+
+async fn public_live(State(app): State<Arc<App>>, ws: WebSocketUpgrade) -> Response {
+    if !app.cfg.web.public_view {
+        return err(StatusCode::NOT_FOUND, "openbaar meekijken staat uit");
+    }
+    let delay = app.cfg.web.public_delay_s;
+    ws.on_upgrade(move |s| live_socket(app, s, vec![ALL.to_string()], delay))
+}
+
+/// Openbaar: alleen posities, markers en tekeningen; geen chat, privé of noodmeldingen.
+fn public_ok(n: &Notice) -> bool {
+    match n {
+        Notice::Cot(c) => !c.private && c.chat.is_none() && c.emergency.is_none() && !c.cot_type.starts_with("b-t-f") && !c.cot_type.starts_with("t-x-c"),
+        _ => false,
+    }
+}
+
+async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, delay_s: u64) {
+    let public = delay_s > 0;
+    let mut rx = app.hub.notices();
+    // eerst de huidige stand (openbaar: pas na de vertraging, via de stroom hieronder)
+    if !public {
+        for c in app.hub.snapshot(&groups).into_iter().chain(app.hub.recent_chats(&groups)) {
+            let txt = serde_json::to_string(&Notice::Cot(c)).unwrap_or_default();
+            if ws.send(Message::Text(txt.into())).await.is_err() {
+                return;
+            }
+        }
+        for c in app.hub.clients() {
+            let txt = serde_json::to_string(&Notice::Connected { client: c }).unwrap_or_default();
+            let _ = ws.send(Message::Text(txt.into())).await;
+        }
+    }
+    let (tx, mut out) = tokio::sync::mpsc::channel::<String>(1024);
+    let feeder = tokio::spawn(async move {
+        loop {
+            let n = match rx.recv().await {
+                Ok(n) => n,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => {
+                    tracing::debug!("websocket loopt {k} berichten achter");
+                    continue;
+                }
+                Err(_) => break,
+            };
+            let visible = match &*n {
+                Notice::Cot(c) => {
+                    if public {
+                        public_ok(&n)
+                    } else {
+                        // privéberichten alleen voor de commandopost (groep *)
+                        shares(&c.groups, &groups) && (!c.private || groups.iter().any(|g| g == ALL))
+                    }
+                }
+                _ => !public,
+            };
+            if !visible {
+                continue;
+            }
+            let txt = serde_json::to_string(&*n).unwrap_or_default();
+            if public {
+                let tx = tx.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(delay_s)).await;
+                    let _ = tx.send(txt).await;
+                });
+            } else if tx.send(txt).await.is_err() {
+                break;
+            }
+        }
+    });
+    loop {
+        tokio::select! {
+            m = out.recv() => {
+                let Some(m) = m else { break };
+                if ws.send(Message::Text(m.into())).await.is_err() { break; }
+            }
+            r = ws.recv() => {
+                match r { Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break, _ => {} }
+            }
+        }
+    }
+    feeder.abort();
+}
+
+// ---------- FreeTAKServer-compatibel ----------
+
+#[derive(serde::Deserialize)]
+struct FtsChat {
+    message: String,
+    #[serde(default)]
+    sender: Option<String>,
+}
+
+async fn fts_chat(State(app): State<Arc<App>>, Admin(a): Admin, Json(c): Json<FtsChat>) -> Response {
+    do_chat(&app, &ChatRequest { target: Target::All, text: c.message, sender: c.sender }, &a.username);
+    ok()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FtsGeo {
+    #[serde(default)]
+    attitude: String,
+    #[serde(default)]
+    geo_object: String,
+    latitude: f64,
+    longitude: f64,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    timeout: Option<i64>,
+    #[serde(default)]
+    uid: Option<String>,
+}
+
+/// FTS: attitude (friendly/hostile/neutral/unknown/...) + omschrijving → CoT-type.
+fn fts_type(attitude: &str, geo: &str) -> String {
+    let a = match attitude.to_lowercase().as_str() {
+        "friend" | "friendly" => "f",
+        "hostile" | "enemy" => "h",
+        "neutral" => "n",
+        "suspect" => "s",
+        "assumed friend" => "a",
+        _ => "u",
+    };
+    let g = geo.to_lowercase();
+    let rest = if g.contains("infantry") || g.contains("combat") {
+        "G-U-C-I"
+    } else if g.contains("vehicle") || g.contains("armor") {
+        "G-E-V"
+    } else if g.contains("air") || g.contains("drone") || g.contains("uav") {
+        "A"
+    } else {
+        "G"
+    };
+    format!("a-{a}-{rest}")
+}
+
+async fn fts_geo(State(app): State<Arc<App>>, Admin(a): Admin, Json(g): Json<FtsGeo>) -> Response {
+    let uid = g.uid.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let name = if g.name.is_empty() { g.geo_object.clone() } else { g.name.clone() };
+    let xml = cot::marker(&uid, &fts_type(&g.attitude, &g.geo_object), &name, g.latitude, g.longitude, "", g.timeout.unwrap_or(600));
+    send(&app, xml, &Target::All, &a.username);
+    Json(json!({"uid": uid})).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct FtsEmergency {
+    #[serde(default)]
+    name: String,
+    #[serde(rename = "type", default)]
+    kind: String,
+    latitude: f64,
+    longitude: f64,
+}
+
+async fn fts_emergency(State(app): State<Arc<App>>, Admin(a): Admin, Json(e): Json<FtsEmergency>) -> Response {
+    let kind = if e.kind.is_empty() { "911 Alert".to_string() } else { e.kind };
+    let uid = format!("api-{}", uuid::Uuid::new_v4());
+    let name = if e.name.is_empty() { "HQ".to_string() } else { e.name };
+    send(&app, cot::emergency(&uid, &name, &kind, e.latitude, e.longitude, "", false), &Target::All, &a.username);
+    Json(json!({"uid": format!("{uid}-9-1-1")})).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct FtsUid {
+    uid: String,
+}
+
+async fn fts_delete_emergency(State(app): State<Arc<App>>, Admin(a): Admin, Json(d): Json<FtsUid>) -> Response {
+    send(&app, cot::delete(HQ_UID, &d.uid), &Target::All, &a.username);
+    app.hub.forget(&d.uid);
+    ok()
+}
+
+async fn fts_get_emergency(State(app): State<Arc<App>>, Admin(_): Admin) -> Response {
+    let list: Vec<_> = app.hub.snapshot(&[ALL.into()]).into_iter().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)).collect();
+    Json(json!({"json_list": list})).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct FtsPresence {
+    #[serde(default)]
+    uid: Option<String>,
+    #[serde(default)]
+    how: Option<String>,
+    name: String,
+    latitude: f64,
+    longitude: f64,
+    #[serde(default)]
+    role: Option<String>,
+    #[serde(default)]
+    team: Option<String>,
+}
+
+async fn fts_presence(State(app): State<Arc<App>>, Admin(a): Admin, Json(p): Json<FtsPresence>) -> Response {
+    let uid = p.uid.clone().unwrap_or_else(|| format!("api-{}", uuid::Uuid::new_v4()));
+    let d = format!(
+        r#"<contact callsign="{}"/><__group name="{}" role="{}"/><takv platform="PewPatrol-API" version="{}" device="api" os="rust"/>"#,
+        cot::esc(&p.name),
+        cot::esc(p.team.as_deref().unwrap_or("White")),
+        cot::esc(p.role.as_deref().unwrap_or("Team Member")),
+        env!("CARGO_PKG_VERSION")
+    );
+    let xml = cot::event(&uid, "a-f-G-U-C", p.how.as_deref().unwrap_or("h-e"), p.latitude, p.longitude, 300, &d);
+    send(&app, xml, &Target::All, &a.username);
+    Json(json!({"uid": uid})).into_response()
+}
+
+// ---------- installatiewizard ----------
+
+fn admin_exists(app: &App) -> bool {
+    app.db.users().iter().any(|u| u.is_admin())
+}
+
+async fn setup_info(State(app): State<Arc<App>>) -> Json<SetupInfo> {
+    let cfg = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone());
+    Json(SetupInfo { needed: !admin_exists(&app), hostname: cfg.hostname, organization: cfg.ca.organization, fields: cfg.web.fields })
+}
+
+fn create_users(app: &App, list: &[NewUser]) -> BulkResult {
+    let mut r = BulkResult::default();
+    for n in list {
+        let name = n.username.trim().to_lowercase();
+        if name.is_empty() {
+            continue;
+        }
+        let pw = if n.password.is_empty() { random_password() } else { n.password.clone() };
+        let role = if n.role.is_empty() { "user" } else { n.role.as_str() };
+        match app.db.add_user(&name, &pw, role, &n.groups) {
+            Ok(()) => r.created.push(credentials(app, &name, pw)),
+            Err(e) => r.errors.push(format!("{name}: {e}")),
+        }
+    }
+    r
+}
+
+async fn setup(State(app): State<Arc<App>>, Json(req): Json<SetupRequest>) -> Response {
+    if admin_exists(&app) {
+        return err(StatusCode::CONFLICT, "de installatie is al gedaan");
+    }
+    if app.setup_code.is_empty() || req.code.trim() != app.setup_code {
+        tracing::warn!("installatie met foute code geprobeerd");
+        return err(StatusCode::FORBIDDEN, "installatiecode klopt niet (zie het serverlog of data/installatiecode)");
+    }
+    if req.admin_password.len() < 8 {
+        return bad("beheerderswachtwoord: minstens 8 tekens");
+    }
+    if req.hostname.trim().is_empty() {
+        return bad("vul de servernaam in");
+    }
+    if let Err(e) = app.db.add_user(&req.admin_username.trim().to_lowercase(), &req.admin_password, "admin", &[ALL.to_string()]) {
+        return bad(e);
+    }
+    let mut cfg = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone());
+    cfg.hostname = req.hostname.trim().to_string();
+    if !req.organization.trim().is_empty() {
+        cfg.ca.organization = req.organization.trim().to_string();
+    }
+    cfg.web.public_view = req.public_view;
+    cfg.web.public_delay_s = req.public_delay_s;
+    cfg.pmr.enabled = req.pmr_enabled;
+    if !req.pmr_source.trim().is_empty() {
+        cfg.pmr.source = req.pmr_source.trim().to_string();
+    }
+    if !req.fields.is_empty() {
+        cfg.web.fields = req.fields.clone();
+    }
+    if let Err(e) = crate::config::save(&app.cfg_path, &cfg) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    let restart = cfg != app.cfg;
+    app.restart_needed.store(restart, Ordering::Relaxed);
+    let _ = std::fs::remove_file(app.cfg.data_dir.join("installatiecode"));
+    let players = create_users(&app, &req.players);
+    let admin = req.admin_username.trim().to_lowercase();
+    tracing::info!("installatie gedaan: beheerder {admin}, {} spelers", players.created.len());
+    let token = app.db.new_session(&admin, 24 * 7);
+    let c = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}", 7 * 86400);
+    ([(header::SET_COOKIE, c)], Json(SetupDone { token, players, restart_needed: restart })).into_response()
+}
+
+async fn bulk_users(State(app): State<Arc<App>>, Admin(a): Admin, Json(list): Json<Vec<NewUser>>) -> Json<BulkResult> {
+    let r = create_users(&app, &list);
+    tracing::info!("{} voegt {} spelers toe ({} fouten)", a.username, r.created.len(), r.errors.len());
+    Json(r)
+}
+
+// ---------- PMR446 ----------
+
+async fn pmr_status(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<PmrStatus> {
+    Json(app.pmr.status.read().unwrap().clone())
+}
+
+async fn pmr_recordings(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<PmrRecording>> {
+    Json(app.pmr.recordings())
+}
+
+fn safe_recording(name: &str) -> bool {
+    name.ends_with(".wav") && !name.contains('/') && !name.contains("..")
+}
+
+async fn pmr_recording(State(app): State<Arc<App>>, Admin(_): Admin, Path(name): Path<String>) -> Response {
+    if !safe_recording(&name) {
+        return bad("ongeldige naam");
+    }
+    match tokio::fs::read(app.pmr.dir.join(&name)).await {
+        Ok(d) => ([(header::CONTENT_TYPE, "audio/wav")], d).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn pmr_delete(State(app): State<Arc<App>>, Admin(_): Admin, Path(name): Path<String>) -> Response {
+    if !safe_recording(&name) {
+        return bad("ongeldige naam");
+    }
+    match std::fs::remove_file(app.pmr.dir.join(&name)) {
+        Ok(()) => ok(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ListenQuery {
+    /// Kanalen, komma-gescheiden; leeg = alle.
+    #[serde(default)]
+    ch: String,
+}
+
+/// Live meeluisteren: binaire berichten = [kanaal (1 byte)] + 8 kHz mono PCM16 little-endian.
+async fn pmr_listen(State(app): State<Arc<App>>, Admin(_): Admin, Query(q): Query<ListenQuery>, ws: WebSocketUpgrade) -> Response {
+    let chans: Vec<u8> = q.ch.split(',').filter_map(|c| c.trim().parse().ok()).collect();
+    let mut rx = app.pmr.audio.subscribe();
+    ws.on_upgrade(move |mut ws| async move {
+        loop {
+            tokio::select! {
+                a = rx.recv() => {
+                    let (ch, pcm) = match a {
+                        Ok(a) => a,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(_) => break,
+                    };
+                    if !chans.is_empty() && !chans.contains(&ch) { continue; }
+                    let mut b = Vec::with_capacity(1 + pcm.len() * 2);
+                    b.push(ch);
+                    b.extend(pcm.iter().flat_map(|s| s.to_le_bytes()));
+                    if ws.send(Message::Binary(b.into())).await.is_err() { break; }
+                }
+                r = ws.recv() => {
+                    match r { Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break, _ => {} }
+                }
+            }
+        }
+    })
+}
