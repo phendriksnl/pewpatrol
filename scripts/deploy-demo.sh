@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Publieke demo bijwerken: https://pewpatrol-demo.barfu.nl (CT 147 op slachtedyk, NixOS).
+# TAK-poorten van de demo: 18089/18443/18446 (de standaardpoorten zijn voor de echte server, pewpatrol.nl).
 # De container zelf staat in de homelab-repo (nix/hosts.nix "pewpatrol-demo", nix/services/pewpatrol-demo.nix).
 #   scripts/deploy-demo.sh            binary bouwen (x86_64-musl, met webapp) en uitrollen
 #   scripts/deploy-demo.sh --opnieuw  ook de demo-data wissen en opnieuw opzetten
@@ -33,9 +34,9 @@ data_dir = "/var/lib/pewpatrol/data"
 
 [listen]
 cot_tcp = "127.0.0.1:8088"
-cot_tls = "0.0.0.0:8089"
-marti = "0.0.0.0:8443"
-enroll = "0.0.0.0:8446"
+cot_tls = "0.0.0.0:18089"
+marti = "0.0.0.0:18443"
+enroll = "0.0.0.0:18446"
 web = "0.0.0.0:8080"
 
 [web]
@@ -55,6 +56,8 @@ source = "file:/var/lib/pewpatrol/pmr.cu8"
 format = "cu8"
 EOF
 fi
+# sinds 2026-12-20 eigen poorten (de standaardpoorten zijn voor pewpatrol.nl)
+sed -i 's/^cot_tls = "0.0.0.0:8089"/cot_tls = "0.0.0.0:18089"/; s/^marti = "0.0.0.0:8443"/marti = "0.0.0.0:18443"/; s/^enroll = "0.0.0.0:8446"/enroll = "0.0.0.0:18446"/' "$D/pewpatrol.toml"
 if ! grep -q '^\[\[meshtastic\]\]' "$D/pewpatrol.toml"; then
 	cat >> "$D/pewpatrol.toml" <<'EOF'
 

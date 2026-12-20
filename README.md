@@ -14,7 +14,7 @@ Dezelfde binary draait op een server, een laptop of een Flipper One in het veld.
 
 ![Kaart met spelers op Balls & Arrows](docs/screenshots/08-kaart.png)
 
-Publieke demo: **https://pewpatrol-demo.barfu.nl** (inloggen met `demo` / `demo`). Meer schermen, waaronder de installatiewizard en PMR446: [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
+De echte server: **https://app.pewpatrol.nl** (teamsite https://pewpatrol.nl, TAK `pewpatrol.nl:8089`; uitrollen met `scripts/deploy-prod.sh`, teamsite in `site/`). Publieke demo: **https://pewpatrol-demo.barfu.nl** (inloggen met `demo` / `demo`, TAK-poorten 18089/18443/18446). Meer schermen, waaronder de installatiewizard en PMR446: [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 ## Wat het kan (stand 2026-12-20)
 

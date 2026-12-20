@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PewPatrol</title>
+<meta name="description" content="PewPatrol: airsoftteam dat speelt met ATAK en een eigen TAK-server. Hoe je meedoet, uitrusting, draaiboek en de app.">
+<meta name="theme-color" content="#12161a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230f1a14' stroke='%23f2a541' stroke-width='3'/><circle cx='16' cy='16' r='4' fill='%23f2a541'/></svg>">
+<style>
+  :root {
+    --bg: #12161a; --vlak: #1b2228; --vlak2: #232c33; --tekst: #e3e7ea; --zacht: #9aa6ae;
+    --accent: #f2a541; --groen: #7fb069; --rood: #e5534b; --blauw: #4aa3df; --rand: #2e3a42;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--tekst); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--accent); }
+  header.nav { position: sticky; top: 0; z-index: 10; background: rgba(18,22,26,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rand); }
+  .nav .binnen { max-width: 1100px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .logo { font-weight: 800; letter-spacing: .06em; font-size: 20px; color: var(--tekst); text-decoration: none; }
+  .logo span { color: var(--accent); }
+  .nav nav { display: flex; gap: 14px; flex-wrap: wrap; font-size: 15px; }
+  .nav nav a { color: var(--zacht); text-decoration: none; }
+  .nav nav a:hover { color: var(--tekst); }
+  .nav .inlog { margin-left: auto; padding: 7px 14px; border-radius: 8px; background: var(--accent); color: #1a1205; font-weight: 700; text-decoration: none; font-size: 15px; }
+  .functies .kaart h3 { display: flex; gap: 8px; align-items: center; }
+  main { max-width: 1100px; margin: 0 auto; padding: 0 16px 60px; }
+  section { padding: 56px 0 8px; }
+  h1 { font-size: clamp(36px, 7vw, 68px); line-height: 1.05; margin: 0 0 14px; letter-spacing: .02em; }
+  h2 { font-size: 28px; margin: 0 0 18px; display: flex; align-items: center; gap: 10px; }
+  h2::before { content: ""; width: 6px; height: 26px; background: var(--accent); border-radius: 2px; }
+  h3 { margin: 0 0 8px; font-size: 18px; }
+  .held { padding: 70px 0 30px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 30px; align-items: center; }
+  .held p { color: var(--zacht); font-size: 18px; max-width: 560px; }
+  .knoppen { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
+  .knop { display: inline-block; padding: 11px 18px; border-radius: 8px; font-weight: 650; text-decoration: none; border: 1px solid var(--rand); color: var(--tekst); background: var(--vlak2); }
+  .knop.hoofd { background: var(--accent); color: #1a1205; border-color: var(--accent); }
+  .radar { aspect-ratio: 1; max-width: 340px; width: 100%; justify-self: center; border-radius: 50%; border: 2px solid #2f4a3a;
+    background: radial-gradient(circle, transparent 0 24%, #2f4a3a 24.5% 25%, transparent 25.5% 49%, #2f4a3a 49.5% 50%, transparent 50.5% 74%, #2f4a3a 74.5% 75%, transparent 75.5%),
+      linear-gradient(#2f4a3a, #2f4a3a) center/2px 100% no-repeat, linear-gradient(#2f4a3a, #2f4a3a) center/100% 2px no-repeat, #0f1a14;
+    position: relative; overflow: hidden; }
+  .radar::after { content: ""; position: absolute; inset: 0; background: conic-gradient(from 0deg, rgba(127,176,105,.35), transparent 22%); animation: draai 4s linear infinite; border-radius: 50%; }
+  .stip { position: absolute; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
+  @keyframes draai { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .radar::after { animation: none; } }
+  .raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .kaart { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 18px; }
+  .kaart p, .kaart li { color: var(--zacht); }
+  .kaart ul { padding-left: 18px; margin: 6px 0 0; }
+  .lid { display: flex; align-items: center; gap: 14px; }
+  .lid .ava { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #111; flex: none; }
+  .lid .rol { color: var(--zacht); font-size: 14px; }
+  ol.stappen { counter-reset: s; list-style: none; padding: 0; display: grid; gap: 12px; }
+  ol.stappen > li { counter-increment: s; background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 16px 16px 16px 62px; position: relative; }
+  ol.stappen > li::before { content: counter(s); position: absolute; left: 16px; top: 14px; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #1a1205; font-weight: 800; display: grid; place-items: center; }
+  ol.stappen p { margin: 4px 0 0; color: var(--zacht); }
+  code { background: var(--vlak2); padding: 1px 6px; border-radius: 4px; font-size: 14px; color: var(--tekst); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--rand); vertical-align: top; }
+  th { color: var(--zacht); font-weight: 600; }
+  .tabel { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; overflow-x: auto; }
+  .label { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; }
+  .verplicht { background: #3b1f1f; color: #ff9b94; }
+  .aanrader { background: #2b2a17; color: #f2d27a; }
+  .extra { background: #1e2a33; color: #8cc6ef; }
+  .nood { background: #2a1414; border: 2px solid var(--rood); border-radius: 10px; padding: 18px 20px; }
+  .nood h3 { color: #ff8a83; }
+  .kleur { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+  .klein { font-size: 14px; color: var(--zacht); }
+  footer { border-top: 1px solid var(--rand); color: var(--zacht); font-size: 14px; }
+  footer .binnen { max-width: 1100px; margin: 0 auto; padding: 22px 16px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  @media (max-width: 760px) { .held { grid-template-columns: 1fr; padding-top: 40px; } .radar { max-width: 240px; } }
+</style>
+</head>
+<body>
+<header class="nav"><div class="binnen">
+  <a class="logo" href="#">PEW<span>PATROL</span></a>
+  <nav>
+    <a href="#team">Team</a><a href="#meedoen">Meedoen</a><a href="#uitrusting">Uitrusting</a>
+    <a href="#draaiboek">Draaiboek</a><a href="#veiligheid">Veiligheid</a><a href="#app">App</a>
+  </nav>
+  <a class="inlog" href="https://app.pewpatrol.nl">Inloggen</a>
+</div></header>
+
+<main>
+  <div class="held">
+    <div>
+      <h1>Pew<span style="color:var(--accent)">Patrol</span></h1>
+      <p>Airsoftteam dat speelt met ATAK en iTAK, op onze eigen TAK-server. Iedereen ziet zijn team op de kaart,
+        doelen en vijanden worden gedeeld en het veld staat offline op je telefoon. Zo spelen we samen, ook als we
+        elkaar niet zien.</p>
+      <div class="knoppen">
+        <a class="knop hoofd" href="https://app.pewpatrol.nl">Inloggen in de app</a>
+        <a class="knop" href="#meedoen">Meedoen</a>
+      </div>
+    </div>
+    <div class="radar" aria-hidden="true">
+      <span class="stip" style="left:30%;top:38%;color:var(--blauw);background:var(--blauw)"></span>
+      <span class="stip" style="left:58%;top:62%;color:var(--blauw);background:var(--blauw)"></span>
+      <span class="stip" style="left:70%;top:28%;color:var(--rood);background:var(--rood)"></span>
+    </div>
+  </div>
+
+  <section id="team">
+    <h2>Team</h2>
+    <div class="raster" id="leden"><p class="klein">Leden laden…</p></div>
+    <p class="klein">Callsigns en rollen; geen echte namen of foto's zonder toestemming.</p>
+  </section>
+
+  <section id="meedoen">
+    <h2>Meedoen</h2>
+    <ol class="stappen">
+      <li><h3>Account aanvragen</h3>
+        <p>Vraag Patrick of Ian om een account. Je gebruikersnaam is ook je <b>callsign</b> (bijv. <code>rick</code>).
+        Je krijgt een wachtwoord; bewaar het in je wachtwoordmanager. Daarmee log je ook in op
+        <a href="https://app.pewpatrol.nl">app.pewpatrol.nl</a>.</p></li>
+      <li><h3>App installeren</h3>
+        <p><b>Android</b>: ATAK-CIV uit de Play Store (Android 8 of nieuwer). <b>iPhone</b>: iTAK uit de App Store.
+        Geef toegang tot je locatie, op "altijd", anders ziet je team je niet als je scherm uit is.</p></li>
+      <li><h3>Telefoon koppelen</h3>
+        <p><b>Het makkelijkst:</b> log op je telefoon in op <a href="https://app.pewpatrol.nl">app.pewpatrol.nl</a> →
+        <b>Mijn account → 📱 Telefoon koppelen</b>, of open de koppellink die je van de beheerder krijgt. Tik daar op het
+        pakket voor ATAK (Android) of iTAK (iPhone) en open het in de app. Of scan de QR-code in ATAK/iTAK.</p>
+        <p>Met de hand: server <code>pewpatrol.nl</code>, poort <code>8089</code>, protocol SSL, "enroll for client
+        certificate" aan, met je gebruikersnaam en wachtwoord. Accepteer het certificaat van de server als de app ernaar
+        vraagt. Gelukt: het wolkje wordt groen.</p></li>
+      <li><h3>Callsign en team instellen</h3>
+        <p>Zet in de instellingen je callsign <b>precies gelijk aan je gebruikersnaam, in kleine letters</b>
+        (<code>rick</code>, niet <code>Rick</code>): de spraakplugin logt daarmee in en let op hoofdletters.
+        Kies je teamkleur en rol zoals afgesproken bij de briefing.</p></li>
+      <li><h3>Kaart van het veld offline</h3>
+        <p>Op veel velden is het bereik slecht. Haal thuis het <b>kaartpakket</b> van het veld binnen: in ATAK via
+        Data Package Manager → Download (server), of in de app onder 📦 Bestanden → 🗺 Kaartpakketten. Daarin zitten
+        de luchtfoto (offline, 8 cm), de geprinte veldkaart als overlay en de objecten en spawns.</p></li>
+      <li><h3>Spraak (Mumble) <span class="label extra">binnenkort</span></h3>
+        <p>We bouwen een eigen spraakserver in: Android <b>Mumla</b>, iPhone <b>Mumble</b>, server <code>pewpatrol.nl</code>,
+        inloggen met dezelfde gebruikersnaam en hetzelfde wachtwoord. Met kanalen per team en de PMR-portofoons live
+        mee te luisteren. Zet straks push-to-talk aan.</p></li>
+    </ol>
+  </section>
+
+  <section id="uitrusting">
+    <h2>Uitrusting</h2>
+    <p class="klein">Richtprijzen zijn indicatief (2026) en verschillen per winkel.</p>
+    <div class="tabel"><table>
+      <thead><tr><th>Wat</th><th></th><th>Waarom</th><th>Richtprijs</th></tr></thead>
+      <tbody>
+        <tr><td>Oogbescherming, volledig afsluitend</td><td><span class="label verplicht">verplicht</span></td><td>Gecertificeerd voor impact (bijv. EN 166 of ANSI Z87.1). Gaat nooit af in het speelgebied.</td><td>€ 25 – 80</td></tr>
+        <tr><td>Gezichts-/mondbescherming</td><td><span class="label aanrader">aanrader</span></td><td>Tanden en lippen; op veel velden verplicht voor jongere spelers.</td><td>€ 10 – 30</td></tr>
+        <tr><td>Telefoon met ATAK/iTAK</td><td><span class="label verplicht">verplicht</span></td><td>Android 8+ of iPhone met GPS. Een oud reservetoestel is prima.</td><td>€ 0 – 150</td></tr>
+        <tr><td>Powerbank (10.000 mAh) + kabel</td><td><span class="label verplicht">verplicht</span></td><td>GPS, scherm en Mumble trekken de accu leeg; een speldag is lang.</td><td>€ 15 – 30</td></tr>
+        <tr><td>Telefoonhouder (borst/plate carrier of arm)</td><td><span class="label aanrader">aanrader</span></td><td>Kaart zien zonder je telefoon uit een tas te halen.</td><td>€ 15 – 40</td></tr>
+        <tr><td>Oortje of headset met push-to-talk</td><td><span class="label aanrader">aanrader</span></td><td>Mumble verstaan zonder dat de tegenpartij meeluistert; PTT-knop op je borst.</td><td>€ 15 – 60</td></tr>
+        <tr><td>Hoes of zakje tegen regen en stof</td><td><span class="label aanrader">aanrader</span></td><td>Touchscreens en regen gaan slecht samen.</td><td>€ 5 – 15</td></tr>
+        <tr><td>Meshtastic-node (bijv. LilyGO T-Echo)</td><td><span class="label extra">extra</span></td><td>Posities en korte berichten via LoRa op velden zonder 4G; werkt met de Meshtastic-plugin.</td><td>€ 30 – 60</td></tr>
+        <tr><td>EHBO-setje en water</td><td><span class="label verplicht">verplicht</span></td><td>Per team minimaal één EHBO-set; drink genoeg.</td><td>€ 15 – 30</td></tr>
+      </tbody>
+    </table></div>
+    <p class="klein">Houd je aan de Nederlandse regels voor airsoft en aan de regels van het speelveld (onder andere
+      leeftijd, lidmaatschap van een erkende vereniging, energie-/joulegrenzen en vervoer van replica's). Check de actuele regels
+      bij je vereniging of het veld.</p>
+  </section>
+
+  <section id="draaiboek">
+    <h2>Draaiboek</h2>
+    <div class="raster">
+      <div class="kaart"><h3>Rollen</h3><ul>
+        <li><b>Teamleider</b>: zet doelen en routes op de kaart, houdt teamchat en Mumble kort en duidelijk.</li>
+        <li><b>Teamlid</b>: deelt wat hij ziet (vijand-marker), volgt de route, meldt "hit".</li>
+        <li><b>Medic</b>: kijkt waar teamleden "down" gaan en gaat erheen (per veldregels).</li>
+        <li><b>Sniper/marksman</b>: zet vijand-markers vanaf een uitkijkpost, geeft richting en afstand.</li>
+        <li><b>HQ</b>: in de commandopost; omroep, doelen en overzicht, stuurt bij.</li>
+      </ul></div>
+      <div class="kaart"><h3>Markers op de kaart</h3><ul>
+        <li><span class="kleur" style="background:var(--rood)"></span><b>Rode ruit</b>: vijand gezien (met aantal en richting in de opmerking).</li>
+        <li><span class="kleur" style="background:var(--blauw)"></span><b>Blauw</b>: eigen positie of eenheid.</li>
+        <li><span class="kleur" style="background:#e5534b"></span><b>Rode spot</b>: doel.</li>
+        <li><span class="kleur" style="background:#f2d27a"></span><b>Gele spot</b>: gevaar (sluipschutter, mijnenveld, open vlakte).</li>
+        <li><span class="kleur" style="background:var(--groen)"></span><b>Groen</b>: verzamelpunt.</li>
+        <li>Verouderd? Haal je eigen marker weg, zodat de kaart klopt.</li>
+      </ul></div>
+      <div class="kaart"><h3>Chat en spraak</h3><ul>
+        <li>Eerst wie je roept, dan wie je bent: <i>"HQ, hier Rick."</i></li>
+        <li>Kort: wat, waar, hoeveel. <i>"Twee vijanden, noordrand bos, richting schuur."</i></li>
+        <li>Teamzaken in de teamchat, iedereen in "All Chat Rooms" alleen als het iedereen aangaat.</li>
+        <li>Push-to-talk; niet onnodig open laten staan.</li>
+      </ul></div>
+      <div class="kaart"><h3>Codewoorden</h3><ul>
+        <li><b>Contact</b>: vijand gezien/vuurgevecht.</li>
+        <li><b>Hit</b>: je bent geraakt (hand omhoog, roep het hardop).</li>
+        <li><b>Respawn</b>: terug naar het respawn-punt.</li>
+        <li><b>Wapen veilig</b>: safety erop, magazijn eruit.</li>
+        <li><b>Cease fire</b>: <u>iedereen stopt direct</u>, ongeacht wie het roept.</li>
+        <li><b>Real world</b>: wat volgt is echt, geen spel.</li>
+      </ul></div>
+    </div>
+
+    <h3 style="margin-top:26px">Speldag-checklist</h3>
+    <div class="raster">
+      <div class="kaart"><h3>De avond ervoor</h3><ul>
+        <li>Telefoon en powerbank vol, apps bijgewerkt.</li>
+        <li>Offline kaart van het veld geladen.</li>
+        <li>Inloggen getest: wolkje groen, Mumble werkt.</li>
+        <li>Bril, gezichtsbescherming, EHBO, water ingepakt.</li>
+      </ul></div>
+      <div class="kaart"><h3>Ter plaatse</h3><ul>
+        <li>Briefing: teams, kleuren, rollen, doelen en grenzen van het veld.</li>
+        <li>Iedereen verbonden en zichtbaar op de kaart (HQ controleert).</li>
+        <li>Spraakcheck in Mumble per team.</li>
+        <li>Afspreken waar de safe zone en het EHBO-punt zijn.</li>
+      </ul></div>
+      <div class="kaart"><h3>Na afloop</h3><ul>
+        <li>Wapen veilig, bril pas af in de safe zone.</li>
+        <li>Eigen markers opruimen, verbinding uit of pauzeren (accu en privacy).</li>
+        <li>Korte nabespreking: wat ging goed op de kaart, wat niet?</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section id="veiligheid">
+    <h2>Veiligheid bij echt letsel</h2>
+    <div class="nood">
+      <h3>Echt gewond of onwel? Het spel stopt.</h3>
+      <ol>
+        <li>Roep <b>"CEASE FIRE"</b> (en "real world"); iedereen herhaalt het en stopt.</li>
+        <li>Levensbedreigend: bel direct <b>112</b>. Geef de locatie: in ATAK zie je de coördinaten van jezelf en de gewonde.</li>
+        <li>Druk in ATAK op de <b>911-knop</b>: HQ en iedereen ziet waar de gewonde is.</li>
+        <li>Eerste hulp door wie het kan; stuur iemand naar de ingang om de ambulance op te vangen.</li>
+        <li>Pas weer spelen als de organisatie dat zegt.</li>
+      </ol>
+      <p class="klein">Ken vooraf het adres van het veld en de route voor hulpdiensten.</p>
+    </div>
+  </section>
+
+  <section id="app">
+    <h2>De app</h2>
+    <p class="klein">Onze eigen TAK-server, PewPatrol: één programma voor ATAK, iTAK en WinTAK, met een webapp voor
+      de commandopost. Inloggen met je callsign en wachtwoord.</p>
+    <div class="raster functies">
+      <div class="kaart"><h3>🗺 Kaart en commandopost</h3><p>Alle spelers live op de luchtfoto, chat per team,
+        omroep naar iedereen, markers en doelen zetten, noodmeldingen.</p></div>
+      <div class="kaart"><h3>📱 Telefoon koppelen</h3><p>QR-code of link: in een minuut verbonden met ATAK (Android)
+        of iTAK (iPhone), zonder certificaten met de hand.</p></div>
+      <div class="kaart"><h3>🌲 Veldkaarten</h3><p>Per veld een pakket met offline luchtfoto, de geprinte veldkaart
+        en de objecten en spawns. Met één klik naar alle telefoons.</p></div>
+      <div class="kaart"><h3>📻 PMR446 en LoRa</h3><p>Portofoonkanalen meeluisteren en terugluisteren, en
+        Meshtastic-trackers op de kaart voor spelers zonder bereik.</p></div>
+    </div>
+    <div class="knoppen">
+      <a class="knop hoofd" href="https://app.pewpatrol.nl">Inloggen in de app</a>
+      <a class="knop" href="https://pewpatrol-demo.barfu.nl">Demo bekijken</a>
+    </div>
+    <p class="klein">De demo is een speelomgeving met nagebootste spelers (inloggen met <code>demo</code> / <code>demo</code>).</p>
+  </section>
+</main>
+
+<footer><div class="binnen">
+  <span>PewPatrol · airsoft met ATAK</span>
+  <span><a href="https://app.pewpatrol.nl">app</a> · <a href="https://pewpatrol-demo.barfu.nl">demo</a> · TAK-server <code>pewpatrol.nl:8089</code></span>
+</div></footer>
+
+<script>
+  // Ledenlijst uit leden.json (callsign, rol, team als ATAK-kleur)
+  const KLEUR = { white:"#f0f0f0", yellow:"#fadc1e", orange:"#ff8c00", magenta:"#e628e6", red:"#e62828", maroon:"#8c1428",
+    purple:"#8c3cc8", darkblue:"#1e32aa", blue:"#286ef0", cyan:"#14d2e6", teal:"#008c8c", green:"#28be46", darkgreen:"#146e28", brown:"#8c5a28" };
+  const TEAM = { cyan:"Blauw", red:"Rood", green:"Groen", yellow:"Geel" };
+  // Ledenlijst: het bestand naast deze pagina (site/leden.json in de pewpatrol-repo)
+  fetch("leden.json").then(r => r.json()).then(leden => {
+    const doel = document.getElementById("leden");
+    doel.replaceChildren(...leden.map(l => {
+      const t = (l.team || "").toLowerCase().replace(/\s/g, "");
+      const k = document.createElement("div"); k.className = "kaart lid";
+      const a = document.createElement("div"); a.className = "ava"; a.style.background = KLEUR[t] || "#999";
+      a.textContent = (l.callsign || "?").slice(0, 2).toUpperCase();
+      const tekst = document.createElement("div");
+      const n = document.createElement("div"); n.innerHTML = "<b></b>"; n.firstChild.textContent = l.callsign;
+      const r = document.createElement("div"); r.className = "rol"; r.textContent = `${l.rol} · team ${TEAM[t] || l.team}`;
+      tekst.append(n, r); k.append(a, tekst); return k;
+    }));
+  }).catch(() => { document.getElementById("leden").innerHTML = '<p class="klein">Ledenlijst niet beschikbaar.</p>'; });
+</script>
+</body>
+</html>

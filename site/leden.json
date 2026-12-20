@@ -1,0 +1,27 @@
+[
+  {
+    "callsign": "patrick",
+    "rol": "Teamleider",
+    "team": "Cyan"
+  },
+  {
+    "callsign": "rick",
+    "rol": "Teamlid",
+    "team": "Cyan"
+  },
+  {
+    "callsign": "ian",
+    "rol": "Teamlid & beheer",
+    "team": "Cyan"
+  },
+  {
+    "callsign": "rossini",
+    "rol": "Teamlid",
+    "team": "Cyan"
+  },
+  {
+    "callsign": "hennie",
+    "rol": "Teamlid",
+    "team": "Cyan"
+  }
+]
