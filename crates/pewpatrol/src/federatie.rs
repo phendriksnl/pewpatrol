@@ -1,0 +1,463 @@
+//! Federatie: een veldserver (bijv. pewpatrol op een Flipper One met SDR, LoRa en een wifi-hotspot) koppelen aan
+//! de centrale server (pewpatrol.nl) over 5G/4G.
+//!
+//! - De veldserver maakt één WebSocket naar `wss://<centraal>/api/federatie` met een API-token van de centrale
+//!   server (🔑 API). Geen extra poort: het loopt over de gewone HTTPS (Let's Encrypt).
+//! - Aan beide kanten is de koppeling een hub-client (`transport = "federatie"`, groep `*`): wat binnenkomt wordt
+//!   gepubliceerd met `from` = die client en gaat dus nooit terug naar waar het vandaan kwam (geen lussen, ook niet
+//!   met meerdere veldservers: veld A → centraal → veld B).
+//! - Bij (her)verbinden stuurt elke kant zijn laatste stand (posities, markers). Is de verbinding weg, dan spaart de
+//!   veldserver chat, privéberichten en verwijderingen op (`[federatie] wachtrij`) en stuurt ze daarna alsnog.
+//! - Berichten zijn JSON-tekstframes (`Bericht`); spraak en tunnels gaan als binaire frames.
+
+use crate::cot::Event;
+use crate::hub::Envelope;
+use crate::web::{err, Auth};
+use crate::App;
+use axum::extract::ws::{Message as AxMsg, WebSocket, WebSocketUpgrade};
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use futures_util::{SinkExt, StreamExt};
+use pewpatrol_api::FederatieLink;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
+
+/// Berichten over de koppeling (JSON, veld `t`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "snake_case")]
+pub enum Bericht {
+    /// Veld → centraal, als eerste: wie ben ik, en onder welke namen/IP's ben ik op het veld bereikbaar.
+    Hallo { naam: String, versie: String, #[serde(default)] namen: Vec<String> },
+    /// Centraal → veld.
+    Welkom { naam: String },
+    Cot { xml: String, groepen: Vec<String>, afzender: Option<String> },
+    #[serde(other)]
+    Onbekend,
+}
+
+/// Frames tussen de WebSocket en de koppeling (los van de WebSocket-bibliotheek: axum aan de centrale kant,
+/// tungstenite aan de veldkant).
+pub enum Frame {
+    Tekst(String),
+    Binair(Vec<u8>),
+    Ping,
+}
+
+/// Status per koppeling (voor de webapp), sleutel = rol + naam.
+static LINKS: RwLock<BTreeMap<String, FederatieLink>> = RwLock::new(BTreeMap::new());
+
+fn status(rol: &str, naam: &str, f: impl FnOnce(&mut FederatieLink)) {
+    let mut l = LINKS.write().unwrap();
+    // er is maar één centrale server: vaste sleutel
+    let k = if rol == "centraal" { "centraal".to_string() } else { format!("veld:{naam}") };
+    let s = l.entry(k).or_insert_with(|| FederatieLink { naam: naam.into(), rol: rol.into(), ..Default::default() });
+    f(s);
+}
+
+fn nu() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+pub fn routes() -> Router<Arc<App>> {
+    Router::new().route("/api/federatie", get(centraal_ws)).route("/api/federatie/status", get(status_api))
+}
+
+async fn status_api(Auth(u): Auth) -> Response {
+    if !u.is_admin() {
+        return err(StatusCode::FORBIDDEN, "alleen beheerders");
+    }
+    Json(LINKS.read().unwrap().values().cloned().collect::<Vec<_>>()).into_response()
+}
+
+// ---------------- opsparen (veldkant, verbinding weg) ----------------
+
+/// Wat de veldserver bewaart zolang de verbinding weg is. Posities en markers niet: die gaan bij het verbinden mee
+/// met de laatste stand.
+pub struct Wachtrij {
+    pub verbonden: AtomicBool,
+    pub rij: Mutex<VecDeque<Bericht>>,
+    pub max: usize,
+}
+
+fn bewaren(e: &Event) -> bool {
+    let privé = e.dests.iter().any(|d| !matches!(d, crate::cot::Dest::Mission(_)));
+    e.chat.is_some() || privé || e.cot_type.starts_with("t-x-d-d") || e.cot_type.starts_with("b-t-f") || e.emergency.is_some()
+}
+
+fn spawn_opsparen(app: Arc<App>, w: Arc<Wachtrij>) {
+    let mut fire = app.hub.subscribe();
+    tokio::spawn(async move {
+        loop {
+            match fire.recv().await {
+                Ok(env) => {
+                    if w.verbonden.load(Ordering::Relaxed) || env.event.is_ping() || !bewaren(&env.event) {
+                        continue;
+                    }
+                    let mut r = w.rij.lock().unwrap();
+                    r.push_back(Bericht::Cot { xml: env.xml.to_string(), groepen: env.groups.clone(), afzender: env.sender.clone() });
+                    while r.len() > w.max {
+                        r.pop_front();
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => return,
+            }
+        }
+    });
+}
+
+// ---------------- de koppeling zelf (beide kanten) ----------------
+
+/// Laatst geziene berichten (tegen dubbelingen als hetzelfde via twee wegen binnenkomt).
+struct Gezien {
+    set: HashSet<u64>,
+    rij: VecDeque<u64>,
+}
+
+impl Gezien {
+    fn nieuw(&mut self, xml: &str) -> bool {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        xml.hash(&mut h);
+        let k = h.finish();
+        if !self.set.insert(k) {
+            return false;
+        }
+        self.rij.push_back(k);
+        if self.rij.len() > 4000 {
+            if let Some(o) = self.rij.pop_front() {
+                self.set.remove(&o);
+            }
+        }
+        true
+    }
+}
+
+/// Koppeling met één andere server. `rol` = wat de ander is ("veld" of "centraal").
+pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc::Receiver<Frame>, tx: mpsc::Sender<Frame>, wachtrij: Option<Arc<Wachtrij>>) {
+    let addr: std::net::SocketAddr = "0.0.0.0:0".parse().unwrap();
+    let (id, mut hub_rx) = app.hub.register(addr, "federatie", Some(format!("fed:{naam}")), vec!["*".into()]);
+    tracing::info!("federatie: verbonden met {rol} {naam} (client {id})");
+    status(rol, &naam, |s| {
+        s.naam = naam.clone();
+        s.verbonden = true;
+        s.sinds = Some(nu());
+        s.fout = None;
+    });
+    let stuur = |b: &Bericht| serde_json::to_string(b).map(Frame::Tekst).ok();
+    let mut fire = app.hub.subscribe();
+    let mut uit = 0u64;
+    // eerst het opgespaarde, dan de laatste stand
+    if let Some(w) = &wachtrij {
+        let rij: Vec<Bericht> = w.rij.lock().unwrap().drain(..).collect();
+        w.verbonden.store(true, Ordering::Relaxed);
+        if !rij.is_empty() {
+            tracing::info!("federatie: {} opgespaarde berichten naar {naam}", rij.len());
+        }
+        for b in rij {
+            if let Some(f) = stuur(&b) {
+                let _ = tx.send(f).await;
+                uit += 1;
+            }
+        }
+    }
+    for (xml, groepen) in app.hub.latest_all() {
+        if let Some(f) = stuur(&Bericht::Cot { xml: xml.to_string(), groepen, afzender: None }) {
+            let _ = tx.send(f).await;
+            uit += 1;
+        }
+    }
+    let mut gezien = Gezien { set: HashSet::new(), rij: VecDeque::new() };
+    let mut laatst_in = Instant::now();
+    let mut tik = tokio::time::interval(Duration::from_secs(20));
+    let (mut cot_in, mut teller) = (0u64, Instant::now());
+    loop {
+        tokio::select! {
+            k = hub_rx.recv() => if k.is_none() { tracing::info!("federatie: {naam} verbroken door de beheerder"); break },
+            e = fire.recv() => match e {
+                Ok(env) => {
+                    if env.from == Some(id) || env.event.is_ping() {
+                        continue;
+                    }
+                    let b = Bericht::Cot { xml: env.xml.to_string(), groepen: env.groups.clone(), afzender: env.sender.clone() };
+                    if let Some(f) = stuur(&b) {
+                        if tx.send(f).await.is_err() { break }
+                        uit += 1;
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => tracing::warn!("federatie: {naam}: {n} berichten overgeslagen (te traag)"),
+                Err(_) => break,
+            },
+            f = rx.recv() => {
+                let Some(f) = f else { break };
+                laatst_in = Instant::now();
+                match f {
+                    Frame::Tekst(t) => match serde_json::from_str::<Bericht>(&t) {
+                        Ok(Bericht::Cot { xml, groepen, afzender }) => {
+                            if !gezien.nieuw(&xml) { continue }
+                            let Some(event) = Event::parse(&xml) else { continue };
+                            let sender = Some(match afzender {
+                                Some(s) if s.contains('@') || s.starts_with("fed:") => s,
+                                Some(s) => format!("{s}@{naam}"),
+                                None => format!("fed:{naam}"),
+                            });
+                            let groups = crate::hub::effective_groups(&groepen);
+                            app.hub.publish(Envelope { from: Some(id), sender, groups, event, xml: xml.into() });
+                            cot_in += 1;
+                        }
+                        Ok(_) => {}
+                        Err(e) => tracing::debug!("federatie: {naam}: onleesbaar bericht: {e}"),
+                    },
+                    Frame::Binair(_) | Frame::Ping => {}
+                }
+            }
+            _ = tik.tick() => {
+                if laatst_in.elapsed() > Duration::from_secs(70) {
+                    tracing::warn!("federatie: {naam} reageert niet meer");
+                    break;
+                }
+                let _ = tx.send(Frame::Ping).await;
+            }
+        }
+        if teller.elapsed() > Duration::from_secs(2) {
+            teller = Instant::now();
+            status(rol, &naam, |s| {
+                s.cot_in = cot_in;
+                s.cot_uit = uit;
+            });
+        }
+    }
+    if let Some(w) = &wachtrij {
+        w.verbonden.store(false, Ordering::Relaxed);
+    }
+    app.hub.unregister(id);
+    status(rol, &naam, |s| {
+        s.verbonden = false;
+        s.cot_in = cot_in;
+        s.cot_uit = uit;
+    });
+    tracing::info!("federatie: verbinding met {naam} weg ({cot_in} in, {uit} uit)");
+}
+
+// ---------------- centrale kant: veldservers accepteren ----------------
+
+async fn centraal_ws(State(app): State<Arc<App>>, Auth(u): Auth, ws: WebSocketUpgrade) -> Response {
+    if !app.cfg.federatie.accepteren {
+        return err(StatusCode::FORBIDDEN, "federatie staat uit op deze server");
+    }
+    if !u.is_admin() {
+        return err(StatusCode::FORBIDDEN, "alleen met een API-token of beheerdersaccount");
+    }
+    ws.max_message_size(8 << 20).on_upgrade(move |sock| centraal(app, sock, u.username))
+}
+
+async fn centraal(app: Arc<App>, sock: WebSocket, wie: String) {
+    let (mut w, mut r) = sock.split();
+    // eerste bericht: Hallo met de naam van de veldserver
+    let naam = match tokio::time::timeout(Duration::from_secs(15), r.next()).await {
+        Ok(Some(Ok(AxMsg::Text(t)))) => match serde_json::from_str::<Bericht>(&t) {
+            Ok(Bericht::Hallo { naam, versie, .. }) => {
+                tracing::info!("federatie: veldserver {naam} (pewpatrol {versie}, {wie}) meldt zich");
+                schoon(&naam)
+            }
+            _ => return,
+        },
+        _ => return,
+    };
+    let welkom = serde_json::to_string(&Bericht::Welkom { naam: app.cfg.hostname.clone() }).unwrap();
+    if w.send(AxMsg::Text(welkom.into())).await.is_err() {
+        return;
+    }
+    let (tx_in, rx_in) = mpsc::channel::<Frame>(1024);
+    let (tx_uit, mut rx_uit) = mpsc::channel::<Frame>(4096);
+    let lezer = tokio::spawn(async move {
+        while let Some(Ok(m)) = r.next().await {
+            let f = match m {
+                AxMsg::Text(t) => Frame::Tekst(t.to_string()),
+                AxMsg::Binary(b) => Frame::Binair(b.to_vec()),
+                AxMsg::Ping(_) | AxMsg::Pong(_) => Frame::Ping,
+                AxMsg::Close(_) => break,
+            };
+            if tx_in.send(f).await.is_err() {
+                break;
+            }
+        }
+    });
+    let schrijver = tokio::spawn(async move {
+        while let Some(f) = rx_uit.recv().await {
+            let m = match f {
+                Frame::Tekst(t) => AxMsg::Text(t.into()),
+                Frame::Binair(b) => AxMsg::Binary(b.into()),
+                Frame::Ping => AxMsg::Ping(Vec::new().into()),
+            };
+            if w.send(m).await.is_err() {
+                break;
+            }
+        }
+        let _ = w.close().await;
+    });
+    koppel(app, naam, "veld", rx_in, tx_uit, None).await;
+    lezer.abort();
+    schrijver.abort();
+}
+
+fn schoon(n: &str) -> String {
+    let s: String = n.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).take(32).collect();
+    if s.is_empty() { "veld".into() } else { s.to_lowercase() }
+}
+
+// ---------------- veldkant: verbinden met de centrale server ----------------
+
+pub fn spawn(app: Arc<App>) {
+    let f = &app.cfg.federatie;
+    if f.upstream.trim().is_empty() {
+        return;
+    }
+    let w = Arc::new(Wachtrij { verbonden: AtomicBool::new(false), rij: Mutex::new(VecDeque::new()), max: f.wachtrij.max(100) });
+    spawn_opsparen(app.clone(), w.clone());
+    let naam = if f.naam.trim().is_empty() { schoon(&app.cfg.hostname) } else { schoon(&f.naam) };
+    let w2 = w.clone();
+    tokio::spawn(async move {
+        let mut wacht = 2u64;
+        loop {
+            let begin = Instant::now();
+            if let Err(e) = veld(&app, &naam, w.clone()).await {
+                tracing::warn!("federatie: {}: {e:#}", app.cfg.federatie.upstream);
+                status("centraal", "centraal", |s| {
+                    s.verbonden = false;
+                    s.fout = Some(format!("{e:#}"));
+                });
+            }
+            status("centraal", "centraal", |s| s.wachtrij = w.rij.lock().unwrap().len());
+            if begin.elapsed() > Duration::from_secs(60) {
+                wacht = 2;
+            }
+            tokio::time::sleep(Duration::from_secs(wacht)).await;
+            wacht = (wacht * 2).min(30);
+        }
+    });
+    // wachtrij-teller voor de webapp
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            let n = w2.rij.lock().unwrap().len();
+            status("centraal", "centraal", |s| s.wachtrij = n);
+        }
+    });
+}
+
+trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
+impl<T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Io for T {}
+
+#[allow(deprecated)]
+async fn open(url: &str) -> anyhow::Result<Box<dyn Io>> {
+    let (tls, rest) = if let Some(r) = url.strip_prefix("wss://") {
+        (true, r)
+    } else if let Some(r) = url.strip_prefix("ws://") {
+        (false, r)
+    } else {
+        anyhow::bail!("upstream moet met wss:// of ws:// beginnen");
+    };
+    let hostpoort = rest.split('/').next().unwrap_or(rest);
+    let (host, poort) = match hostpoort.rsplit_once(':') {
+        Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) => (h.to_string(), p.parse::<u16>()?),
+        _ => (hostpoort.to_string(), if tls { 443 } else { 80 }),
+    };
+    let tcp = tokio::time::timeout(Duration::from_secs(15), tokio::net::TcpStream::connect((host.as_str(), poort))).await??;
+    tcp.set_nodelay(true)?;
+    if !tls {
+        return Ok(Box::new(tcp));
+    }
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let naam = rustls::pki_types::ServerName::try_from(host)?;
+    let s = tokio_rustls::TlsConnector::from(Arc::new(cfg)).connect(naam, tcp).await?;
+    Ok(Box::new(s))
+}
+
+async fn veld(app: &Arc<App>, naam: &str, w: Arc<Wachtrij>) -> anyhow::Result<()> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::Message as TMsg;
+    let f = &app.cfg.federatie;
+    let url = f.upstream.trim();
+    let io = open(url).await?;
+    let mut req = url.into_client_request()?;
+    req.headers_mut().insert("Authorization", format!("Bearer {}", f.token.trim()).parse()?);
+    let cfg = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default().max_message_size(Some(8 << 20));
+    let (ws, _) = tokio::time::timeout(Duration::from_secs(20), tokio_tungstenite::client_async_with_config(req, io, Some(cfg))).await??;
+    let (mut wr, mut rd) = ws.split();
+    let mut namen = vec![app.cfg.hostname.clone()];
+    namen.extend(app.cfg.extra_names.iter().cloned());
+    let hallo = Bericht::Hallo { naam: naam.to_string(), versie: env!("CARGO_PKG_VERSION").into(), namen };
+    wr.send(TMsg::Text(serde_json::to_string(&hallo)?.into())).await?;
+    let centraal = match tokio::time::timeout(Duration::from_secs(15), rd.next()).await? {
+        Some(Ok(TMsg::Text(t))) => match serde_json::from_str::<Bericht>(&t)? {
+            Bericht::Welkom { naam } => naam,
+            _ => anyhow::bail!("onverwacht antwoord"),
+        },
+        Some(Ok(m)) => anyhow::bail!("onverwacht antwoord: {m:?}"),
+        Some(Err(e)) => return Err(e.into()),
+        None => anyhow::bail!("verbinding gesloten"),
+    };
+    tracing::info!("federatie: gekoppeld aan {centraal} als {naam}");
+    let (tx_in, rx_in) = mpsc::channel::<Frame>(1024);
+    let (tx_uit, mut rx_uit) = mpsc::channel::<Frame>(4096);
+    let lezer = tokio::spawn(async move {
+        while let Some(Ok(m)) = rd.next().await {
+            let f = match m {
+                TMsg::Text(t) => Frame::Tekst(t.to_string()),
+                TMsg::Binary(b) => Frame::Binair(b.to_vec()),
+                TMsg::Ping(_) | TMsg::Pong(_) => Frame::Ping,
+                TMsg::Close(_) => break,
+                TMsg::Frame(_) => continue,
+            };
+            if tx_in.send(f).await.is_err() {
+                break;
+            }
+        }
+    });
+    let schrijver = tokio::spawn(async move {
+        while let Some(f) = rx_uit.recv().await {
+            let m = match f {
+                Frame::Tekst(t) => TMsg::Text(t.into()),
+                Frame::Binair(b) => TMsg::Binary(b.into()),
+                Frame::Ping => TMsg::Ping(Vec::new().into()),
+            };
+            if wr.send(m).await.is_err() {
+                break;
+            }
+        }
+        let _ = wr.close().await;
+    });
+    koppel(app.clone(), centraal, "centraal", rx_in, tx_uit, Some(w)).await;
+    lezer.abort();
+    schrijver.abort();
+    anyhow::bail!("verbinding verbroken")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn berichten() {
+        let b = Bericht::Cot { xml: "<event/>".into(), groepen: vec!["Blauw".into()], afzender: Some("viper".into()) };
+        let s = serde_json::to_string(&b).unwrap();
+        assert!(s.contains(r#""t":"cot""#));
+        assert!(matches!(serde_json::from_str::<Bericht>(r#"{"t":"iets_nieuws","x":1}"#).unwrap(), Bericht::Onbekend));
+        assert_eq!(schoon("Flipper One!"), "flipperone");
+        let mut g = Gezien { set: HashSet::new(), rij: VecDeque::new() };
+        assert!(g.nieuw("a") && !g.nieuw("a") && g.nieuw("b"));
+    }
+}

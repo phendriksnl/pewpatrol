@@ -183,6 +183,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::team::routes())
         .merge(crate::prik::routes())
         .merge(crate::video::routes())
+        .merge(crate::federatie::routes())
         .fallback(get(asset))
         .with_state(app.clone());
     if app.cfg.web.marti_anonymous {

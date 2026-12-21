@@ -284,6 +284,9 @@ impl Hub {
         let first = {
             let mut cl = self.clients.write().unwrap();
             let Some(c) = cl.get_mut(&from) else { return };
+            if c.info.transport == "federatie" {
+                return; // koppeling met een andere server, geen telefoon
+            }
             let first = c.info.uid.is_none();
             c.info.uid = Some(e.uid.clone());
             c.info.callsign = e.callsign.clone();
@@ -326,6 +329,19 @@ impl Hub {
                 self.send_to(id, l.xml.clone());
             }
         }
+    }
+
+    /// Laatste (niet verlopen) stand van alles, met groepen: voor de federatie bij (her)verbinden.
+    pub fn latest_all(&self) -> Vec<(Arc<str>, Vec<String>)> {
+        let now = now();
+        let latest = self.latest.read().unwrap();
+        let mut v: Vec<(String, Arc<str>, Vec<String>)> = latest
+            .values()
+            .filter(|l| l.stale.is_empty() || l.stale > now)
+            .map(|l| (l.notice.time.clone(), l.xml.clone(), l.groups.clone()))
+            .collect();
+        v.sort_by(|a, b| a.0.cmp(&b.0));
+        v.into_iter().map(|(_, x, g)| (x, g)).collect()
     }
 
     /// Huidige stand (laatste bericht per uid, niet verlopen) voor wie `groups` heeft.

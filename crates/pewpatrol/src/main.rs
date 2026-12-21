@@ -9,6 +9,7 @@ mod ca;
 mod config;
 mod cot;
 mod db;
+mod federatie;
 mod hub;
 mod marti;
 mod mesh;
@@ -334,6 +335,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
         }
         pmr::spawn(app.clone());
         video::spawn(app.clone());
+        federatie::spawn(app.clone());
         app.mesh.spawn(app.hub.clone());
         let mut tasks = tokio::task::JoinSet::new();
         let l = app.cfg.listen.clone();

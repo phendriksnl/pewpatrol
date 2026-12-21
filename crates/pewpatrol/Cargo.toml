@@ -39,6 +39,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 futures-util = "0.3"
+# federatie: WebSocket-client (TLS zelf met rustls/ring + webpki-roots, geen C nodig)
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+webpki-roots = "1"
 bytes = "1"
 time = "0.3"
 prost = "0.13"

@@ -28,6 +28,49 @@ pub struct Config {
     pub mumble: Mumble,
     /// Video (drones, bodycams) via MediaMTX.
     pub video: Video,
+    /// Federatie: deze server (veldserver, bijv. Flipper One) koppelen aan een centrale server.
+    pub federatie: Federatie,
+}
+
+/// Federatie: een veldserver verbindt met één WebSocket (`wss://…/api/federatie`, API-token van de centrale server)
+/// en wisselt daarover CoT, accounts, spraak en video uit. Valt de verbinding weg, dan spaart hij op.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Federatie {
+    /// Centrale server, bijv. `wss://app.pewpatrol.nl/api/federatie`; leeg = geen veldserver.
+    pub upstream: String,
+    /// API-token van de centrale server (🔑 API).
+    pub token: String,
+    /// Naam van deze veldserver (bijv. `flipper`); leeg = hostname.
+    pub naam: String,
+    /// Centrale kant: veldservers accepteren (met een API-token).
+    pub accepteren: bool,
+    /// Berichten die bewaard worden zolang de verbinding weg is (chat, privé, verwijderen).
+    pub wachtrij: usize,
+    /// Accounts en certificaten van de centrale server overnemen (telefoons werken dan ook op het veld).
+    pub accounts: bool,
+}
+
+impl Default for Federatie {
+    fn default() -> Self {
+        Self { upstream: String::new(), token: String::new(), naam: String::new(), accepteren: true, wachtrij: 5000, accounts: true }
+    }
+}
+
+/// `GET /api/federatie/status`: koppelingen met andere servers.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FederatieLink {
+    /// Naam van de andere server.
+    pub naam: String,
+    /// "veld" (wij zijn de centrale server, dit is een veldserver) of "centraal" (wij zijn de veldserver).
+    pub rol: String,
+    pub verbonden: bool,
+    pub sinds: Option<String>,
+    pub cot_in: u64,
+    pub cot_uit: u64,
+    /// Opgespaard (verbinding weg).
+    pub wachtrij: usize,
+    pub fout: Option<String>,
 }
 
 /// Video: pewpatrol start MediaMTX als hulpprogramma (RTMP/RTSP in, WebRTC/RTSP uit) en regelt de logins.
@@ -183,6 +226,7 @@ impl Default for Config {
             meshtastic: vec![],
             mumble: Mumble::default(),
             video: Video::default(),
+            federatie: Federatie::default(),
         }
     }
 }
