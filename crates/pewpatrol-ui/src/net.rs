@@ -17,6 +17,11 @@ impl<M: Send + 'static> Net<M> {
         Net { basis, token: None, tx, ctx }
     }
 
+    /// Zelf berichten in de inbox zetten (bijv. na het inlezen van een bestand).
+    pub fn inbox(&self) -> (Sender<M>, egui::Context) {
+        (self.tx.clone(), self.ctx.clone())
+    }
+
     pub fn url(&self, path: &str) -> String {
         format!("{}{path}", self.basis)
     }
@@ -34,13 +39,30 @@ impl<M: Send + 'static> Net<M> {
     }
 
     fn send<T: DeserializeOwned + 'static>(&self, method: ehttp::Method, path: &str, body: Option<serde_json::Value>, f: impl FnOnce(Res<T>) -> M + Send + 'static) {
+        let body = body.map(|b| (serde_json::to_vec(&b).unwrap_or_default(), "application/json"));
+        self.send_ruw(method, path, body, f)
+    }
+
+    /// POST met een ruwe body (bijv. een APK).
+    pub fn post_bytes<T: DeserializeOwned + 'static>(&self, path: &str, body: Vec<u8>, mime: &'static str, f: impl FnOnce(Res<T>) -> M + Send + 'static) {
+        self.send_ruw(ehttp::Method::POST, path, Some((body, mime)), f)
+    }
+
+    fn send_ruw<T: DeserializeOwned + 'static>(&self, method: ehttp::Method, path: &str, body: Option<(Vec<u8>, &'static str)>, f: impl FnOnce(Res<T>) -> M + Send + 'static) {
         let url = self.url(path);
-        let mut req = match &body {
-            Some(b) => ehttp::Request::post(url, serde_json::to_vec(b).unwrap_or_default()),
-            None => ehttp::Request::get(url),
+        let mut req = match body {
+            Some((b, mime)) => {
+                let mut r = ehttp::Request::post(url, b);
+                r.headers.insert("Content-Type", mime);
+                r
+            }
+            None => {
+                let mut r = ehttp::Request::get(url);
+                r.headers.insert("Content-Type", "application/json");
+                r
+            }
         };
         req.method = method;
-        req.headers.insert("Content-Type", "application/json");
         if let Some(t) = &self.token {
             req.headers.insert("Authorization", format!("Bearer {t}"));
         }

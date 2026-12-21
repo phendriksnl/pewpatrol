@@ -113,6 +113,41 @@ impl Default for Video {
     }
 }
 
+/// ATAK-plugin op de updateserver (`GET /api/plugins`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AtakPlugin {
+    /// Android-pakketnaam, bijv. `com.atakmap.android.helloworld.plugin`.
+    pub pakket: String,
+    pub naam: String,
+    pub versie: String,
+    pub versiecode: i64,
+    pub bestand: String,
+    #[serde(default)]
+    pub beschrijving: String,
+    /// sha256 van de APK.
+    pub hash: String,
+    pub grootte: u64,
+    /// Minimale Android-versie (API-niveau).
+    #[serde(default)]
+    pub min_sdk: Option<i64>,
+    /// ATAK-versie waarvoor de plugin gebouwd is (`plugin-api`), bijv. `com.atakmap.app@5.4.0.CIV`.
+    #[serde(default)]
+    pub plugin_api: String,
+    #[serde(default)]
+    pub icoon: bool,
+    pub geupload: String,
+    #[serde(default)]
+    pub door: String,
+}
+
+/// `GET /api/plugins`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PluginOverzicht {
+    /// Adres voor ATAK (Plugins → ⚙ → Update Server).
+    pub url: String,
+    pub plugins: Vec<AtakPlugin>,
+}
+
 /// `GET /api/video`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VideoOverzicht {

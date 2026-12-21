@@ -15,6 +15,7 @@ mod marti;
 mod mesh;
 mod mumble;
 mod package;
+mod plugins;
 mod pmr;
 mod prik;
 mod stream;

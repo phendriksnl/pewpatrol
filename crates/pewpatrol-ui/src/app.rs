@@ -91,6 +91,8 @@ pub enum Msg {
     Euds(Res<Vec<Eud>>),
     Certs(Res<Vec<CertRow>>),
     Files(Res<Vec<FileRow>>),
+    Plugins(Res<PluginOverzicht>),
+    ApkGelezen(String, Res<Vec<u8>>),
     Tokens(Res<Vec<ApiToken>>),
     NewToken(Res<serde_json::Value>),
     Config(Res<Config>),
@@ -166,6 +168,7 @@ pub struct App {
     euds: Vec<Eud>,
     certs: Vec<CertRow>,
     files: Vec<FileRow>,
+    plugins: PluginOverzicht,
     tokens: Vec<ApiToken>,
     config: Option<Config>,
     config_tekst: HashMap<&'static str, String>,
@@ -291,6 +294,7 @@ impl App {
             euds: vec![],
             certs: vec![],
             files: vec![],
+            plugins: Default::default(),
             tokens: vec![],
             config: None,
             config_tekst: HashMap::new(),
@@ -370,6 +374,7 @@ impl App {
             Tab::Certificaten => n.get("/api/certs", Msg::Certs),
             Tab::Bestanden => {
                 n.get("/api/files", Msg::Files);
+                n.get("/api/plugins", Msg::Plugins);
                 n.get("/api/kaartpakketten", Msg::Kaarten);
             }
             Tab::Instellingen => n.get("/api/config", Msg::Config),
@@ -518,6 +523,18 @@ impl App {
                 Msg::Files(r) => match r {
                     Ok(f) => self.files = f,
                     Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Plugins(r) => match r {
+                    Ok(p) => self.plugins = p,
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::ApkGelezen(naam, r) => match r {
+                    Ok(b) => {
+                        self.melden(format!("{naam} wordt geüpload …"), false, ctx);
+                        let wat = format!("plugin {naam} staat op de server");
+                        self.net.post_bytes("/api/plugins/apk", b, "application/vnd.android.package-archive", move |r: Res<serde_json::Value>| Msg::Done(wat, r, Some(Tab::Bestanden)));
+                    }
+                    Err(e) => self.melden(format!("{naam}: {e}"), true, ctx),
                 },
                 Msg::Tokens(r) => match r {
                     Ok(t) => self.tokens = t,
@@ -1119,6 +1136,8 @@ impl App {
                 });
             });
             ui.add_space(12.0);
+            self.plugins_blok(ui);
+            ui.add_space(12.0);
             ui.label(RichText::new("📦 Bestanden op de server").heading());
             egui::Grid::new("files").striped(true).num_columns(6).show(ui, |ui| {
                 for h in ["naam", "grootte", "van", "wanneer", "zichtbaar", ""] {
@@ -1145,6 +1164,87 @@ impl App {
         });
         if let Some(h) = weg {
             self.actie("DELETE", &format!("/api/files/{h}"), None, "bestand verwijderd", Some(Tab::Bestanden));
+        }
+    }
+
+    fn plugins_blok(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("🧩 ATAK-plugins (updateserver)").heading());
+        ui.label(
+            RichText::new("Sleep een plugin-APK op deze pagina om hem op de server te zetten (zelfde pakket = nieuwe versie). ATAK installeert en werkt plugins dan zelf bij. Release-ATAK (Play Store) laadt alleen plugins die door TAK.gov ondertekend zijn.")
+                .weak(),
+        );
+        ui.horizontal(|ui| {
+            ui.label("ATAK → Plugins → ⚙ → Update Server:");
+            ui.monospace(&self.plugins.url);
+            if ui.small_button("📋").on_hover_text("kopiëren").clicked() {
+                ui.ctx().copy_text(self.plugins.url.clone());
+            }
+        });
+        ui.label(RichText::new("Verbindingspakketten van pewpatrol zetten dit vanzelf goed.").weak().small());
+        let admin = self.me().is_some_and(|u| u.is_admin());
+        // APK's slepen en neerzetten
+        let gevallen: Vec<_> = ui.ctx().input(|i| i.raw.dropped_files.clone());
+        for f in gevallen {
+            let naam = f.path().file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            if !naam.to_lowercase().ends_with(".apk") {
+                continue;
+            }
+            if !admin {
+                self.melden("alleen beheerders kunnen plugins uploaden", true, ui.ctx());
+                continue;
+            }
+            let (tx, ctx) = self.net.inbox();
+            #[cfg(target_arch = "wasm32")]
+            wasm_bindgen_futures::spawn_local(async move {
+                let r = f.bytes_async().await;
+                let _ = tx.send(Msg::ApkGelezen(naam, r));
+                ctx.request_repaint();
+            });
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = tx.send(Msg::ApkGelezen(naam, f.bytes()));
+                ctx.request_repaint();
+            }
+        }
+        if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
+            ui.label(RichText::new("⬇ loslaten om te uploaden").strong().color(Color32::from_rgb(90, 200, 120)));
+        }
+        if self.plugins.plugins.is_empty() {
+            ui.label(RichText::new("Nog geen plugins.").italics());
+            return;
+        }
+        let mut weg = None;
+        egui::Grid::new("plugins").striped(true).num_columns(6).show(ui, |ui| {
+            for h in ["", "plugin", "versie", "voor ATAK", "grootte", ""] {
+                ui.strong(h);
+            }
+            ui.end_row();
+            for p in &self.plugins.plugins {
+                ui.label("🧩");
+                ui.vertical(|ui| {
+                    ui.set_min_width(300.0);
+                    ui.strong(&p.naam);
+                    ui.label(RichText::new(&p.pakket).weak().small());
+                    if !p.beschrijving.is_empty() {
+                        ui.label(RichText::new(&p.beschrijving).small());
+                    }
+                });
+                ui.label(format!("{} ({})", p.versie, p.versiecode));
+                ui.label(p.plugin_api.rsplit('@').next().unwrap_or("?")).on_hover_text(format!("plugin-api: {}\nminimaal Android API {}", p.plugin_api, p.min_sdk.map(|v| v.to_string()).unwrap_or("?".into())));
+                ui.label(format!("{:.1} MB", p.grootte as f64 / 1_048_576.0));
+                ui.horizontal(|ui| {
+                    if ui.small_button("⬇").on_hover_text("APK downloaden").clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/plugins/{}/apk", p.pakket))));
+                    }
+                    if admin && ui.small_button(RichText::new("🗑").color(rood())).on_hover_text("van de updateserver halen").clicked() {
+                        weg = Some(p.pakket.clone());
+                    }
+                });
+                ui.end_row();
+            }
+        });
+        if let Some(p) = weg {
+            self.actie("DELETE", &format!("/api/plugins/{p}"), None, "plugin verwijderd", Some(Tab::Bestanden));
         }
     }
 

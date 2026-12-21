@@ -155,6 +155,8 @@ pub fn marti_router(app: Arc<App>) -> Router {
         .route("/Marti/vcm", get(|| async { ([(header::CONTENT_TYPE, "application/xml")], "<videoConnections/>") }))
         .route("/Marti/ExportMissionKML", get(export_kml))
         .merge(common_routes())
+        .merge(crate::plugins::atak_routes())
+        .layer(axum::extract::DefaultBodyLimit::max(200 << 20))
         .with_state(app)
 }
 

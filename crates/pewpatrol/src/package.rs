@@ -16,7 +16,7 @@ fn manifest(uid: &str, name: &str, entries: &[&str]) -> String {
     )
 }
 
-fn prefs(desc: &str, connect: &str, p12_pw: &str, client_p12: Option<&str>, enroll: bool) -> String {
+fn prefs(desc: &str, connect: &str, p12_pw: &str, client_p12: Option<&str>, enroll: bool, update_url: &str) -> String {
     let mut stream = format!(
         r#"<entry key="count" class="class java.lang.Integer">1</entry><entry key="description0" class="class java.lang.String">{d}</entry><entry key="enabled0" class="class java.lang.Boolean">true</entry><entry key="connectString0" class="class java.lang.String">{c}</entry>"#,
         d = esc(desc),
@@ -38,7 +38,20 @@ fn prefs(desc: &str, connect: &str, p12_pw: &str, client_p12: Option<&str>, enro
         })
         .unwrap_or_default();
     format!(
-        r#"<?xml version='1.0' standalone='yes'?><preferences><preference version="1" name="cot_streams">{stream}</preference><preference version="1" name="com.atakmap.app_preferences"><entry key="displayServerConnectionWidget" class="class java.lang.Boolean">true</entry><entry key="caLocation" class="class java.lang.String">cert/truststore.p12</entry><entry key="caPassword" class="class java.lang.String">{pw}</entry>{client}</preference></preferences>"#,
+        r#"<?xml version='1.0' standalone='yes'?><preferences><preference version="1" name="cot_streams">{stream}</preference><preference version="1" name="com.atakmap.app_preferences"><entry key="displayServerConnectionWidget" class="class java.lang.Boolean">true</entry><entry key="caLocation" class="class java.lang.String">cert/truststore.p12</entry><entry key="caPassword" class="class java.lang.String">{pw}</entry>{client}{update}</preference></preferences>"#,
+        pw = esc(p12_pw),
+        update = update_prefs(update_url, p12_pw)
+    )
+}
+
+/// Plugin-updateserver van pewpatrol aanzetten (ATAK: Plugins → ⚙ → Update Server); truststore uit het pakket.
+fn update_prefs(url: &str, p12_pw: &str) -> String {
+    if url.is_empty() {
+        return String::new();
+    }
+    format!(
+        r#"<entry key="appMgmtEnableUpdateServer" class="class java.lang.Boolean">true</entry><entry key="repoStartupSync" class="class java.lang.Boolean">true</entry><entry key="atakUpdateServerUrl" class="class java.lang.String">{u}</entry><entry key="updateServerCaLocation" class="class java.lang.String">/storage/emulated/0/atak/cert/truststore.p12</entry><entry key="updateServerCaPassword" class="class java.lang.String">{pw}</entry>"#,
+        u = esc(url),
         pw = esc(p12_pw)
     )
 }
@@ -65,7 +78,7 @@ pub fn connection_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> 
     let trust = app.ca.truststore_p12(pw)?;
     let p12_name = format!("{username}.p12");
     let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
-    let pref = prefs(&format!("PewPatrol ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false);
+    let pref = prefs(&format!("PewPatrol ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false, &crate::plugins::update_url(app));
     let entries = ["certs/config.pref".to_string(), "certs/truststore.p12".into(), format!("certs/{p12_name}")];
     let man = manifest(&uuid::Uuid::new_v4().to_string(), &format!("pewpatrol-{username}"), &entries.iter().map(String::as_str).collect::<Vec<_>>());
     zip(&[
@@ -86,7 +99,7 @@ pub fn itak_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> {
     let trust = app.ca.truststore_p12(pw)?;
     let p12_name = format!("{username}.p12");
     let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
-    let pref = prefs(&format!("PewPatrol ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false);
+    let pref = prefs(&format!("PewPatrol ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false, "");
     zip(&[("config.pref", pref.as_bytes()), ("truststore.p12", &trust), (&p12_name, &client)])
 }
 
@@ -95,7 +108,7 @@ pub fn enrollment_package(app: &App) -> anyhow::Result<Vec<u8>> {
     let pw = &app.cfg.ca.p12_password;
     let trust = app.ca.truststore_p12(pw)?;
     let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
-    let pref = prefs(&format!("PewPatrol ({})", app.cfg.hostname), &connect, pw, None, true);
+    let pref = prefs(&format!("PewPatrol ({})", app.cfg.hostname), &connect, pw, None, true, &crate::plugins::update_url(app));
     let man = manifest(&uuid::Uuid::new_v4().to_string(), "pewpatrol-inschrijven", &["certs/config.pref", "certs/truststore.p12"]);
     zip(&[("MANIFEST/manifest.xml", man.as_bytes()), ("certs/config.pref", pref.as_bytes()), ("certs/truststore.p12", &trust)])
 }
