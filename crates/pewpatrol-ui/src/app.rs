@@ -13,6 +13,7 @@ use std::sync::mpsc::{channel, Receiver};
 use walkers::{HttpTiles, Map, MapMemory, Position};
 
 mod team;
+mod terug;
 mod video;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
@@ -111,6 +112,8 @@ pub enum Msg {
     Objecten(Res<serde_json::Value>),
     Recordings(Res<Vec<PmrRecording>>),
     Profielen(Res<Vec<Profiel>>),
+    TerugDagen(Res<Vec<TerugDag>>),
+    TerugRijen(Res<Vec<TerugRij>>),
     /// Actie klaar: melding + daarna lijst `ververs` opnieuw ophalen.
     Done(String, Res<serde_json::Value>, Option<Tab>),
 }
@@ -210,6 +213,8 @@ pub struct App {
     mesh_cfg_tekst: Vec<[String; 2]>,
     /// apparaatprofielen (team/rol/callsign in ATAK)
     profielen: Vec<Profiel>,
+    /// ⏪ terugkijken (kaart toont dan het verleden)
+    terug: Option<terug::Terug>,
     /// per webhook: events, groepen (komma's)
     webhook_tekst: Vec<[String; 2]>,
     recordings: Vec<PmrRecording>,
@@ -371,6 +376,7 @@ impl App {
             team_ui: Default::default(),
             mesh_cfg_tekst: vec![],
             profielen: vec![],
+            terug: None,
             webhook_tekst: vec![],
             recordings: vec![],
             luister: None,
@@ -551,6 +557,28 @@ impl App {
                         w.fout = Some(e);
                     }
                 }
+                Msg::TerugDagen(r) => match r {
+                    Ok(d) => {
+                        if let Some(t) = &mut self.terug {
+                            t.laden = false;
+                            t.dagen = d;
+                        }
+                        // meteen de laatste dag
+                        if self.terug.as_ref().is_some_and(|t| t.dag.is_none() && !t.dagen.is_empty()) {
+                            self.terug_dag(0);
+                        }
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::TerugRijen(r) => match r {
+                    Ok(v) => self.terug_rijen(v),
+                    Err(e) => {
+                        if let Some(t) = &mut self.terug {
+                            t.laden = false;
+                        }
+                        self.melden(e, true, ctx)
+                    }
+                },
                 Msg::Profielen(r) => match r {
                     Ok(p) => self.profielen = p,
                     Err(e) => self.melden(e, true, ctx),
@@ -782,11 +810,18 @@ impl App {
     }
 
     fn kaart_tab(&mut self, ui: &mut egui::Ui) {
-        let nu = now_rfc();
+        let nu = match &self.terug {
+            Some(t) if !t.rijen.is_empty() => terug::rfc(t.t),
+            _ => now_rfc(),
+        };
         let (mut klik, mut rechts) = (None, None);
+        let (units, sporen) = match &self.terug {
+            Some(t) => (&t.units, &t.sporen),
+            None => (&self.units, &self.sporen),
+        };
         let lagen = Lagen {
-            units: &self.units,
-            sporen: &self.sporen,
+            units,
+            sporen,
             velden: &self.velden,
             objecten: &self.veld_objecten,
             toon_velden: self.v.velden,
@@ -830,6 +865,10 @@ impl App {
                         }
                     });
                     if admin {
+                        ui.separator();
+                        if self.terug.is_none() && ui.button("⏪ terugkijken").on_hover_text("Een speldag opnieuw afspelen; sporen als GPX").clicked() {
+                            self.terug_aan();
+                        }
                         ui.label(RichText::new("rechtsklik: marker").small().weak());
                     }
                 });
@@ -842,11 +881,15 @@ impl App {
         if let Some(uid) = klik {
             self.gekozen = Some(uid);
         }
-        if let (Some(pos), true) = (rechts, admin) {
+        if self.terug.is_some() {
+            self.terug_paneel(ui, rect);
+        }
+        if let (Some(pos), true) = (rechts, admin && self.terug.is_none()) {
             self.nieuw = Some(NieuweMarker { pos: Some(pos), ..Default::default() });
         }
         // details van de gekozen eenheid
-        if let Some(c) = self.gekozen.as_ref().and_then(|u| self.units.get(u)).cloned() {
+        let units = self.terug.as_ref().map(|t| &t.units).unwrap_or(&self.units);
+        if let Some(c) = self.gekozen.as_ref().and_then(|u| units.get(u)).cloned() {
             egui::Area::new(egui::Id::unique("detail")).fixed_pos(rect.right_top() + egui::vec2(-290.0, 8.0)).show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).inner_margin(8).show(ui, |ui| {
                     ui.set_width(270.0);

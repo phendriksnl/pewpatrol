@@ -23,6 +23,7 @@ mod pmr;
 mod prik;
 mod profiel;
 mod stream;
+mod terug;
 mod team;
 mod tls;
 mod veldkit;

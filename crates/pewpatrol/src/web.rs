@@ -195,6 +195,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::events::routes())
         .merge(crate::mqtt::routes())
         .merge(crate::profiel::routes())
+        .merge(crate::terug::routes())
         .route("/api/cot", post(raw_cot))
         .fallback(get(asset))
         .with_state(app.clone());
@@ -783,6 +784,13 @@ struct TrackQuery {
 
 async fn track(State(app): State<Arc<App>>, Auth(_): Auth, Path(uid): Path<String>, Query(q): Query<TrackQuery>) -> Response {
     let pts = app.db.track(&uid, q.since.as_deref(), q.until.as_deref());
+    if q.format.as_deref() == Some("gpx") {
+        let rijen: Vec<TerugRij> = pts
+            .iter()
+            .filter_map(|(t, la, lo)| Some(TerugRij { t: chrono::DateTime::parse_from_rfc3339(t).ok()?.timestamp_millis(), uid: uid.clone(), cot_type: "a-".into(), lat: *la, lon: *lo, ..Default::default() }))
+            .collect();
+        return ([(header::CONTENT_TYPE, "application/gpx+xml")], crate::terug::naar_gpx(&rijen, &uid)).into_response();
+    }
     if q.format.as_deref() == Some("kml") {
         return ([(header::CONTENT_TYPE, "application/vnd.google-earth.kml+xml")], crate::marti::track_kml(&uid, &pts)).into_response();
     }

@@ -922,6 +922,48 @@ pub struct UpdateUser {
     pub active: Option<bool>,
 }
 
+/// Terugkijken: één opgeslagen CoT-bericht, compact (`GET /api/terugkijken?van=&tot=`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TerugRij {
+    /// ontvangen (ms sinds 1970)
+    pub t: i64,
+    /// geldig tot (ms)
+    pub stale: i64,
+    pub uid: String,
+    pub cot_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub callsign: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    pub lat: f64,
+    pub lon: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_sender: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub remarks: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emergency: Option<(String, bool)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
+}
+
+/// Een dag met opgeslagen geschiedenis.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TerugDag {
+    pub dag: String,
+    pub berichten: i64,
+    pub van: String,
+    pub tot: String,
+    /// aantal spelers/eenheden
+    pub uids: i64,
+}
+
 /// Apparaatprofiel: instellingen die ATAK bij elke verbinding van de server ophaalt
 /// (`/Marti/api/device/profile/connection`) en bij inschrijven. `username`/`uid` = `*` voor iedereen;
 /// voorrang: iedereen < gebruiker < telefoon (uid) < gebruiker + telefoon.
