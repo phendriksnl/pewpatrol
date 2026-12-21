@@ -396,6 +396,8 @@ impl Gateway {
         let filter = format!("{root}/2/e/{}/+", self.cfg.mqtt_kanaal);
         let uit = format!("{root}/2/e/{}/{gw}", self.cfg.mqtt_kanaal);
         let mut rx = broker.mesh_subscribe();
+        self.nodes.write().unwrap().entry(my).or_default().user =
+            Some(User { id: gw.clone(), long_name: format!("pewpatrol {}", self.cfg.name), short_name: "PEW".into(), hw_model: 0 });
         {
             let mut st = self.state.write().unwrap();
             st.my_num = Some(my);

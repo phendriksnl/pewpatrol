@@ -207,6 +207,8 @@ pub struct App {
     team_ui: team::TeamUi,
     /// per gateway in de instellingen: [groepen, namen]
     mesh_cfg_tekst: Vec<[String; 2]>,
+    /// per webhook: events, groepen (komma's)
+    webhook_tekst: Vec<[String; 2]>,
     recordings: Vec<PmrRecording>,
     luister: Option<(ewebsock::WsSender, ewebsock::WsReceiver)>,
     luister_kanalen: Vec<u8>,
@@ -325,6 +327,7 @@ impl App {
             team: None,
             team_ui: Default::default(),
             mesh_cfg_tekst: vec![],
+            webhook_tekst: vec![],
             recordings: vec![],
             luister: None,
             luister_kanalen: vec![],
@@ -553,6 +556,7 @@ impl App {
                         self.config_tekst.insert("mumble_kanalen", c.mumble.kanalen.join(", "));
                         self.config_tekst.insert("channels", c.pmr.channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", "));
                         self.mesh_cfg_tekst = c.meshtastic.iter().map(mesh_cfg_tekst).collect();
+                        self.webhook_tekst = c.webhooks.iter().map(|w| [w.events.join(", "), w.groups.join(", ")]).collect();
                         self.config = Some(c);
                     }
                     Err(e) => self.melden(e, true, ctx),
@@ -1431,15 +1435,21 @@ impl App {
                     ui.label(RichText::new(&g.name).strong());
                     ui.label(RichText::new(t).color(k));
                     ui.label(RichText::new(format!(
-                        "{} · node {} {} · ontvangen {} · verstuurd {} · wachtrij {}",
+                        "{} · node {} {}{} · TAK {} · ontvangen {} · verstuurd {} · wachtrij {}",
                         g.source,
                         g.my_node.clone().unwrap_or_else(|| "?".into()),
                         g.my_name.clone().unwrap_or_default(),
+                        g.firmware.as_deref().map(|f| format!(" (fw {f})")).unwrap_or_default(),
+                        g.tak_formaat,
                         g.received,
                         g.sent,
                         g.queued
                     ))
                     .weak());
+                    if g.dubbel + g.bespaard > 0 {
+                        ui.label(RichText::new(format!("5G+LoRa: {} dubbel ontvangen, {} uitzendingen bespaard", g.dubbel, g.bespaard)).weak())
+                            .on_hover_text("Spelers met 5G én LoRa: wat via beide wegen kwam, is één keer doorgegeven; wat hun eigen telefoon al op LoRa zette, is niet nog eens uitgezonden.");
+                    }
                 });
                 if let Some(e) = &g.error {
                     ui.label(RichText::new(e).color(rood()));
@@ -1451,8 +1461,15 @@ impl App {
                     ui.end_row();
                     for n in &g.nodes {
                         ui.monospace(&n.id);
-                        ui.label(format!("{} ({})", n.long_name, n.short_name));
-                        ui.label(if n.atak { format!("{} · ATAK", n.callsign) } else { n.callsign.clone() });
+                        ui.label(if n.long_name.is_empty() && n.short_name.is_empty() { "–".to_string() } else { format!("{} ({})", n.long_name, n.short_name) });
+                        let mut cs = n.callsign.clone();
+                        if n.atak {
+                            cs += &format!(" · ATAK {}", n.tak.as_deref().unwrap_or(""));
+                        }
+                        if n.ook_server {
+                            cs += " · 5G";
+                        }
+                        ui.label(cs.trim_end()).on_hover_text("ATAK v1 = oude plugin, v2 = Meshtastic-app 2.8; 5G = ook rechtstreeks met de server verbonden (LoRa is dan reserve)");
                         ui.label(n.last_heard.as_deref().map(datum).unwrap_or_else(|| "–".into()));
                         ui.label(n.snr.map(|s| format!("{s:.1} dB")).unwrap_or_else(|| "–".into()));
                         ui.label(n.hops.map(|h| h.to_string()).unwrap_or_else(|| "–".into()));
@@ -1741,7 +1758,7 @@ impl App {
                 });
             });
             egui::CollapsingHeader::new("📶 Meshtastic (LoRa)").show(ui, |ui| {
-                ui.label(RichText::new("Eén node per gateway, via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (node met wifi, meshtasticd op Linux/Flipper One).").weak());
+                ui.label(RichText::new("Eén node per gateway, via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (node met wifi, meshtasticd op Linux/Flipper One), of bron mqtt: nodes en Meshtastic-apps die via de ingebouwde MQTT-broker uplinken (telefoon met 5G als gateway). Zie docs/MESHTASTIC.md.").weak());
                 let mut weg = None;
                 while self.mesh_cfg_tekst.len() < c.meshtastic.len() {
                     let i = self.mesh_cfg_tekst.len();
@@ -1758,7 +1775,12 @@ impl App {
                             }
                         });
                         egui::Grid::new(("cfg-mesh", i)).num_columns(2).show(ui, |ui| {
-                            veld(ui, "bron", "serial:/dev/ttyACM0 (USB) of tcp://192.168.4.1:4403 (wifi/meshtasticd)", &mut m.source);
+                            veld(ui, "bron", "serial:/dev/ttyACM0 (USB), tcp://192.168.4.1:4403 (wifi/meshtasticd) of mqtt (nodes en Meshtastic-apps via de ingebouwde MQTT-broker)", &mut m.source);
+                            if m.source.trim() == "mqtt" {
+                                veld(ui, "MQTT root-topic", "Zoals in de node ingesteld, bijv. msh/EU_868", &mut m.mqtt_root);
+                                veld(ui, "MQTT-kanaal", "Kanaalnaam, bijv. LongFast", &mut m.mqtt_kanaal);
+                                veld(ui, "kanaalsleutel (PSK)", "Base64 zoals in de Meshtastic-app; AQ== = standaardsleutel", &mut m.psk);
+                            }
                             ui.label("kanaal");
                             ui.add(egui::DragValue::new(&mut m.channel).range(0..=7));
                             ui.end_row();
@@ -1783,6 +1805,19 @@ impl App {
                             ui.label("hop limit");
                             ui.add(egui::DragValue::new(&mut m.hop_limit).range(1..=7));
                             ui.end_row();
+                            ui.label("TAK-formaat naar mesh").on_hover_text("v2 = Meshtastic-app 2.8 (lokale TAK-server), v1 = oude ATAK-plugin. Auto kiest op firmware en wat er gehoord wordt.");
+                            egui::ComboBox::from_id_salt(("takf", i)).selected_text(m.tak_formaat.clone()).show_ui(ui, |ui| {
+                                for f in ["auto", "v2", "v1", "beide"] {
+                                    ui.selectable_value(&mut m.tak_formaat, f.to_string(), f);
+                                }
+                            });
+                            ui.end_row();
+                            ui.label("5G én LoRa").on_hover_text("Een positie via de server (5G) maakt de LoRa-kopie zo lang overbodig. Valt 5G weg, dan neemt LoRa het over.");
+                            ui.add(egui::DragValue::new(&mut m.dubbel_s).range(10..=900).suffix(" s"));
+                            ui.end_row();
+                            ui.label("privéchat naar mesh");
+                            ui.checkbox(&mut m.prive_to_mesh, "naar spelers die alleen via LoRa bereikbaar zijn");
+                            ui.end_row();
                         });
                         ui.label("Namen voor nodes, één per regel:  !a1b2c3d4 = viper, Blauw");
                         ui.add(egui::TextEdit::multiline(&mut t[1]).desired_rows(3).desired_width(480.0).font(egui::TextStyle::Monospace));
@@ -1796,6 +1831,65 @@ impl App {
                     let m = Meshtastic { name: format!("mesh{}", c.meshtastic.len() + 1), ..Default::default() };
                     self.mesh_cfg_tekst.push(mesh_cfg_tekst(&m));
                     c.meshtastic.push(m);
+                }
+            });
+            egui::CollapsingHeader::new("🔗 Koppelingen (MQTT, webhooks)").show(ui, |ui| {
+                ui.label(RichText::new("Voor Node-RED, Home Assistant, props en bots. Uitleg en voorbeelden: docs/API.md. Live meelezen kan ook zonder iets in te stellen: GET /api/events (SSE) met een API-token.").weak());
+                ui.label(RichText::new("MQTT-broker").strong());
+                egui::Grid::new("cfg-mqtt").num_columns(2).show(ui, |ui| {
+                    veld(ui, "zonder TLS", "bijv. 0.0.0.0:1883 (alleen LAN/VPN); leeg = uit", &mut c.mqtt.listen);
+                    veld(ui, "met TLS", "bijv. 0.0.0.0:8883; leeg = uit", &mut c.mqtt.listen_tls);
+                    veld(ui, "topic-prefix", "standaard pewpatrol", &mut c.mqtt.prefix);
+                    ui.label("retained");
+                    ui.checkbox(&mut c.mqtt.retain, "posities en markers bewaren (nieuwe abonnee ziet meteen de stand)");
+                    ui.end_row();
+                    veld(ui, "Meshtastic-gebruiker", "Voor nodes en de Meshtastic-app (alleen msh/…)", &mut c.mqtt.meshtastic_user);
+                    ui.label("Meshtastic-wachtwoord");
+                    ui.add(egui::TextEdit::singleline(&mut c.mqtt.meshtastic_password).password(true).desired_width(320.0).hint_text("leeg = uit"));
+                    ui.end_row();
+                    ui.label("anoniem");
+                    ui.checkbox(&mut c.mqtt.anonymous, "zonder inloggen alleen openbare posities lezen");
+                    ui.end_row();
+                });
+                ui.label(RichText::new("Inloggen: pewpatrol-account, of een API-token als wachtwoord. Opdrachten: pewpatrol/cmd/chat, …/marker, …/emergency, …/delete, …/mesh, …/cot.").weak());
+                ui.add_space(6.0);
+                ui.label(RichText::new("Webhooks").strong());
+                while self.webhook_tekst.len() < c.webhooks.len() {
+                    let w = &c.webhooks[self.webhook_tekst.len()];
+                    self.webhook_tekst.push([w.events.join(", "), w.groups.join(", ")]);
+                }
+                let mut weg = None;
+                for (i, w) in c.webhooks.iter_mut().enumerate() {
+                    let t = &mut self.webhook_tekst[i];
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut w.enabled, "");
+                            ui.add(egui::TextEdit::singleline(&mut w.name).desired_width(140.0).hint_text("naam"));
+                            if ui.small_button("🗑 weg").clicked() {
+                                weg = Some(i);
+                            }
+                        });
+                        egui::Grid::new(("cfg-wh", i)).num_columns(2).show(ui, |ui| {
+                            veld(ui, "URL", "https://… of http://node-red:1880/pewpatrol", &mut w.url);
+                            ui.label("geheim (HMAC)").on_hover_text("Handtekening in X-Pewpatrol-Signature: sha256=<hex>");
+                            ui.add(egui::TextEdit::singleline(&mut w.secret).password(true).desired_width(320.0));
+                            ui.end_row();
+                            veld(ui, "events", "chat, emergency, position, marker, drawing, delete, connected, disconnected, pmr, cot; leeg = alles", &mut t[0]);
+                            veld(ui, "groepen", "Alleen events uit deze groepen; * = alles (ook privé)", &mut t[1]);
+                            ui.label("posities");
+                            ui.add(egui::DragValue::new(&mut w.position_interval_s).range(0..=3600).prefix("max. 1 per speler per ").suffix(" s"));
+                            ui.end_row();
+                        });
+                    });
+                }
+                if let Some(i) = weg {
+                    c.webhooks.remove(i);
+                    self.webhook_tekst.remove(i);
+                }
+                if ui.button("➕ webhook toevoegen").clicked() {
+                    let w = Webhook { name: format!("webhook{}", c.webhooks.len() + 1), ..Default::default() };
+                    self.webhook_tekst.push([String::new(), w.groups.join(", ")]);
+                    c.webhooks.push(w);
                 }
             });
             ui.add_space(8.0);
@@ -1815,6 +1909,10 @@ impl App {
                 .map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string()))
                 .filter(|(k, _)| k.starts_with('!'))
                 .collect();
+        }
+        for (w, t) in c.webhooks.iter_mut().zip(&self.webhook_tekst) {
+            w.events = groepen(&t[0]);
+            w.groups = groepen(&t[1]);
         }
         c.pmr.channels = self.config_tekst.get("channels").map(|t| t.split(',').filter_map(|x| x.trim().parse().ok()).filter(|c| (1..=16).contains(c)).collect()).unwrap_or_default();
         if opslaan {
