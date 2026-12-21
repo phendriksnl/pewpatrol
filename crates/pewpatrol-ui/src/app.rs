@@ -1775,6 +1775,9 @@ impl App {
                     ui.label("TCP alleen na login");
                     ui.checkbox(&mut c.cot.tcp_requires_auth, "");
                     ui.end_row();
+                    ui.label("TAK Protocol v1 (protobuf)").on_hover_text("ATAK schakelt na verbinden over op protobuf: kleinere berichten, minder accu en data. Uit = altijd XML.");
+                    ui.checkbox(&mut c.cot.protobuf, "");
+                    ui.end_row();
                 });
             });
             egui::CollapsingHeader::new("🗺 Web en velden").show(ui, |ui| {

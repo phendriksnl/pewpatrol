@@ -299,6 +299,8 @@ pub struct Cot {
     pub max_message: usize,
     /// Op de TCP-poort alleen berichten na een geldige `<auth>`-login doorgeven.
     pub tcp_requires_auth: bool,
+    /// TAK Protocol v1 (protobuf) aanbieden; ATAK schakelt dan over (kleiner, sneller). Uit = altijd XML.
+    pub protobuf: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -375,7 +377,7 @@ impl Default for Ca {
 
 impl Default for Cot {
     fn default() -> Self {
-        Self { history_days: 30, replay_on_connect: true, max_message: 1 << 20, tcp_requires_auth: false }
+        Self { history_days: 30, replay_on_connect: true, max_message: 1 << 20, tcp_requires_auth: false, protobuf: true }
     }
 }
 

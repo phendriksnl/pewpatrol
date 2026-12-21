@@ -192,6 +192,11 @@ impl Splitter {
         self.buf.len()
     }
 
+    /// Wat nog in de buffer zit (bij overschakelen op protobuf).
+    pub fn rest(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.buf)
+    }
+
     /// Volgende complete frame, of `None` als er meer data nodig is.
     pub fn next_frame(&mut self) -> Option<Frame> {
         loop {

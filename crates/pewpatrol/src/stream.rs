@@ -2,12 +2,14 @@
 
 use crate::cot::{self, Auth, Event, Frame, Splitter};
 use crate::hub::{Envelope, Hub};
+use crate::takproto;
 use crate::App;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::mpsc;
 use tokio_rustls::TlsAcceptor;
 
 /// Zonder verkeer (ATAK pingt elke ~15 s) na deze tijd verbreken.
@@ -57,9 +59,31 @@ where
     tracing::info!("verbinding {id} van {peer} ({transport}, {})", user.as_deref().unwrap_or("anoniem"));
     let (mut rd, mut wr) = tokio::io::split(stream);
 
+    // Stuurberichten van deze verbinding zelf (protocol-onderhandeling): altijd als XML, `true` = daarna protobuf.
+    let (ctl_tx, mut ctl_rx) = mpsc::unbounded_channel::<(String, bool)>();
     let mut writer = tokio::spawn(async move {
-        while let Some(xml) = rx.recv().await {
-            if wr.write_all(xml.as_bytes()).await.is_err() {
+        let mut proto = false;
+        loop {
+            let ok = tokio::select! {
+                biased;
+                c = ctl_rx.recv() => match c {
+                    Some((xml, schakel)) => {
+                        let ok = wr.write_all(xml.as_bytes()).await.is_ok();
+                        proto |= schakel;
+                        ok
+                    }
+                    None => false,
+                },
+                m = rx.recv() => match m {
+                    Some(xml) if proto => match takproto::naar_proto(&xml) {
+                        Some(b) => wr.write_all(&b).await.is_ok(),
+                        None => true,
+                    },
+                    Some(xml) => wr.write_all(xml.as_bytes()).await.is_ok(),
+                    None => false,
+                },
+            };
+            if !ok {
                 break;
             }
         }
@@ -68,9 +92,19 @@ where
 
     let mut user = user;
     let mut split = Splitter::default();
+    let mut lezer = takproto::Lezer::default();
+    let mut proto = false;
+    let protobuf = app.cfg.cot.protobuf;
+    let requires_auth = app.cfg.cot.tcp_requires_auth;
+    // TLS: meteen aanbieden. TCP: na het eerste bericht (een eventuele <auth> moet eerst, in XML).
+    let mut aangeboden = false;
+    if protobuf && transport == "tls" {
+        let _ = ctl_tx.send((takproto::aankondiging(), false));
+        aangeboden = true;
+    }
     let mut buf = vec![0u8; 64 * 1024];
     let max = app.cfg.cot.max_message;
-    loop {
+    'lees: loop {
         let n = tokio::select! {
             r = tokio::time::timeout(IDLE, rd.read(&mut buf)) => match r {
                 Ok(Ok(0)) | Ok(Err(_)) | Err(_) => break,
@@ -79,46 +113,77 @@ where
             // schrijfkant klaar: uit de hub gegooid (achterstand, ingetrokken, verbroken door beheer)
             _ = &mut writer => break,
         };
-        split.push(&buf[..n]);
-        if split.buffered() > max {
-            tracing::warn!("verbinding {id}: bericht groter dan {max} bytes, verbreken");
-            break;
-        }
-        while let Some(frame) = split.next_frame() {
-            match frame {
-                Frame::Auth(x) => {
-                    let Some(a) = Auth::parse(&x) else { continue };
-                    if user.is_some() {
-                        continue; // al bekend via certificaat
-                    }
-                    match app.db.verify(&a.username, &a.password).filter(|u| !u.is_viewer()) {
-                        Some(u) => {
-                            tracing::info!("verbinding {id}: ingelogd als {}", u.username);
-                            hub.set_user(id, &u.username, u.groups);
-                            user = Some(u.username);
+        if proto {
+            lezer.push(&buf[..n]);
+        } else {
+            split.push(&buf[..n]);
+            if split.buffered() > max {
+                tracing::warn!("verbinding {id}: bericht groter dan {max} bytes, verbreken");
+                break;
+            }
+            while let Some(frame) = split.next_frame() {
+                match frame {
+                    Frame::Auth(x) => {
+                        let Some(a) = Auth::parse(&x) else { continue };
+                        if user.is_some() {
+                            continue; // al bekend via certificaat
                         }
-                        None => {
-                            tracing::warn!("verbinding {id}: login {} geweigerd", a.username);
-                            if app.cfg.cot.tcp_requires_auth {
-                                break;
+                        match app.db.verify(&a.username, &a.password).filter(|u| !u.is_viewer()) {
+                            Some(u) => {
+                                tracing::info!("verbinding {id}: ingelogd als {}", u.username);
+                                hub.set_user(id, &u.username, u.groups);
+                                user = Some(u.username);
+                            }
+                            None => {
+                                tracing::warn!("verbinding {id}: login {} geweigerd", a.username);
+                                if requires_auth {
+                                    break 'lees;
+                                }
                             }
                         }
                     }
+                    Frame::Event(x) => {
+                        if user.is_none() && requires_auth {
+                            continue;
+                        }
+                        if x.contains("t-x-takp-") {
+                            let Some(ev) = Event::parse(&x) else { continue };
+                            if ev.cot_type == "t-x-takp-q" {
+                                let ja = protobuf && takproto::verzoek(&x) == Some(1);
+                                let _ = ctl_tx.send((takproto::antwoord(&ev.uid, ja), ja));
+                                if ja {
+                                    tracing::info!("verbinding {id}: TAK Protocol v1 (protobuf)");
+                                    proto = true;
+                                    lezer.push(&split.rest());
+                                    break;
+                                }
+                            }
+                            continue; // onderhandeling is per verbinding, nooit doorsturen
+                        }
+                        verwerk(&app, id, &user, x);
+                    }
                 }
-                Frame::Event(x) => {
-                    if user.is_none() && app.cfg.cot.tcp_requires_auth {
-                        continue;
+            }
+            if protobuf && !aangeboden && !proto && (user.is_some() || !requires_auth) {
+                let _ = ctl_tx.send((takproto::aankondiging(), false));
+                aangeboden = true;
+            }
+        }
+        if proto {
+            loop {
+                match lezer.volgende(max) {
+                    Ok(Some(m)) => {
+                        if let Some(x) = takproto::naar_xml(&m) {
+                            if !x.contains("t-x-takp-") {
+                                verwerk(&app, id, &user, x);
+                            }
+                        }
                     }
-                    let Some(ev) = Event::parse(&x) else {
-                        tracing::debug!("verbinding {id}: ongeldig CoT");
-                        continue;
-                    };
-                    if ev.is_ping() {
-                        hub.send_to(id, cot::pong(&ev.uid).into());
-                        continue;
+                    Ok(None) => break,
+                    Err(e) => {
+                        tracing::warn!("verbinding {id}: ongeldig protobuf-bericht ({e:?}), verbreken");
+                        break 'lees;
                     }
-                    let groups = hub.client(id).map(|c| c.groups).unwrap_or_default();
-                    hub.publish(Envelope { from: Some(id), sender: user.clone(), groups, event: ev, xml: x.into() });
                 }
             }
         }
@@ -126,4 +191,18 @@ where
     hub.unregister(id);
     writer.abort();
     tracing::info!("verbinding {id} gesloten");
+}
+
+/// Eén binnengekomen CoT-bericht (XML) afhandelen.
+fn verwerk(app: &App, id: u64, user: &Option<String>, x: String) {
+    let Some(ev) = Event::parse(&x) else {
+        tracing::debug!("verbinding {id}: ongeldig CoT");
+        return;
+    };
+    if ev.is_ping() {
+        app.hub.send_to(id, cot::pong(&ev.uid).into());
+        return;
+    }
+    let groups = app.hub.client(id).map(|c| c.groups).unwrap_or_default();
+    app.hub.publish(Envelope { from: Some(id), sender: user.clone(), groups, event: ev, xml: x.into() });
 }
