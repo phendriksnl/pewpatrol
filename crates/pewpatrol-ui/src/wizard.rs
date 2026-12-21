@@ -1,6 +1,7 @@
 //! Installatiewizard (eerste start) en het invoerblok "meerdere spelers toevoegen".
 
 use crate::app::{App, Msg};
+use crate::i18n::{t, tf};
 use egui::{Color32, RichText};
 use pewpatrol_api::{BulkResult, Field, NewUser, SetupInfo, SetupRequest};
 
@@ -36,16 +37,16 @@ impl Players {
 
     /// Toont het invoerblok; geeft de lijst terug als op "toevoegen" geklikt is.
     pub fn ui(&mut self, ui: &mut egui::Ui, knop: bool) -> Option<Vec<NewUser>> {
-        ui.label("Eén speler per regel: callsign, eventueel met groep erachter (bijv. `viper, Blauw`).");
-        ui.label(RichText::new("Callsign = gebruikersnaam: kleine letters, cijfers, - of _. Wachtwoorden kiest de server.").small().weak());
-        ui.add(egui::TextEdit::multiline(&mut self.tekst).hint_text("viper, Blauw\nhawk, Blauw\nraven, Rood\nwolf, Rood").desired_rows(8).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+        ui.label(t("Eén speler per regel: callsign, eventueel met groep erachter (bijv. `viper, Blauw`)."));
+        ui.label(RichText::new(t("Callsign = gebruikersnaam: kleine letters, cijfers, - of _. Wachtwoorden kiest de server.")).small().weak());
+        ui.add(egui::TextEdit::multiline(&mut self.tekst).hint_text(t("viper, Blauw\nhawk, Blauw\nraven, Rood\nwolf, Rood")).desired_rows(8).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
         ui.horizontal(|ui| {
-            ui.label("groep voor regels zonder groep:");
-            ui.add(egui::TextEdit::singleline(&mut self.groep).hint_text("bijv. Blauw (leeg = iedereen ziet elkaar)").desired_width(220.0));
+            ui.label(t("groep voor regels zonder groep:"));
+            ui.add(egui::TextEdit::singleline(&mut self.groep).hint_text(t("bijv. Blauw (leeg = iedereen ziet elkaar)")).desired_width(220.0));
         });
         ui.horizontal(|ui| {
-            ui.label("ook beheerder:");
-            ui.add(egui::TextEdit::singleline(&mut self.admins).hint_text("callsigns, komma-gescheiden").desired_width(220.0));
+            ui.label(t("ook beheerder:"));
+            ui.add(egui::TextEdit::singleline(&mut self.admins).hint_text(t("callsigns, komma-gescheiden")).desired_width(220.0));
         });
         let lijst = self.parse();
         if !lijst.is_empty() {
@@ -61,7 +62,7 @@ impl Players {
         if !knop {
             return None;
         }
-        ui.add_enabled(!lijst.is_empty(), egui::Button::new(format!("➕ {} spelers toevoegen", lijst.len()))).clicked().then_some(lijst)
+        ui.add_enabled(!lijst.is_empty(), egui::Button::new(tf("➕ {} spelers toevoegen", &[&lijst.len()]))).clicked().then_some(lijst)
     }
 }
 
@@ -105,11 +106,11 @@ impl Wizard {
 
     fn geldig(&self) -> Result<(), String> {
         match self.stap {
-            0 if self.req.code.trim().len() < 6 => Err("vul de installatiecode in".into()),
-            1 if self.req.hostname.trim().is_empty() => Err("vul de servernaam in".into()),
-            2 if self.req.admin_username.trim().is_empty() => Err("kies een gebruikersnaam".into()),
-            2 if self.req.admin_password.len() < 8 => Err("wachtwoord: minstens 8 tekens".into()),
-            2 if self.req.admin_password != self.wachtwoord2 => Err("wachtwoorden zijn niet gelijk".into()),
+            0 if self.req.code.trim().len() < 6 => Err(t("vul de installatiecode in").into()),
+            1 if self.req.hostname.trim().is_empty() => Err(t("vul de servernaam in").into()),
+            2 if self.req.admin_username.trim().is_empty() => Err(t("kies een gebruikersnaam").into()),
+            2 if self.req.admin_password.len() < 8 => Err(t("wachtwoord: minstens 8 tekens").into()),
+            2 if self.req.admin_password != self.wachtwoord2 => Err(t("wachtwoorden zijn niet gelijk").into()),
             _ => Ok(()),
         }
     }
@@ -125,11 +126,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             ui.set_max_width(640.0);
             ui.add_space(20.0);
-            ui.heading(RichText::new("🧭 PewPatrol installeren").size(28.0));
+            ui.heading(RichText::new(t("🧭 PewPatrol installeren")).size(28.0));
             ui.horizontal(|ui| {
                 for (i, s) in STAPPEN.iter().enumerate() {
                     let k = if i == w.stap { Color32::LIGHT_GREEN } else if i < w.stap { Color32::GRAY } else { Color32::DARK_GRAY };
-                    ui.label(RichText::new(format!("{}. {s}", i + 1)).color(k));
+                    ui.label(RichText::new(format!("{}. {}", i + 1, t(s))).color(k));
                     if i < STAPPEN.len() - 1 {
                         ui.label("›");
                     }
@@ -143,40 +144,40 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.set_max_width(640.0);
             match w.stap {
                 0 => {
-                    ui.label("Welkom! In een paar stappen staat je TAK-server klaar: servernaam, beheerder, opties en je spelers. Alles is later te wijzigen.");
+                    ui.label(t("Welkom! In een paar stappen staat je TAK-server klaar: servernaam, beheerder, opties en je spelers. Alles is later te wijzigen."));
                     ui.add_space(8.0);
-                    ui.label("Installatiecode (staat in het serverlog en in data/installatiecode):");
-                    ui.add(egui::TextEdit::singleline(&mut w.req.code).hint_text("6 cijfers").desired_width(120.0));
+                    ui.label(t("Installatiecode (staat in het serverlog en in data/installatiecode):"));
+                    ui.add(egui::TextEdit::singleline(&mut w.req.code).hint_text(t("6 cijfers")).desired_width(120.0));
                 }
                 1 => {
-                    ui.label("Servernaam: hoe telefoons de server bereiken (domeinnaam of IP). Komt in het servercertificaat.");
-                    ui.add(egui::TextEdit::singleline(&mut w.req.hostname).hint_text("bijv. tak.barfu.nl of 192.168.4.1").desired_width(300.0));
-                    ui.label(RichText::new("Veldmodus (Flipper One/laptop als hotspot): het IP van de hotspot, bijv. 192.168.4.1.").small().weak());
+                    ui.label(t("Servernaam: hoe telefoons de server bereiken (domeinnaam of IP). Komt in het servercertificaat."));
+                    ui.add(egui::TextEdit::singleline(&mut w.req.hostname).hint_text(t("bijv. tak.barfu.nl of 192.168.4.1")).desired_width(300.0));
+                    ui.label(RichText::new(t("Veldmodus (Flipper One/laptop als hotspot): het IP van de hotspot, bijv. 192.168.4.1.")).small().weak());
                     ui.add_space(6.0);
-                    ui.label("Naam van je groep/organisatie (in de certificaten):");
+                    ui.label(t("Naam van je groep/organisatie (in de certificaten):"));
                     ui.add(egui::TextEdit::singleline(&mut w.req.organization).desired_width(300.0));
                 }
                 2 => {
-                    ui.label("Beheerder: dit account beheert de server via deze webapp (en kan ook als speler meedoen).");
-                    ui.add(egui::TextEdit::singleline(&mut w.req.admin_username).hint_text("gebruikersnaam (kleine letters)").desired_width(240.0));
-                    ui.add(egui::TextEdit::singleline(&mut w.req.admin_password).password(true).hint_text("wachtwoord (min. 8 tekens)").desired_width(240.0));
-                    ui.add(egui::TextEdit::singleline(&mut w.wachtwoord2).password(true).hint_text("nog een keer").desired_width(240.0));
+                    ui.label(t("Beheerder: dit account beheert de server via deze webapp (en kan ook als speler meedoen)."));
+                    ui.add(egui::TextEdit::singleline(&mut w.req.admin_username).hint_text(t("gebruikersnaam (kleine letters)")).desired_width(240.0));
+                    ui.add(egui::TextEdit::singleline(&mut w.req.admin_password).password(true).hint_text(t("wachtwoord (min. 8 tekens)")).desired_width(240.0));
+                    ui.add(egui::TextEdit::singleline(&mut w.wachtwoord2).password(true).hint_text(t("nog een keer")).desired_width(240.0));
                 }
                 3 => {
-                    ui.checkbox(&mut w.req.public_view, "Openbaar meekijken (kaart zonder login, met vertraging)");
+                    ui.checkbox(&mut w.req.public_view, t("Openbaar meekijken (kaart zonder login, met vertraging)"));
                     if w.req.public_view {
                         ui.horizontal(|ui| {
-                            ui.label("vertraging");
+                            ui.label(t("vertraging"));
                             ui.add(egui::DragValue::new(&mut w.req.public_delay_s).range(0..=3600).suffix(" s"));
                         });
                     }
-                    ui.checkbox(&mut w.req.pmr_enabled, "PMR446-ontvanger (SDR: Flipper One SDR-module of RTL-SDR)");
+                    ui.checkbox(&mut w.req.pmr_enabled, t("PMR446-ontvanger (SDR: Flipper One SDR-module of RTL-SDR)"));
                     if w.req.pmr_enabled {
                         ui.add(egui::TextEdit::singleline(&mut w.req.pmr_source).desired_width(320.0));
-                        ui.label(RichText::new("rtl_tcp://host:1234 of exec:rx_sdr -f {center} -s {rate} -F CF32 -").small().weak());
+                        ui.label(RichText::new(t("rtl_tcp://host:1234 of exec:rx_sdr -f {center} -s {rate} -F CF32 -")).small().weak());
                     }
                     ui.add_space(6.0);
-                    ui.label(RichText::new("Velden (snelknoppen op de kaart)").strong());
+                    ui.label(RichText::new(t("Velden (snelknoppen op de kaart)")).strong());
                     let mut weg = None;
                     for (i, f) in w.req.fields.iter().enumerate() {
                         ui.horizontal(|ui| {
@@ -189,7 +190,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     if let Some(i) = weg {
                         w.req.fields.remove(i);
                     }
-                    egui::ComboBox::from_id_salt("wiz-veld").selected_text("➕ veld toevoegen uit de NL-lijst…").width(320.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("wiz-veld").selected_text(t("➕ veld toevoegen uit de NL-lijst…")).width(320.0).show_ui(ui, |ui| {
                         for f in &velden {
                             if ui.button(&f.name).clicked() && !w.req.fields.iter().any(|x| x.name == f.name) {
                                 w.req.fields.push(f.clone());
@@ -198,26 +199,26 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     });
                 }
                 4 => {
-                    ui.label(RichText::new("Spelers (mag ook later, onder 👥 Spelers)").strong());
-                    ui.label(RichText::new("Groepen: spelers in dezelfde groep zien elkaar. Twee teams die elkaar niet mogen zien? Geef ze verschillende groepen. De beheerder ziet alles.").small().weak());
+                    ui.label(RichText::new(t("Spelers (mag ook later, onder 👥 Spelers)")).strong());
+                    ui.label(RichText::new(t("Groepen: spelers in dezelfde groep zien elkaar. Twee teams die elkaar niet mogen zien? Geef ze verschillende groepen. De beheerder ziet alles.")).small().weak());
                     let _ = w.spelers.ui(ui, false); // "Installeren" hieronder neemt de lijst mee
                 }
                 _ => {
                     if let Some((r, rs)) = &w.klaar {
-                        ui.label(RichText::new("✔ Installatie klaar!").size(20.0).color(Color32::LIGHT_GREEN));
-                        ui.label(format!("{} spelers aangemaakt.", r.created.len()));
+                        ui.label(RichText::new(t("✔ Installatie klaar!")).size(20.0).color(Color32::LIGHT_GREEN));
+                        ui.label(tf("{} spelers aangemaakt.", &[&r.created.len()]));
                         for e in &r.errors {
                             ui.label(RichText::new(e).color(Color32::from_rgb(240, 90, 90)));
                         }
-                        ui.label("De inloggegevens (met QR-code voor ATAK) staan in het venster dat zo opent.");
+                        ui.label(t("De inloggegevens (met QR-code voor ATAK) staan in het venster dat zo opent."));
                         if *rs {
-                            ui.label(RichText::new("Servernaam/opties gewijzigd: herstart de server zodat het certificaat en de poorten kloppen.").color(Color32::from_rgb(240, 180, 60)));
-                            restart = ui.button("🔄 Server herstarten").clicked();
+                            ui.label(RichText::new(t("Servernaam/opties gewijzigd: herstart de server zodat het certificaat en de poorten kloppen.")).color(Color32::from_rgb(240, 180, 60)));
+                            restart = ui.button(t("🔄 Server herstarten")).clicked();
                         }
                         ui.add_space(6.0);
-                        ui.label(RichText::new("Telefoon koppelen: ATAK → Network Preferences → Quick Connect (QR), of open het verbindingspakket (.zip) in ATAK.").small());
+                        ui.label(RichText::new(t("Telefoon koppelen: ATAK → Network Preferences → Quick Connect (QR), of open het verbindingspakket (.zip) in ATAK.")).small());
                     }
-                    sluit = ui.button("Naar de webapp").clicked();
+                    sluit = ui.button(t("Naar de webapp")).clicked();
                 }
             }
             if let Some(f) = &w.fout {
@@ -226,12 +227,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.add_space(10.0);
             if w.stap < 5 {
                 ui.horizontal(|ui| {
-                    if w.stap > 0 && ui.button("‹ Terug").clicked() {
+                    if w.stap > 0 && ui.button(t("‹ Terug")).clicked() {
                         w.stap -= 1;
                         w.fout = None;
                     }
                     let laatste = w.stap == 4;
-                    let knop = if laatste { "✔ Installeren" } else { "Volgende ›" };
+                    let knop = if laatste { t("✔ Installeren") } else { t("Volgende ›") };
                     if ui.add_enabled(!w.bezig, egui::Button::new(RichText::new(knop).strong())).clicked() {
                         match w.geldig() {
                             Err(e) => w.fout = Some(e),
@@ -258,7 +259,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         app.net.post("/api/setup", req, Msg::SetupDone);
     }
     if restart {
-        app.actie("POST", "/api/restart", None, "server herstart…", None);
+        app.actie("POST", "/api/restart", None, t("server herstart…"), None);
     }
     if sluit {
         if let Some(w) = app.wizard.take() {

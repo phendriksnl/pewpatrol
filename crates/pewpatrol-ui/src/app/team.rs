@@ -1,6 +1,7 @@
 //! Tabblad 📅 Team: bevestigde skirms (aanmelden, carpool), datumprikker, veldenagenda en eigen datum.
 
 use super::{rood, App, Tab};
+use crate::i18n::{t, tf};
 use egui::{Color32, RichText};
 use pewpatrol_api::{Skirm, AANMELDING, BESCHIKBAAR};
 use serde_json::json;
@@ -55,7 +56,7 @@ fn weekdag(d: &str) -> Option<usize> {
 fn wanneer(s: &Skirm) -> String {
     let d = &s.start;
     let mut t = match (weekdag(d), d.get(8..10).and_then(|x| x.parse::<u32>().ok()), d.get(5..7).and_then(|x| x.parse::<u32>().ok())) {
-        (Some(w), Some(dg), Some(m)) => format!("{} {dg}-{m}", DAGEN[w]),
+        (Some(w), Some(dg), Some(m)) => format!("{} {dg}-{m}", t(DAGEN[w])),
         _ => d.clone(),
     };
     if let Some(tijd) = d.get(11..16) {
@@ -86,26 +87,35 @@ fn whatsapp(tekst: &str) -> String {
 
 /// Bericht voor de groep: alle datums in de prikker.
 fn bericht_prikker(team: &pewpatrol_api::TeamOverzicht, link: &str) -> String {
-    let mut t = String::from("🗳 *Skirm prikken* – wanneer kun jij?\n\n");
+    let mut t = String::from(t("🗳 *Skirm prikken* – wanneer kun jij?\n\n"));
     for s in team.skirms.iter().filter(|s| s.status == "kandidaat") {
         t += &format!("• {} {} – {}{}\n", wanneer(s), s.titel, kort(s), if s.prijs.is_some() { format!(" ({})", prijs(s)) } else { String::new() });
     }
-    t += &format!("\nTik op je naam en kies ⭐ ✅ ❔ ❌:\n{link}");
+    t += &tf("\nTik op je naam en kies ⭐ ✅ ❔ ❌:\n{}", &[&link]);
     t
 }
 
 /// Bericht voor één bevestigde skirm: aanmelden en carpool.
 fn bericht_skirm(s: &Skirm, link: &str) -> String {
     let gaan = s.stemmen.iter().filter(|x| x.aanmelding.as_deref() == Some("ja")).count();
-    let mut t = format!("✅ *Skirm bevestigd*: {}\n📅 {}\n📍 {}\n", s.titel, wanneer(s), s.locatie);
+    let mut t = tf("✅ *Skirm bevestigd*: {}\n📅 {}\n📍 {}\n", &[&s.titel, &wanneer(s), &s.locatie]);
     if s.prijs.is_some() {
         t += &format!("💶 {}\n", prijs(s));
     }
     if gaan > 0 {
-        t += &format!("👥 {gaan} gaan al\n");
+        t += &tf("👥 {} gaan al\n", &[&gaan]);
     }
-    t += &format!("\nMeld je aan en regel de carpool:\n{link}/{}", s.id);
+    t += &tf("\nMeld je aan en regel de carpool:\n{}/{}", &[&link, &s.id]);
     t
+}
+
+/// Plekken zoals de server ze ophaalt ("vol", "3 vrij"), in de gekozen taal.
+fn plekken_tekst(p: &str) -> String {
+    match p.strip_suffix(" vrij") {
+        _ if p == "vol" => t("vol").to_string(),
+        Some(n) => tf("{} vrij", &[&n]),
+        None => p.to_string(),
+    }
 }
 
 fn icoon_beschikbaar(k: Option<&str>) -> &'static str {
@@ -127,15 +137,15 @@ impl App {
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_secs(5));
         ui.horizontal_wrapped(|ui| {
-            ui.heading("📅 Team");
+            ui.heading(t("📅 Team"));
             ui.add_space(12.0);
             let tel = |st: &str| self.team.as_ref().map(|t| t.skirms.iter().filter(|s| s.status == st).count()).unwrap_or(0);
             let (b, k) = (tel("bevestigd"), tel("kandidaat"));
             for (w, naam) in [
-                (Weergave::Bevestigd, format!("✅ Bevestigd ({b})")),
-                (Weergave::Prikker, format!("🗳 Datumprikker ({k})")),
-                (Weergave::Agenda, "📆 Veldenagenda".to_string()),
-                (Weergave::Nieuw, "➕ Eigen datum".to_string()),
+                (Weergave::Bevestigd, tf("✅ Bevestigd ({})", &[&b])),
+                (Weergave::Prikker, tf("🗳 Datumprikker ({})", &[&k])),
+                (Weergave::Agenda, t("📆 Veldenagenda").to_string()),
+                (Weergave::Nieuw, t("➕ Eigen datum").to_string()),
             ] {
                 if ui.selectable_label(self.team_ui.weergave == w, naam).clicked() {
                     self.team_ui.weergave = w;
@@ -144,7 +154,7 @@ impl App {
         });
         ui.separator();
         let Some(team) = self.team.clone() else {
-            ui.label("laden…");
+            ui.label(t("laden…"));
             return;
         };
         let kijker = self.me().is_some_and(|u| u.is_viewer());
@@ -174,7 +184,7 @@ impl App {
             }
             if let Some(p) = &s.plekken {
                 let vol = p == "vol";
-                ui.label(RichText::new(p).small().color(if vol { rood() } else { Color32::GRAY }));
+                ui.label(RichText::new(plekken_tekst(p)).small().color(if vol { rood() } else { Color32::GRAY }));
             }
         });
         if !s.notitie.is_empty() {
@@ -186,14 +196,14 @@ impl App {
         let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
         let lijst: Vec<&Skirm> = team.skirms.iter().filter(|s| s.status == "bevestigd" || s.status == "afgelast").collect();
         if lijst.is_empty() {
-            ui.label("Er is nog geen skirm bevestigd. Kies in de 🗳 Datumprikker welke datums je kunt; een beheerder zet de beste datum vast.");
+            ui.label(t("Er is nog geen skirm bevestigd. Kies in de 🗳 Datumprikker welke datums je kunt; een beheerder zet de beste datum vast."));
             return;
         }
         for s in lijst {
             egui::Frame::group(ui.style()).inner_margin(10).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if s.status == "afgelast" {
-                    ui.label(RichText::new("🚫 AFGELAST").color(rood()).strong());
+                    ui.label(RichText::new(t("🚫 AFGELAST")).color(rood()).strong());
                 }
                 self.kop(ui, s);
                 if s.status == "bevestigd" {
@@ -204,21 +214,21 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.add_enabled_ui(!kijker && s.status == "bevestigd", |ui| {
                         for (k, naam) in AANMELDING {
-                            if ui.selectable_label(mijn.aanmelding.as_deref() == Some(k), naam).clicked() {
-                                self.stem(s.id, json!({"aanmelding": k}), "aanmelding opgeslagen");
+                            if ui.selectable_label(mijn.aanmelding.as_deref() == Some(k), t(naam)).clicked() {
+                                self.stem(s.id, json!({"aanmelding": k}), t("aanmelding opgeslagen"));
                             }
                         }
                         ui.separator();
                         let mut ing = mijn.ingeschreven;
-                        if ui.checkbox(&mut ing, "ingeschreven en betaald bij het veld").changed() {
-                            self.stem(s.id, json!({"ingeschreven": ing}), "opgeslagen");
+                        if ui.checkbox(&mut ing, t("ingeschreven en betaald bij het veld")).changed() {
+                            self.stem(s.id, json!({"ingeschreven": ing}), t("opgeslagen"));
                         }
                     });
                     if let Some(u) = &s.url {
-                        ui.hyperlink_to("↗ inschrijven bij het veld", u);
+                        ui.hyperlink_to(t("↗ inschrijven bij het veld"), u);
                     }
                     if let (Some(lat), Some(lon)) = (s.lat, s.lon) {
-                        ui.hyperlink_to("🧭 route", format!("https://www.google.com/maps/dir/?api=1&destination={lat:.5},{lon:.5}"));
+                        ui.hyperlink_to(t("🧭 route"), format!("https://www.google.com/maps/dir/?api=1&destination={lat:.5},{lon:.5}"));
                     }
                 });
                 // wie gaan
@@ -231,10 +241,10 @@ impl App {
                 let nog: Vec<String> = team.leden.iter().filter(|l| !s.stemmen.iter().any(|x| &x.username == *l && x.aanmelding.is_some())).cloned().collect();
                 egui::Grid::new(("gaan", s.id)).num_columns(2).show(ui, |ui| {
                     for (kop, v, kleur) in [
-                        (format!("✅ gaan ({})", gaan.len()), gaan, Color32::LIGHT_GREEN),
-                        (format!("❔ misschien ({})", misschien.len()), misschien, Color32::from_rgb(240, 190, 60)),
-                        (format!("❌ niet ({})", niet.len()), niet, Color32::GRAY),
-                        (format!("· nog niet gereageerd ({})", nog.len()), nog, Color32::GRAY),
+                        (tf("✅ gaan ({})", &[&gaan.len()]), gaan, Color32::LIGHT_GREEN),
+                        (tf("❔ misschien ({})", &[&misschien.len()]), misschien, Color32::from_rgb(240, 190, 60)),
+                        (tf("❌ niet ({})", &[&niet.len()]), niet, Color32::GRAY),
+                        (tf("· nog niet gereageerd ({})", &[&nog.len()]), nog, Color32::GRAY),
                     ] {
                         if v.is_empty() {
                             continue;
@@ -244,35 +254,35 @@ impl App {
                         ui.end_row();
                     }
                 });
-                ui.label(RichText::new("✔ = ingeschreven bij het veld").small().weak());
+                ui.label(RichText::new(t("✔ = ingeschreven bij het veld")).small().weak());
                 // carpool
                 ui.add_space(4.0);
-                ui.label(RichText::new("🚗 Carpool").strong());
+                ui.label(RichText::new(t("🚗 Carpool")).strong());
                 for r in &s.rijders {
                     let mee: Vec<&str> = s.stemmen.iter().filter(|x| x.rijdt_mee.as_deref() == Some(&r.username)).map(|x| x.username.as_str()).collect();
                     let vrij = r.plekken.saturating_sub(mee.len() as u32);
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(&r.username).strong());
-                        ui.label(format!("{} plek{} ({vrij} vrij)", r.plekken, if r.plekken == 1 { "" } else { "ken" }));
+                        ui.label(if r.plekken == 1 { tf("{} plek ({} vrij)", &[&r.plekken, &vrij]) } else { tf("{} plekken ({} vrij)", &[&r.plekken, &vrij]) });
                         if !r.vertrek.is_empty() {
-                            ui.label(RichText::new(format!("vertrek: {}", r.vertrek)).weak());
+                            ui.label(RichText::new(tf("vertrek: {}", &[&r.vertrek])).weak());
                         }
                         if !mee.is_empty() {
-                            ui.label(format!("· mee: {}", mee.join(", ")));
+                            ui.label(tf("· mee: {}", &[&mee.join(", ")]));
                         }
                         if !kijker && s.status == "bevestigd" && r.username != me {
                             if mijn.rijdt_mee.as_deref() == Some(&r.username) {
-                                if ui.small_button("uitstappen").clicked() {
-                                    self.stem(s.id, json!({"rijdt_mee": ""}), "je rijdt niet meer mee");
+                                if ui.small_button(t("uitstappen")).clicked() {
+                                    self.stem(s.id, json!({"rijdt_mee": ""}), t("je rijdt niet meer mee"));
                                 }
-                            } else if vrij > 0 && !s.rijders.iter().any(|x| x.username == me) && ui.small_button("🙋 meerijden").clicked() {
-                                self.stem(s.id, json!({"rijdt_mee": r.username, "aanmelding": "ja"}), &format!("je rijdt mee met {}", r.username));
+                            } else if vrij > 0 && !s.rijders.iter().any(|x| x.username == me) && ui.small_button(t("🙋 meerijden")).clicked() {
+                                self.stem(s.id, json!({"rijdt_mee": r.username, "aanmelding": "ja"}), &tf("je rijdt mee met {}", &[&r.username]));
                             }
                         }
                     });
                 }
                 if s.rijders.is_empty() {
-                    ui.label(RichText::new("Nog niemand rijdt.").weak());
+                    ui.label(RichText::new(t("Nog niemand rijdt.")).weak());
                 }
                 if !kijker && s.status == "bevestigd" {
                     let eigen = s.rijders.iter().find(|r| r.username == me);
@@ -281,25 +291,25 @@ impl App {
                         Some((id, plekken, vertrek)) if *id == s.id => {
                             let (mut opslaan, mut weg, mut stop) = (false, false, false);
                             ui.horizontal_wrapped(|ui| {
-                                ui.label("Ik rijd, vrije plekken:");
+                                ui.label(t("Ik rijd, vrije plekken:"));
                                 ui.add(egui::DragValue::new(plekken).range(1..=8));
-                                ui.add(egui::TextEdit::singleline(vertrek).hint_text("vertrek, bijv. Hoorn station 8:30").desired_width(240.0));
-                                opslaan = ui.button("💾 opslaan").clicked();
+                                ui.add(egui::TextEdit::singleline(vertrek).hint_text(t("vertrek, bijv. Hoorn station 8:30")).desired_width(240.0));
+                                opslaan = ui.button(t("💾 opslaan")).clicked();
                                 if eigen.is_some() {
-                                    weg = ui.button("ik rijd niet").clicked();
+                                    weg = ui.button(t("ik rijd niet")).clicked();
                                 }
-                                stop = ui.button("annuleren").clicked();
+                                stop = ui.button(t("annuleren")).clicked();
                             });
                             if opslaan || weg {
                                 let (id, p, v) = (*id, *plekken, vertrek.clone());
-                                self.actie("POST", &format!("/api/team/skirms/{id}/rijder"), Some(json!({"plekken": if weg { 0 } else { p }, "vertrek": v})), if weg { "je rijdt niet meer" } else { "auto opgeslagen" }, Some(Tab::Team));
+                                self.actie("POST", &format!("/api/team/skirms/{id}/rijder"), Some(json!({"plekken": if weg { 0 } else { p }, "vertrek": v})), if weg { t("je rijdt niet meer") } else { t("auto opgeslagen") }, Some(Tab::Team));
                             } else if !stop {
                                 self.team_ui.rijden = bewerk;
                             }
                         }
                         _ => {
                             self.team_ui.rijden = bewerk;
-                            let tekst = if eigen.is_some() { "✏ mijn auto aanpassen" } else { "🚗 ik rijd" };
+                            let tekst = if eigen.is_some() { t("✏ mijn auto aanpassen") } else { t("🚗 ik rijd") };
                             if ui.button(tekst).clicked() {
                                 self.team_ui.rijden = Some((s.id, eigen.map(|r| r.plekken).unwrap_or(3), eigen.map(|r| r.vertrek.clone()).unwrap_or_default()));
                             }
@@ -310,15 +320,15 @@ impl App {
                     ui.separator();
                     ui.horizontal(|ui| {
                         if s.status == "bevestigd" {
-                            if ui.button("🚫 afgelasten").on_hover_text("met bericht naar alle telefoons").clicked() {
+                            if ui.button(t("🚫 afgelasten")).on_hover_text(t("met bericht naar alle telefoons")).clicked() {
                                 let (id, titel) = (s.id, s.titel.clone());
-                                self.vraag = Some(("Afgelasten?".into(), format!("{titel} afgelasten en iedereen een bericht sturen?"), Box::new(move |a: &App| a.status(id, "afgelast", true, "afgelast"))));
+                                self.vraag = Some((t("Afgelasten?").into(), tf("{} afgelasten en iedereen een bericht sturen?", &[&titel]), Box::new(move |a: &App| a.status(id, "afgelast", true, t("afgelast")))));
                             }
-                            if ui.button("↩ terug naar de prikker").clicked() {
-                                self.status(s.id, "kandidaat", false, "weer in de datumprikker");
+                            if ui.button(t("↩ terug naar de prikker")).clicked() {
+                                self.status(s.id, "kandidaat", false, t("weer in de datumprikker"));
                             }
-                        } else if ui.button("✅ toch weer bevestigen").clicked() {
-                            self.status(s.id, "bevestigd", true, "bevestigd");
+                        } else if ui.button(t("✅ toch weer bevestigen")).clicked() {
+                            self.status(s.id, "bevestigd", true, t("bevestigd"));
                         }
                     });
                 }
@@ -335,50 +345,50 @@ impl App {
                 Some(s) => bericht_skirm(s, &link),
                 None => bericht_prikker(team, &link),
             };
-            if ui.button(RichText::new("📲 Deel via WhatsApp").strong()).on_hover_text(&tekst).clicked() {
+            if ui.button(RichText::new(t("📲 Deel via WhatsApp")).strong()).on_hover_text(&tekst).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(whatsapp(&tekst)));
             }
-            if ui.button("📋 bericht kopiëren").clicked() {
+            if ui.button(t("📋 bericht kopiëren")).clicked() {
                 ui.ctx().copy_text(tekst.clone());
-                self.melding = Some(("bericht gekopieerd: plak het in de groepsapp".into(), false, ui.input(|i| i.time) + 3.0));
+                self.melding = Some((t("bericht gekopieerd: plak het in de groepsapp").into(), false, ui.input(|i| i.time) + 3.0));
             }
             let l = match skirm {
                 Some(s) => format!("{link}/{}", s.id),
                 None => link.clone(),
             };
-            if ui.small_button("🔗 link").on_hover_text(&l).clicked() {
+            if ui.small_button(t("🔗 link")).on_hover_text(&l).clicked() {
                 ui.ctx().copy_text(l);
-                self.melding = Some(("link gekopieerd".into(), false, ui.input(|i| i.time) + 3.0));
+                self.melding = Some((t("link gekopieerd").into(), false, ui.input(|i| i.time) + 3.0));
             }
-            if skirm.is_none() && self.admin() && ui.small_button("🔄 nieuwe link").on_hover_text("de oude link werkt dan niet meer (bijv. als hij buiten het team terechtkwam)").clicked() {
-                self.vraag = Some(("Nieuwe deellink?".into(), "De oude link werkt dan niet meer; deel daarna de nieuwe in de groep.".into(), Box::new(|a: &App| a.actie("POST", "/api/team/deellink", None, "nieuwe deellink gemaakt", Some(Tab::Team)))));
+            if skirm.is_none() && self.admin() && ui.small_button(t("🔄 nieuwe link")).on_hover_text(t("de oude link werkt dan niet meer (bijv. als hij buiten het team terechtkwam)")).clicked() {
+                self.vraag = Some((t("Nieuwe deellink?").into(), t("De oude link werkt dan niet meer; deel daarna de nieuwe in de groep.").into(), Box::new(|a: &App| a.actie("POST", "/api/team/deellink", None, t("nieuwe deellink gemaakt"), Some(Tab::Team)))));
             }
         });
         if skirm.is_none() {
-            ui.label(RichText::new("Wie de link opent tikt op zijn naam en kiest; inloggen is niet nodig. Deel hem alleen in de teamgroep.").small().weak());
+            ui.label(RichText::new(t("Wie de link opent tikt op zijn naam en kiest; inloggen is niet nodig. Deel hem alleen in de teamgroep.")).small().weak());
         }
     }
 
     fn prikker(&mut self, ui: &mut egui::Ui, team: &pewpatrol_api::TeamOverzicht, kijker: bool) {
         let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
         let lijst: Vec<&Skirm> = team.skirms.iter().filter(|s| s.status == "kandidaat").collect();
-        ui.label("Geef per datum aan of je kunt. ⭐ voorkeur telt 1,5, ✅ kan 1, ❔ misschien 0,4, ❌ kan niet −1. De beheerder bevestigt de beste datum.");
+        ui.label(t("Geef per datum aan of je kunt. ⭐ voorkeur telt 1,5, ✅ kan 1, ❔ misschien 0,4, ❌ kan niet −1. De beheerder bevestigt de beste datum."));
         if lijst.is_empty() {
             ui.add_space(8.0);
-            ui.label("Er staat nog niets in de prikker. Kies datums in de 📆 Veldenagenda (📌) of voeg een ➕ Eigen datum toe.");
+            ui.label(t("Er staat nog niets in de prikker. Kies datums in de 📆 Veldenagenda (📌) of voeg een ➕ Eigen datum toe."));
             return;
         }
         self.deelbalk(ui, team, None);
         let beste = lijst.iter().map(|s| s.score).fold(f32::MIN, f32::max);
         ui.add_space(6.0);
         egui::Grid::new("prikker").striped(true).spacing([10.0, 6.0]).show(ui, |ui| {
-            ui.label(RichText::new("datum").strong());
-            ui.label(RichText::new("skirm").strong());
+            ui.label(RichText::new(t("datum")).strong());
+            ui.label(RichText::new(t("skirm")).strong());
             for l in &team.leden {
                 ui.label(RichText::new(l).strong().small()).on_hover_text(l);
             }
-            ui.label(RichText::new("score").strong());
-            ui.label(RichText::new("jouw keuze").strong());
+            ui.label(RichText::new(t("score")).strong());
+            ui.label(RichText::new(t("jouw keuze")).strong());
             ui.end_row();
             for s in &lijst {
                 ui.label(RichText::new(wanneer(s)).strong());
@@ -388,7 +398,7 @@ impl App {
                         ui.label(RichText::new(kort(s)).small().weak());
                         ui.label(RichText::new(prijs(s)).small().weak());
                         if let Some(p) = &s.plekken {
-                            ui.label(RichText::new(p).small().color(if p == "vol" { rood() } else { Color32::GRAY }));
+                            ui.label(RichText::new(plekken_tekst(p)).small().color(if p == "vol" { rood() } else { Color32::GRAY }));
                         }
                     });
                 });
@@ -399,35 +409,35 @@ impl App {
                         r.on_hover_text(o);
                     }
                 }
-                let t = RichText::new(format!("{:.1}", s.score + 0.0).replace('.', ",").replace("-0,0", "0,0"));
-                ui.label(if s.score == beste && s.score > 0.0 { t.strong().color(Color32::LIGHT_GREEN) } else { t });
+                let sc = RichText::new(format!("{:.1}", s.score + 0.0).replace('.', ",").replace("-0,0", "0,0"));
+                ui.label(if s.score == beste && s.score > 0.0 { sc.strong().color(Color32::LIGHT_GREEN) } else { sc });
                 ui.horizontal(|ui| {
                     let mijn = s.stemmen.iter().find(|x| x.username == me).and_then(|x| x.beschikbaar.clone());
                     ui.add_enabled_ui(!kijker, |ui| {
                         for (k, naam, _) in BESCHIKBAAR {
                             let icoon = naam.split(' ').next().unwrap_or(naam);
-                            if ui.selectable_label(mijn.as_deref() == Some(k), icoon).on_hover_text(naam).clicked() {
-                                self.stem(s.id, json!({"beschikbaar": k}), "keuze opgeslagen");
+                            if ui.selectable_label(mijn.as_deref() == Some(k), icoon).on_hover_text(t(naam)).clicked() {
+                                self.stem(s.id, json!({"beschikbaar": k}), t("keuze opgeslagen"));
                             }
                         }
                     });
                     if let Some(u) = &s.url {
-                        ui.hyperlink_to("↗", u).on_hover_text("website / inschrijven");
+                        ui.hyperlink_to("↗", u).on_hover_text(t("website / inschrijven"));
                     }
                     if self.admin() {
-                        if ui.button("✅ bevestigen").on_hover_text("vastzetten: bericht naar alle telefoons en kaartpakket klaarzetten").clicked() {
-                            self.status(s.id, "bevestigd", true, "bevestigd, bericht verstuurd");
+                        if ui.button(t("✅ bevestigen")).on_hover_text(t("vastzetten: bericht naar alle telefoons en kaartpakket klaarzetten")).clicked() {
+                            self.status(s.id, "bevestigd", true, t("bevestigd, bericht verstuurd"));
                             self.team_ui.weergave = Weergave::Bevestigd;
                         }
                     }
                     if self.admin() || s.voorgesteld_door.as_deref() == Some(&me) {
                         if s.bron == "handmatig" {
-                            if self.admin() && ui.small_button("🗑").on_hover_text("verwijderen").clicked() {
+                            if self.admin() && ui.small_button("🗑").on_hover_text(t("verwijderen")).clicked() {
                                 let (id, titel) = (s.id, s.titel.clone());
-                                self.vraag = Some(("Verwijderen?".into(), format!("{titel} verwijderen (met alle keuzes)?"), Box::new(move |a: &App| a.actie("DELETE", &format!("/api/team/skirms/{id}"), None, "verwijderd", Some(Tab::Team)))));
+                                self.vraag = Some((t("Verwijderen?").into(), tf("{} verwijderen (met alle keuzes)?", &[&titel]), Box::new(move |a: &App| a.actie("DELETE", &format!("/api/team/skirms/{id}"), None, t("verwijderd"), Some(Tab::Team)))));
                             }
-                        } else if ui.small_button("↩").on_hover_text("uit de prikker, terug naar de agenda").clicked() {
-                            self.status(s.id, "agenda", false, "terug in de agenda");
+                        } else if ui.small_button("↩").on_hover_text(t("uit de prikker, terug naar de agenda")).clicked() {
+                            self.status(s.id, "agenda", false, t("terug in de agenda"));
                         }
                     }
                 });
@@ -435,17 +445,17 @@ impl App {
             }
         });
         ui.add_space(6.0);
-        ui.label(RichText::new("Wie een datum voorstelde (of een beheerder) kan hem met ↩ weer uit de prikker halen.").small().weak());
+        ui.label(RichText::new(t("Wie een datum voorstelde (of een beheerder) kan hem met ↩ weer uit de prikker halen.")).small().weak());
     }
 
     fn agenda(&mut self, ui: &mut egui::Ui, team: &pewpatrol_api::TeamOverzicht, kijker: bool) {
         ui.horizontal_wrapped(|ui| {
-            ui.label("Open skirms van de velden, automatisch opgehaald");
+            ui.label(t("Open skirms van de velden, automatisch opgehaald"));
             if let Some(t) = &team.opgehaald {
-                ui.label(RichText::new(format!("(bijgewerkt {t})")).weak());
+                ui.label(RichText::new(tf("(bijgewerkt {})", &[t])).weak());
             }
-            if self.admin() && ui.button("🔄 nu ophalen").clicked() {
-                self.actie("POST", "/api/team/ophalen", None, "veldenagenda opgehaald", Some(Tab::Team));
+            if self.admin() && ui.button(t("🔄 nu ophalen")).clicked() {
+                self.actie("POST", "/api/team/ophalen", None, t("veldenagenda opgehaald"), Some(Tab::Team));
             }
         });
         for b in &team.bronnen {
@@ -466,7 +476,7 @@ impl App {
                 }
             }
             ui.separator();
-            ui.checkbox(&mut self.team_ui.alleen_weekend, "alleen weekend");
+            ui.checkbox(&mut self.team_ui.alleen_weekend, t("alleen weekend"));
         });
         ui.separator();
         let lijst: Vec<&Skirm> = team
@@ -476,7 +486,7 @@ impl App {
             .filter(|s| !self.team_ui.alleen_weekend || weekdag(&s.start).is_some_and(|w| w >= 5))
             .collect();
         if lijst.is_empty() {
-            ui.label("Geen skirms gevonden (pas de filters aan, of de agenda is nog niet opgehaald).");
+            ui.label(t("Geen skirms gevonden (pas de filters aan, of de agenda is nog niet opgehaald)."));
             return;
         }
         let mut maand = String::new();
@@ -485,7 +495,7 @@ impl App {
                 let m = s.start.get(0..7).unwrap_or_default().to_string();
                 if m != maand {
                     maand = m;
-                    let naam = s.start.get(5..7).and_then(|x| x.parse::<usize>().ok()).and_then(|i| MAANDEN.get(i.wrapping_sub(1))).copied().unwrap_or("");
+                    let naam = s.start.get(5..7).and_then(|x| x.parse::<usize>().ok()).and_then(|i| MAANDEN.get(i.wrapping_sub(1))).copied().map(t).unwrap_or("");
                     ui.label(RichText::new(format!("{naam} {}", s.start.get(0..4).unwrap_or_default())).heading());
                     ui.end_row();
                 }
@@ -493,67 +503,67 @@ impl App {
                 ui.label(kort(s));
                 ui.label(&s.titel);
                 ui.label(prijs(s));
-                ui.label(RichText::new(s.plekken.clone().unwrap_or_default()).small().color(if s.plekken.as_deref() == Some("vol") { rood() } else { Color32::GRAY }));
+                ui.label(RichText::new(plekken_tekst(s.plekken.as_deref().unwrap_or_default())).small().color(if s.plekken.as_deref() == Some("vol") { rood() } else { Color32::GRAY }));
                 ui.horizontal(|ui| {
-                    if !kijker && ui.button("📌 in de prikker").on_hover_text("het team laten kiezen of deze datum kan").clicked() {
-                        self.status(s.id, "kandidaat", false, "in de datumprikker gezet");
+                    if !kijker && ui.button(t("📌 in de prikker")).on_hover_text(t("het team laten kiezen of deze datum kan")).clicked() {
+                        self.status(s.id, "kandidaat", false, t("in de datumprikker gezet"));
                     }
                     if let Some(u) = &s.url {
-                        ui.hyperlink_to("↗", u).on_hover_text("website / inschrijven");
+                        ui.hyperlink_to("↗", u).on_hover_text(t("website / inschrijven"));
                     }
-                    if self.admin() && ui.small_button("✖").on_hover_text("verbergen uit de agenda").clicked() {
-                        self.actie("DELETE", &format!("/api/team/skirms/{}", s.id), None, "verborgen", Some(Tab::Team));
+                    if self.admin() && ui.small_button("✖").on_hover_text(t("verbergen uit de agenda")).clicked() {
+                        self.actie("DELETE", &format!("/api/team/skirms/{}", s.id), None, t("verborgen"), Some(Tab::Team));
                     }
                 });
                 ui.end_row();
             }
         });
         ui.add_space(6.0);
-        ui.label(RichText::new("Gladiator heeft geen online kalender: daar staat de vaste open skirm op de laatste zondag van de maand. Controleer de datum op hun website.").small().weak());
+        ui.label(RichText::new(t("Gladiator heeft geen online kalender: daar staat de vaste open skirm op de laatste zondag van de maand. Controleer de datum op hun website.")).small().weak());
     }
 
     fn eigen_datum(&mut self, ui: &mut egui::Ui, team: &pewpatrol_api::TeamOverzicht, kijker: bool) {
-        ui.label("Een datum die niet in de veldenagenda staat: een privéskirm, teamtraining of evenement. Hij komt direct in de datumprikker.");
+        ui.label(t("Een datum die niet in de veldenagenda staat: een privéskirm, teamtraining of evenement. Hij komt direct in de datumprikker."));
         ui.add_space(6.0);
         let mut velden: Vec<(Option<String>, String)> = team.skirms.iter().map(|s| (s.veld.clone(), s.locatie.clone())).collect();
         velden.sort_by(|a, b| a.1.cmp(&b.1));
         velden.dedup_by(|a, b| a.1 == b.1);
         let n = &mut self.team_ui.nieuw;
         egui::Grid::new("eigen").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-            ui.label("Veld");
-            egui::ComboBox::from_id_salt("eigen-veld").selected_text(n.veld.as_ref().map(|v| v.1.clone()).unwrap_or("anders…".into())).width(280.0).show_ui(ui, |ui| {
-                ui.selectable_value(&mut n.veld, None, "anders…");
+            ui.label(t("Veld"));
+            egui::ComboBox::from_id_salt("eigen-veld").selected_text(n.veld.as_ref().map(|v| v.1.clone()).unwrap_or_else(|| t("anders…").into())).width(280.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut n.veld, None, t("anders…"));
                 for v in &velden {
                     ui.selectable_value(&mut n.veld, Some(v.clone()), &v.1);
                 }
             });
             ui.end_row();
             if n.veld.is_none() {
-                ui.label("Plaats");
-                ui.add(egui::TextEdit::singleline(&mut n.locatie).hint_text("bijv. Airsoft Arena, Amsterdam").desired_width(280.0));
+                ui.label(t("Plaats"));
+                ui.add(egui::TextEdit::singleline(&mut n.locatie).hint_text(t("bijv. Airsoft Arena, Amsterdam")).desired_width(280.0));
                 ui.end_row();
             }
-            ui.label("Titel");
-            ui.add(egui::TextEdit::singleline(&mut n.titel).hint_text("bijv. Teamtraining CQB").desired_width(280.0));
+            ui.label(t("Titel"));
+            ui.add(egui::TextEdit::singleline(&mut n.titel).hint_text(t("bijv. Teamtraining CQB")).desired_width(280.0));
             ui.end_row();
-            ui.label("Datum");
-            ui.add(egui::TextEdit::singleline(&mut n.datum).hint_text("JJJJ-MM-DD").desired_width(110.0));
+            ui.label(t("Datum"));
+            ui.add(egui::TextEdit::singleline(&mut n.datum).hint_text(t("JJJJ-MM-DD")).desired_width(110.0));
             ui.end_row();
-            ui.label("Tijd");
+            ui.label(t("Tijd"));
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut n.van).hint_text("10:00").desired_width(60.0));
-                ui.label("tot");
+                ui.label(t("tot"));
                 ui.add(egui::TextEdit::singleline(&mut n.tot).hint_text("16:00").desired_width(60.0));
-                ui.label(RichText::new("(mag leeg)").small().weak());
+                ui.label(RichText::new(t("(mag leeg)")).small().weak());
             });
             ui.end_row();
-            ui.label("Entree €");
-            ui.add(egui::TextEdit::singleline(&mut n.prijs).hint_text("bijv. 35").desired_width(60.0));
+            ui.label(t("Entree €"));
+            ui.add(egui::TextEdit::singleline(&mut n.prijs).hint_text(t("bijv. 35")).desired_width(60.0));
             ui.end_row();
-            ui.label("Link");
-            ui.add(egui::TextEdit::singleline(&mut n.url).hint_text("inschrijfpagina (mag leeg)").desired_width(280.0));
+            ui.label(t("Link"));
+            ui.add(egui::TextEdit::singleline(&mut n.url).hint_text(t("inschrijfpagina (mag leeg)")).desired_width(280.0));
             ui.end_row();
-            ui.label("Notitie");
+            ui.label(t("Notitie"));
             ui.add(egui::TextEdit::multiline(&mut n.notitie).desired_rows(2).desired_width(280.0));
             ui.end_row();
         });
@@ -561,9 +571,9 @@ impl App {
         let tijd_ok = |t: &str| t.is_empty() || (t.len() == 5 && t.as_bytes()[2] == b':');
         let ok = datum_ok && !n.titel.trim().is_empty() && tijd_ok(&n.van) && tijd_ok(&n.tot) && (n.veld.is_some() || !n.locatie.trim().is_empty());
         if !n.datum.is_empty() && !datum_ok {
-            ui.label(RichText::new("Datum als JJJJ-MM-DD, bijv. 2027-02-14.").color(rood()));
+            ui.label(RichText::new(t("Datum als JJJJ-MM-DD, bijv. 2027-02-14.")).color(rood()));
         }
-        if ui.add_enabled(ok && !kijker, egui::Button::new("➕ in de datumprikker")).clicked() {
+        if ui.add_enabled(ok && !kijker, egui::Button::new(t("➕ in de datumprikker"))).clicked() {
             let start = if n.van.is_empty() { n.datum.clone() } else { format!("{}T{}", n.datum, n.van) };
             let eind = (!n.tot.is_empty()).then(|| format!("{}T{}", n.datum, n.tot));
             let body = json!({
@@ -575,7 +585,7 @@ impl App {
             });
             self.team_ui.nieuw = Nieuw::default();
             self.team_ui.weergave = Weergave::Prikker;
-            self.actie("POST", "/api/team/skirms", Some(body), "in de datumprikker gezet", Some(Tab::Team));
+            self.actie("POST", "/api/team/skirms", Some(body), t("in de datumprikker gezet"), Some(Tab::Team));
         }
     }
 }

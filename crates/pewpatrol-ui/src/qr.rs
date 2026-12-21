@@ -1,10 +1,11 @@
 //! QR-code tekenen met egui (voor ATAK quick connect en iTAK).
 
 use egui::{Color32, Rect, Sense, Vec2};
+use crate::i18n::t;
 
 pub fn show(ui: &mut egui::Ui, text: &str, size: f32) {
     let Ok(code) = qrcode::QrCode::new(text.as_bytes()) else {
-        ui.label("QR-code te lang");
+        ui.label(t("QR-code te lang"));
         return;
     };
     let w = code.width();

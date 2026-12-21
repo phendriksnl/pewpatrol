@@ -1,6 +1,7 @@
 //! HTTP naar de server: elk verzoek levert later één `Msg` op in de inbox van de app.
 
 use serde::de::DeserializeOwned;
+use crate::i18n::tf;
 use std::sync::mpsc::Sender;
 
 pub struct Net<M> {
@@ -71,7 +72,7 @@ impl<M: Send + 'static> Net<M> {
             let r: Res<T> = match r {
                 Ok(r) if r.ok => {
                     let text = r.text().unwrap_or_default();
-                    serde_json::from_str(if text.is_empty() { "null" } else { text }).map_err(|e| format!("antwoord onleesbaar: {e}"))
+                    serde_json::from_str(if text.is_empty() { "null" } else { text }).map_err(|e| tf("antwoord onleesbaar: {}", &[&e]))
                 }
                 Ok(r) => {
                     let text = r.text().unwrap_or_default().to_string();
