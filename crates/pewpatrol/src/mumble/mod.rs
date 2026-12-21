@@ -42,6 +42,26 @@ struct Kanaal {
     positie: i32,
     /// PMR-kanaal waarin praten = uitzenden op de portofoon.
     zend: bool,
+    /// Federatie: kanaal van een veldserver (node, kanaal-id daar; `u32::MAX` = "Veld <node>" zelf).
+    spiegel: Option<(String, u32)>,
+}
+
+/// Spraak voor de federatie: in welk kanaal, wie, en de Opus-body zoals de client hem stuurde.
+#[derive(Clone, Debug)]
+pub struct Stem {
+    pub kanaal: u32,
+    pub spreker: String,
+    pub body: Arc<[u8]>,
+}
+
+/// Kanaal zoals de federatie het doorgeeft.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct KanaalInfo {
+    pub id: u32,
+    pub parent: Option<u32>,
+    pub naam: String,
+    /// `iedereen`, `beheer`, `groep:<naam>` of `pmr` (alleen luisteren).
+    pub toegang: String,
 }
 
 /// Spraak uit het zendkanaal, voor de PMR-zender (Opus, zoals de client hem stuurde).
@@ -65,6 +85,8 @@ struct Sessie {
     /// `None` = bot (PMR).
     tx: Option<mpsc::Sender<Arc<[u8]>>>,
     praat: Option<Instant>,
+    /// Federatie: virtuele spreker van een andere server (naam van die server).
+    virtueel: Option<String>,
     /// Spraakpakketten: ontvangen, doorgestuurd (naar ≥1 luisteraar), en waarom de rest niet (voor het logboek).
     spraak_in: u32,
     spraak_door: u32,
@@ -86,6 +108,7 @@ pub struct Mumble {
     state: Mutex<State>,
     zend: Option<std::sync::mpsc::Sender<ZendPakket>>,
     zend_rx: Mutex<Option<std::sync::mpsc::Receiver<ZendPakket>>>,
+    stemmen: broadcast::Sender<Stem>,
 }
 
 fn mag_in(s: &Sessie, k: &Kanaal) -> bool {
@@ -123,7 +146,7 @@ impl Mumble {
         let mut id = 0;
         let mut nieuw = |st: &mut State, parent: Option<u32>, naam: &str, beschrijving: String, toegang: Toegang, positie: i32| {
             let z = matches!(toegang, Toegang::Pmr(c) if Some(c) == zend);
-            st.kanalen.push(Kanaal { id, parent, naam: naam.to_string(), beschrijving, toegang, positie, zend: z });
+            st.kanalen.push(Kanaal { id, parent, naam: naam.to_string(), beschrijving, toegang, positie, zend: z, spiegel: None });
             id += 1;
             id - 1
         };
@@ -171,6 +194,7 @@ impl Mumble {
                         luistert: BTreeSet::new(),
                         tx: None,
                         praat: None,
+                        virtueel: None,
                         spraak_in: 0,
                         spraak_door: 0,
                         spraak_weg: Default::default(),
@@ -186,7 +210,8 @@ impl Mumble {
             }
             None => (None, None),
         };
-        Arc::new(Mumble { cfg, db, state: Mutex::new(st), zend: ztx, zend_rx: Mutex::new(zrx) })
+        let (stemmen, _) = broadcast::channel(512);
+        Arc::new(Mumble { cfg, db, state: Mutex::new(st), zend: ztx, zend_rx: Mutex::new(zrx), stemmen })
     }
 
     /// Spraak uit het zendkanaal (één keer op te halen, door de PMR-zender).
@@ -249,7 +274,11 @@ impl Mumble {
             self_deaf: Some(s.self_deaf),
             // in een PMR-kanaal praten alleen de bots; kijkers praten nergens
             suppress: Some((pmr || s.kijker) && s.tx.is_some()),
-            comment: s.tx.is_none().then(|| "Live PMR446 van de SDR-ontvanger van PewPatrol".to_string()),
+            comment: match (&s.virtueel, s.tx.is_none()) {
+                (Some(n), _) => Some(format!("Via de federatie, van {n}")),
+                (None, true) => Some("Live PMR446 van de SDR-ontvanger van PewPatrol".to_string()),
+                _ => None,
+            },
             listening_channel_add: s.luistert.iter().copied().collect(),
             ..Default::default()
         })
@@ -365,7 +394,7 @@ impl Mumble {
             for g in user.groups.iter().filter(|g| *g != "*" && *g != "__ANON__") {
                 if !st.kanalen.iter().any(|k| k.toegang == Toegang::Groep(g.clone())) {
                     let id = st.kanalen.iter().map(|k| k.id).max().unwrap_or(0) + 1;
-                    let k = Kanaal { id, parent: Some(0), naam: format!("Team {g}"), beschrijving: format!("Alleen groep {g} (en *)"), toegang: Toegang::Groep(g.clone()), positie: 100, zend: false };
+                    let k = Kanaal { id, parent: Some(0), naam: format!("Team {g}"), beschrijving: format!("Alleen groep {g} (en *)"), toegang: Toegang::Groep(g.clone()), positie: 100, zend: false, spiegel: None };
                     let m: Arc<[u8]> = Arc::from(msg(t::CHANNEL_STATE, &Self::channel_state(&k)));
                     Self::naar_iedereen(&st, &m);
                     st.kanalen.push(k);
@@ -399,6 +428,7 @@ impl Mumble {
                 luistert: BTreeSet::new(),
                 tx: Some(tx.clone()),
                 praat: None,
+                virtueel: None,
                 spraak_in: 0,
                 spraak_door: 0,
                 spraak_weg: Default::default(),
@@ -517,6 +547,9 @@ impl Mumble {
             return; // fluisteren naar doelen: (nog) niet
         }
         let n = Self::naar_kanaal(&st, kanaal, Some(id), &uit);
+        if let Some(me) = st.sessies.get(&id) {
+            let _ = self.stemmen.send(Stem { kanaal, spreker: me.naam.clone(), body: Arc::from(rest) });
+        }
         if n == 0 {
             weg(&mut st, "niemand anders in het kanaal");
         } else if let Some(me) = st.sessies.get_mut(&id) {
@@ -640,6 +673,191 @@ impl Mumble {
         }
     }
 
+    // ---------------- federatie ----------------
+
+    /// Spraak in alle kanalen (echte sprekers en PMR-bots; geen virtuele sprekers, dus geen lussen).
+    pub fn stemmen(&self) -> broadcast::Receiver<Stem> {
+        self.stemmen.subscribe()
+    }
+
+    /// Eigen kanalen (zonder spiegels van andere servers).
+    pub fn kanalen_info(&self) -> Vec<KanaalInfo> {
+        let st = self.state.lock().unwrap();
+        st.kanalen
+            .iter()
+            .filter(|k| k.spiegel.is_none())
+            .map(|k| KanaalInfo {
+                id: k.id,
+                parent: k.parent,
+                naam: k.naam.clone(),
+                toegang: match &k.toegang {
+                    Toegang::Iedereen => "iedereen".into(),
+                    Toegang::Beheer => "beheer".into(),
+                    Toegang::Groep(g) => format!("groep:{g}"),
+                    Toegang::Pmr(_) => "pmr".into(),
+                },
+            })
+            .collect()
+    }
+
+    /// Kanalen van een veldserver spiegelen onder "Veld <node>". Geeft kanaal daar → kanaal hier.
+    pub fn spiegel(&self, node: &str, lijst: &[KanaalInfo]) -> HashMap<u32, u32> {
+        let mut st = self.state.lock().unwrap();
+        let mut map = HashMap::new();
+        let mut volgende = st.kanalen.iter().map(|k| k.id).max().unwrap_or(0) + 1;
+        let mut nieuw: Vec<Kanaal> = vec![];
+        let mut zoek_of_maak = |st: &mut State, rid: u32, parent: u32, naam: String, toegang: Toegang, positie: i32| -> u32 {
+            if let Some(k) = st.kanalen.iter_mut().find(|k| k.spiegel.as_ref() == Some(&(node.to_string(), rid))) {
+                if k.naam != naam || k.parent != Some(parent) {
+                    k.naam = naam;
+                    k.parent = Some(parent);
+                    nieuw.push(k.clone());
+                }
+                return k.id;
+            }
+            let k = Kanaal { id: volgende, parent: Some(parent), naam, beschrijving: format!("Via de federatie, van veldserver {node}"), toegang, positie, zend: false, spiegel: Some((node.to_string(), rid)) };
+            volgende += 1;
+            nieuw.push(k.clone());
+            st.kanalen.push(k);
+            volgende - 1
+        };
+        let wortel = zoek_of_maak(&mut st, u32::MAX, 0, format!("Veld {node}"), Toegang::Iedereen, 300);
+        // ouders voor kinderen: in volgorde van de lijst (de veldserver stuurt ouders eerst)
+        for k in lijst {
+            let ouder = match k.parent {
+                None => {
+                    map.insert(k.id, wortel); // "PewPatrol" van het veld = "Veld <node>"
+                    continue;
+                }
+                Some(p) => map.get(&p).copied().unwrap_or(wortel),
+            };
+            let toegang = match k.toegang.as_str() {
+                "beheer" => Toegang::Beheer,
+                "pmr" => Toegang::Pmr(0),
+                t => match t.strip_prefix("groep:") {
+                    Some(g) => Toegang::Groep(g.to_string()),
+                    None => Toegang::Iedereen,
+                },
+            };
+            let id = zoek_of_maak(&mut st, k.id, ouder, k.naam.clone(), toegang, k.id as i32);
+            map.insert(k.id, id);
+        }
+        // spiegels die er niet meer zijn
+        let houden: HashSet<u32> = map.values().copied().chain([wortel]).collect();
+        let weg: Vec<u32> = st.kanalen.iter().filter(|k| k.spiegel.as_ref().is_some_and(|s| s.0 == node) && !houden.contains(&k.id)).map(|k| k.id).collect();
+        Self::kanalen_weg(&mut st, &weg);
+        for k in &nieuw {
+            let m: Arc<[u8]> = Arc::from(msg(t::CHANNEL_STATE, &Self::channel_state(k)));
+            Self::naar_iedereen(&st, &m);
+        }
+        map
+    }
+
+    /// Spiegel en virtuele sprekers van een veldserver weghalen (verbinding weg).
+    pub fn spiegel_weg(&self, node: &str) {
+        let mut st = self.state.lock().unwrap();
+        let virt: Vec<u32> = st.sessies.iter().filter(|(_, s)| s.virtueel.as_deref() == Some(node)).map(|(i, _)| *i).collect();
+        for v in virt {
+            st.sessies.remove(&v);
+            let m: Arc<[u8]> = Arc::from(msg(t::USER_REMOVE, &UserRemove { session: v, actor: None, reason: None }));
+            Self::naar_iedereen(&st, &m);
+        }
+        let weg: Vec<u32> = st.kanalen.iter().filter(|k| k.spiegel.as_ref().is_some_and(|s| s.0 == node)).map(|k| k.id).collect();
+        Self::kanalen_weg(&mut st, &weg);
+    }
+
+    fn kanalen_weg(st: &mut State, weg: &[u32]) {
+        if weg.is_empty() {
+            return;
+        }
+        // wie erin zit naar de wortel
+        let ids: Vec<u32> = st.sessies.iter().filter(|(_, s)| weg.contains(&s.kanaal)).map(|(i, _)| *i).collect();
+        for i in ids {
+            if let Some(s) = st.sessies.get_mut(&i) {
+                s.kanaal = 0;
+                s.luistert.retain(|k| !weg.contains(k));
+            }
+            if let Some(u) = Self::user_state(st, i) {
+                let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &u));
+                Self::naar_iedereen(st, &m);
+            }
+        }
+        // kinderen eerst
+        let mut volgorde = weg.to_vec();
+        volgorde.reverse();
+        for id in volgorde {
+            st.kanalen.retain(|k| k.id != id);
+            let m: Arc<[u8]> = Arc::from(msg(t::CHANNEL_REMOVE, &ChannelRemove { channel_id: id }));
+            Self::naar_iedereen(st, &m);
+        }
+    }
+
+    /// Spraak van een andere server laten horen als virtuele spreker `naam` in `kanaal`.
+    pub fn virtueel_spreek(&self, node: &str, naam: &str, kanaal: u32, body: &[u8]) {
+        let mut st = self.state.lock().unwrap();
+        if !st.kanalen.iter().any(|k| k.id == kanaal) {
+            return;
+        }
+        // stille virtuele sprekers (10 min) opruimen
+        let oud: Vec<u32> = st
+            .sessies
+            .iter()
+            .filter(|(_, s)| s.virtueel.as_deref() == Some(node) && s.praat.is_some_and(|t| t.elapsed() > Duration::from_secs(600)))
+            .map(|(i, _)| *i)
+            .collect();
+        for o in oud {
+            st.sessies.remove(&o);
+            let m: Arc<[u8]> = Arc::from(msg(t::USER_REMOVE, &UserRemove { session: o, actor: None, reason: None }));
+            Self::naar_iedereen(&st, &m);
+        }
+        let bestaand = st.sessies.iter().find(|(_, s)| s.virtueel.as_deref() == Some(node) && s.naam == naam).map(|(i, _)| *i);
+        let id = match bestaand {
+            Some(i) => {
+                if st.sessies[&i].kanaal != kanaal {
+                    st.sessies.get_mut(&i).unwrap().kanaal = kanaal;
+                    if let Some(u) = Self::user_state(&st, i) {
+                        let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &u));
+                        Self::naar_iedereen(&st, &m);
+                    }
+                }
+                i
+            }
+            None => {
+                let i = st.volgende;
+                st.volgende += 1;
+                st.sessies.insert(
+                    i,
+                    Sessie {
+                        naam: naam.to_string(),
+                        groepen: vec![],
+                        beheer: false,
+                        kijker: false,
+                        kanaal,
+                        self_mute: false,
+                        self_deaf: true,
+                        luistert: BTreeSet::new(),
+                        tx: None,
+                        praat: None,
+                        virtueel: Some(node.to_string()),
+                        spraak_in: 0,
+                        spraak_door: 0,
+                        spraak_weg: Default::default(),
+                    },
+                );
+                if let Some(u) = Self::user_state(&st, i) {
+                    let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &u));
+                    Self::naar_iedereen(&st, &m);
+                }
+                i
+            }
+        };
+        if let Some(s) = st.sessies.get_mut(&id) {
+            s.praat = Some(Instant::now());
+        }
+        let uit: Arc<[u8]> = Arc::from(frame(t::UDP_TUNNEL, &voice_out(VOICE_OPUS, 0, id, body)));
+        Self::naar_kanaal(&st, kanaal, Some(id), &uit);
+    }
+
     // ---------------- PMR → Mumble ----------------
 
     /// Ontvangen PMR-audio (8 kHz) als Opus in de PMR-kanalen uitzenden.
@@ -691,6 +909,7 @@ impl Mumble {
         let mut st = self.state.lock().unwrap();
         if let Some(b) = st.sessies.get_mut(&bot) {
             b.praat = Some(Instant::now());
+            let _ = self.stemmen.send(Stem { kanaal, spreker: b.naam.clone(), body: Arc::from(body) });
         }
         let uit: Arc<[u8]> = Arc::from(frame(t::UDP_TUNNEL, &voice_out(VOICE_OPUS, 0, bot, body)));
         Self::naar_kanaal(&st, kanaal, Some(bot), &uit);

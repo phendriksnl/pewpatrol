@@ -23,7 +23,7 @@ use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use pewpatrol_api::FederatieLink;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -50,6 +50,8 @@ pub enum Bericht {
     Accounts { gebruikers: Vec<SyncGebruiker>, certs: Vec<pewpatrol_api::CertRow>, ca_pem: String },
     /// Centraal → veld: servercertificaat van de centrale CA voor de namen uit `Hallo`.
     ServerCert { namen: Vec<String>, cert_pem: String, key_pem: String },
+    /// Veld → centraal: Mumble-kanalen (centraal toont ze onder "Veld <naam>").
+    Kanalen { lijst: Vec<crate::mumble::KanaalInfo> },
     #[serde(other)]
     Onbekend,
 }
@@ -161,6 +163,29 @@ impl Gezien {
     }
 }
 
+/// Spraakframe: `[1][kanaal u32][lengte naam u8][naam][Opus-body]`.
+fn stem_frame(kanaal: u32, spreker: &str, body: &[u8]) -> Vec<u8> {
+    let n = spreker.as_bytes();
+    let n = &n[..n.len().min(64)];
+    let mut v = Vec::with_capacity(6 + n.len() + body.len());
+    v.push(1);
+    v.extend_from_slice(&kanaal.to_be_bytes());
+    v.push(n.len() as u8);
+    v.extend_from_slice(n);
+    v.extend_from_slice(body);
+    v
+}
+
+fn lees_stem(b: &[u8]) -> Option<(u32, String, &[u8])> {
+    if b.first() != Some(&1) || b.len() < 6 {
+        return None;
+    }
+    let k = u32::from_be_bytes(b[1..5].try_into().ok()?);
+    let n = b[5] as usize;
+    let naam = std::str::from_utf8(b.get(6..6 + n)?).ok()?.to_string();
+    Some((k, naam, b.get(6 + n..)?))
+}
+
 /// Koppeling met één andere server. `rol` = wat de ander is ("veld" of "centraal").
 pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc::Receiver<Frame>, tx: mpsc::Sender<Frame>, wachtrij: Option<Arc<Wachtrij>>) {
     let addr: std::net::SocketAddr = "0.0.0.0:0".parse().unwrap();
@@ -193,6 +218,26 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
         if let Some(f) = stuur(&Bericht::Cot { xml: xml.to_string(), groepen, afzender: None }) {
             let _ = tx.send(f).await;
             uit += 1;
+        }
+    }
+    // spraak (Mumble): veld stuurt kanalen en alle spraak; centraal spiegelt en stuurt spraak uit de spiegels terug
+    let mumble = app.mumble.clone();
+    let mut stem_rx = mumble.as_ref().map(|m| m.stemmen());
+    let mut spiegel: HashMap<u32, u32> = HashMap::new(); // centraal: kanaal veld → kanaal hier
+    let mut terug: HashMap<u32, u32> = HashMap::new(); // centraal: kanaal hier → kanaal veld
+    let mut vorige_kanalen = String::new();
+    let stuur_kanalen = |vorige: &mut String| -> Option<Frame> {
+        let m = mumble.as_ref()?;
+        let b = serde_json::to_string(&Bericht::Kanalen { lijst: m.kanalen_info() }).ok()?;
+        if *vorige == b {
+            return None;
+        }
+        *vorige = b.clone();
+        Some(Frame::Tekst(b))
+    };
+    if rol == "centraal" {
+        if let Some(f) = stuur_kanalen(&mut vorige_kanalen) {
+            let _ = tx.send(f).await;
         }
     }
     let mut gezien = Gezien { set: HashSet::new(), rij: VecDeque::new() };
@@ -233,6 +278,13 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
                             app.hub.publish(Envelope { from: Some(id), sender, groups, event, xml: xml.into() });
                             cot_in += 1;
                         }
+                        Ok(Bericht::Kanalen { lijst }) if rol == "veld" => {
+                            if let Some(m) = &mumble {
+                                spiegel = m.spiegel(&naam, &lijst);
+                                terug = spiegel.iter().map(|(a, b)| (*b, *a)).collect();
+                                tracing::info!("federatie: {} Mumble-kanalen van {naam} gespiegeld", lijst.len());
+                            }
+                        }
                         Ok(Bericht::Accounts { gebruikers, certs, ca_pem }) if rol == "centraal" && app.cfg.federatie.accounts => {
                             let a = app.clone();
                             match tokio::task::spawn_blocking(move || accounts_overnemen(&a, &gebruikers, &certs, &ca_pem)).await {
@@ -251,10 +303,40 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
                         Ok(_) => {}
                         Err(e) => tracing::debug!("federatie: {naam}: onleesbaar bericht: {e}"),
                     },
-                    Frame::Binair(_) | Frame::Ping => {}
+                    Frame::Binair(b) => {
+                        if let (Some(m), Some((k, spreker, body))) = (&mumble, lees_stem(&b)) {
+                            let wie = format!("{spreker}@{naam}");
+                            if rol == "centraal" {
+                                m.virtueel_spreek(&naam, &wie, k, body);
+                            } else if let Some(hier) = spiegel.get(&k) {
+                                m.virtueel_spreek(&naam, &wie, *hier, body);
+                            }
+                        }
+                    }
+                    Frame::Ping => {}
                 }
             }
+            s = async {
+                match stem_rx.as_mut() {
+                    Some(r) => r.recv().await.map_err(|e| matches!(e, tokio::sync::broadcast::error::RecvError::Closed)),
+                    None => std::future::pending().await,
+                }
+            } => match s {
+                Ok(s) => {
+                    let doel = if rol == "centraal" { Some(s.kanaal) } else { terug.get(&s.kanaal).copied() };
+                    if let Some(k) = doel {
+                        let _ = tx.try_send(Frame::Binair(stem_frame(k, &s.spreker, &s.body))); // vol: pakket laten vallen
+                    }
+                }
+                Err(true) => stem_rx = None,
+                Err(false) => {}
+            },
             _ = tik.tick() => {
+                if rol == "centraal" {
+                    if let Some(f) = stuur_kanalen(&mut vorige_kanalen) {
+                        let _ = tx.send(f).await;
+                    }
+                }
                 if laatst_in.elapsed() > Duration::from_secs(70) {
                     tracing::warn!("federatie: {naam} reageert niet meer");
                     break;
@@ -272,6 +354,9 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
     }
     if let Some(w) = &wachtrij {
         w.verbonden.store(false, Ordering::Relaxed);
+    }
+    if let Some(m) = &mumble {
+        m.spiegel_weg(&naam);
     }
     app.hub.unregister(id);
     status(rol, &naam, |s| {
@@ -617,6 +702,9 @@ mod tests {
         assert!(s.contains(r#""t":"cot""#));
         assert!(matches!(serde_json::from_str::<Bericht>(r#"{"t":"iets_nieuws","x":1}"#).unwrap(), Bericht::Onbekend));
         assert_eq!(schoon("Flipper One!"), "flipperone");
+        let f = stem_frame(7, "viper", &[1, 2, 3]);
+        assert_eq!(lees_stem(&f), Some((7, "viper".to_string(), &[1u8, 2, 3][..])));
+        assert_eq!(lees_stem(&[2, 0]), None);
         let mut g = Gezien { set: HashSet::new(), rij: VecDeque::new() };
         assert!(g.nieuw("a") && !g.nieuw("a") && g.nieuw("b"));
     }

@@ -12,6 +12,7 @@ pub mod t {
     pub const PING: u16 = 3;
     pub const REJECT: u16 = 4;
     pub const SERVER_SYNC: u16 = 5;
+    pub const CHANNEL_REMOVE: u16 = 6;
     pub const CHANNEL_STATE: u16 = 7;
     pub const USER_REMOVE: u16 = 8;
     pub const USER_STATE: u16 = 9;
@@ -108,6 +109,12 @@ pub struct ChannelState {
 }
 
 #[derive(Clone, PartialEq, Message)]
+pub struct ChannelRemove {
+    #[prost(uint32, tag = "1")]
+    pub channel_id: u32,
+}
+
+#[derive(Clone, PartialEq, ::prost::Message)]
 pub struct UserRemove {
     #[prost(uint32, tag = "1")]
     pub session: u32,
