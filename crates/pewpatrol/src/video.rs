@@ -52,13 +52,18 @@ fn publiek(app: &App) -> String {
     if p.is_empty() { app.cfg.hostname.clone() } else { p.to_string() }
 }
 
+/// Eigen RTSP-poort op 127.0.0.1 (federatie-tunnel).
+pub fn rtsp_lokaal(app: &App) -> String {
+    format!("127.0.0.1:{}", poort(&app.cfg.video.rtsp).unwrap_or("8554"))
+}
+
 fn poort(addr: &str) -> Option<&str> {
     let a = addr.trim();
     (!a.is_empty()).then(|| a.rsplit(':').next()).flatten()
 }
 
 /// Streamnamen: kleine letters, cijfers, `-`, `_` en `/` (bijv. `live/drone`).
-fn geldig_pad(p: &str) -> bool {
+pub fn geldig_pad(p: &str) -> bool {
     !p.is_empty() && p.len() <= 64 && !p.starts_with('/') && !p.contains("//") && !p.contains("..")
         && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '/'))
 }
@@ -253,6 +258,31 @@ fn api_get(app: &App, pad: &str) -> anyhow::Result<serde_json::Value> {
     Ok(serde_json::from_str(&s)?)
 }
 
+/// Federatie (veldkant): namen van de streams die hier live zijn (zonder doorgestuurde streams van elders).
+pub fn lokale_paden(app: &App) -> anyhow::Result<Vec<String>> {
+    let v = api_get(app, "/v3/paths/list?itemsPerPage=200")?;
+    let mut uit: Vec<String> = v["items"]
+        .as_array()
+        .map(|a| a.iter().filter(|p| p["ready"].as_bool() == Some(true)).filter_map(|p| p["name"].as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    uit.retain(|n| !n.starts_with("veld-"));
+    uit.sort();
+    Ok(uit)
+}
+
+/// Federatie (centrale kant): stream van een veldserver aanbieden; MediaMTX haalt hem pas op als iemand kijkt.
+pub fn pad_aanbieden(app: &App, naam: &str, bron: &str) -> anyhow::Result<()> {
+    let url = format!("http://127.0.0.1:{}/v3/config/paths/replace/{naam}", app.cfg.video.api_poort);
+    let body = serde_json::json!({"source": bron, "sourceOnDemand": true, "rtspTransport": "tcp"}).to_string();
+    ureq::post(&url).timeout(std::time::Duration::from_secs(3)).set("Content-Type", "application/json").send_string(&body)?;
+    Ok(())
+}
+
+pub fn pad_weg(app: &App, naam: &str) {
+    let url = format!("http://127.0.0.1:{}/v3/config/paths/delete/{naam}", app.cfg.video.api_poort);
+    let _ = ureq::delete(&url).timeout(std::time::Duration::from_secs(3)).call();
+}
+
 fn streams(app: &App, token: &str) -> anyhow::Result<Vec<VideoStream>> {
     let v = api_get(app, "/v3/paths/list?itemsPerPage=200")?;
     let host = publiek(app);
@@ -270,6 +300,7 @@ fn streams(app: &App, token: &str) -> anyhow::Result<Vec<VideoStream>> {
             sporen,
             kijkers: p["readers"].as_array().map(|a| a.len()).unwrap_or(0),
             bron: p["source"]["type"].as_str().unwrap_or_default().to_string(),
+            op_afroep: p["confName"].as_str().is_some_and(|c| c != "all_others"),
             sinds: p["readyTime"].as_str().map(str::to_string),
             speler: format!("/video/{naam}/?t={token}"),
             rtsp: rtsp_poort.as_ref().map(|pt| format!("rtsp://video:{token}@{host}:{pt}/{naam}")),

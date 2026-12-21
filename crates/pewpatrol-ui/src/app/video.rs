@@ -44,13 +44,15 @@ impl App {
                         ui.label(RichText::new(&s.naam).strong());
                         if s.live {
                             ui.label(RichText::new("● live").color(Color32::from_rgb(230, 70, 60)));
+                        } else if s.op_afroep {
+                            ui.label(RichText::new("veld").color(Color32::from_rgb(230, 180, 60))).on_hover_text("Van een veldserver: wordt opgehaald zodra je kijkt");
                         } else {
                             ui.label(RichText::new("wacht").weak());
                         }
                         ui.label(s.sporen.join(" + "));
                         ui.label(s.kijkers.to_string());
                         ui.horizontal(|ui| {
-                            if ui.add_enabled(s.live, egui::Button::new("▶ bekijken")).clicked() {
+                            if ui.add_enabled(s.live || s.op_afroep, egui::Button::new("▶ bekijken")).clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url(&s.speler)));
                             }
                             if let Some(r) = &s.rtsp {

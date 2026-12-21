@@ -136,6 +136,9 @@ pub struct VideoStream {
     pub kijkers: usize,
     /// Bijv. rtmpConn, rtspSession, webRTCSession.
     pub bron: String,
+    /// Wordt pas opgehaald als iemand kijkt (stream van een veldserver).
+    #[serde(default)]
+    pub op_afroep: bool,
     pub sinds: Option<String>,
     /// Webspeler (pad met kijktoken).
     pub speler: String,

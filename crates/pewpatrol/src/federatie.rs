@@ -52,6 +52,12 @@ pub enum Bericht {
     ServerCert { namen: Vec<String>, cert_pem: String, key_pem: String },
     /// Veld → centraal: Mumble-kanalen (centraal toont ze onder "Veld <naam>").
     Kanalen { lijst: Vec<crate::mumble::KanaalInfo> },
+    /// Veld → centraal: live videostreams en het kijktoken van het veld.
+    Streams { token: String, paden: Vec<String> },
+    /// Centraal → veld: open een tunnel naar de eigen RTSP-poort (MediaMTX haalt een stream op).
+    TunnelOpen { id: u32 },
+    /// Tunnel dicht (beide kanten).
+    TunnelDicht { id: u32 },
     #[serde(other)]
     Onbekend,
 }
@@ -186,6 +192,44 @@ fn lees_stem(b: &[u8]) -> Option<(u32, String, &[u8])> {
     Some((k, naam, b.get(6 + n..)?))
 }
 
+/// Tunnel: TCP-verbinding over de koppeling. Binaire frames `[2][id u32][data]`.
+fn tunnel_start(id: u32, s: tokio::net::TcpStream, tx: mpsc::Sender<Frame>, dicht: mpsc::Sender<u32>) -> mpsc::Sender<Vec<u8>> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let _ = s.set_nodelay(true);
+    let (mut rd, mut wr) = s.into_split();
+    let (stx, mut srx) = mpsc::channel::<Vec<u8>>(256);
+    tokio::spawn(async move {
+        while let Some(b) = srx.recv().await {
+            if wr.write_all(&b).await.is_err() {
+                break;
+            }
+        }
+        let _ = wr.shutdown().await;
+    });
+    tokio::spawn(async move {
+        let mut buf = vec![0u8; 16384];
+        loop {
+            match rd.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    let mut f = Vec::with_capacity(n + 5);
+                    f.push(2);
+                    f.extend_from_slice(&id.to_be_bytes());
+                    f.extend_from_slice(&buf[..n]);
+                    if tx.send(Frame::Binair(f)).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+        if let Ok(t) = serde_json::to_string(&Bericht::TunnelDicht { id }) {
+            let _ = tx.send(Frame::Tekst(t)).await;
+        }
+        let _ = dicht.send(id).await;
+    });
+    stx
+}
+
 /// Koppeling met één andere server. `rol` = wat de ander is ("veld" of "centraal").
 pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc::Receiver<Frame>, tx: mpsc::Sender<Frame>, wachtrij: Option<Arc<Wachtrij>>) {
     let addr: std::net::SocketAddr = "0.0.0.0:0".parse().unwrap();
@@ -240,6 +284,15 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
             let _ = tx.send(f).await;
         }
     }
+    // video: veld meldt streams; centraal biedt ze aan als "veld-<naam>/<stream>" via een tunnel naar het veld
+    let mut tunnels: HashMap<u32, mpsc::Sender<Vec<u8>>> = HashMap::new();
+    let (dicht_tx, mut dicht_rx) = mpsc::channel::<u32>(64);
+    let (nieuw_tx, mut nieuw_rx) = mpsc::channel::<tokio::net::TcpStream>(16);
+    let mut tunnel_poort: Option<(u16, tokio::task::JoinHandle<()>)> = None;
+    let mut volgende_tunnel = 1u32;
+    let mut aangeboden: Vec<String> = vec![];
+    let mut vorige_streams = String::new();
+    let mut video_tik = tokio::time::interval(Duration::from_secs(10));
     let mut gezien = Gezien { set: HashSet::new(), rij: VecDeque::new() };
     let mut laatst_in = Instant::now();
     let mut tik = tokio::time::interval(Duration::from_secs(20));
@@ -278,6 +331,51 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
                             app.hub.publish(Envelope { from: Some(id), sender, groups, event, xml: xml.into() });
                             cot_in += 1;
                         }
+                        Ok(Bericht::Streams { token, paden }) if rol == "veld" && app.cfg.video.enabled => {
+                            if tunnel_poort.is_none() {
+                                match tokio::net::TcpListener::bind("127.0.0.1:0").await {
+                                    Ok(l) => {
+                                        let p = l.local_addr().map(|a| a.port()).unwrap_or(0);
+                                        let nt = nieuw_tx.clone();
+                                        let h = tokio::spawn(async move {
+                                            while let Ok((s, _)) = l.accept().await {
+                                                if nt.send(s).await.is_err() { break }
+                                            }
+                                        });
+                                        tunnel_poort = Some((p, h));
+                                    }
+                                    Err(e) => tracing::warn!("federatie: tunnelpoort: {e}"),
+                                }
+                            }
+                            if let Some((p, _)) = &tunnel_poort {
+                                let (a, n, p) = (app.clone(), naam.clone(), *p);
+                                let oud = std::mem::take(&mut aangeboden);
+                                let nieuw: Vec<String> = paden.iter().filter(|x| crate::video::geldig_pad(x)).map(|x| format!("veld-{n}/{x}")).collect();
+                                aangeboden = nieuw.clone();
+                                tracing::info!("federatie: video van {naam}: {paden:?}");
+                                let _ = tokio::task::spawn_blocking(move || {
+                                    for (pad, hier) in paden.iter().zip(&nieuw) {
+                                        if let Err(e) = crate::video::pad_aanbieden(&a, hier, &format!("rtsp://video:{token}@127.0.0.1:{p}/{pad}")) {
+                                            tracing::warn!("federatie: stream {hier} aanbieden: {e}");
+                                        }
+                                    }
+                                    for o in oud.iter().filter(|o| !nieuw.contains(o)) {
+                                        crate::video::pad_weg(&a, o);
+                                    }
+                                }).await;
+                            }
+                        }
+                        Ok(Bericht::TunnelOpen { id }) if rol == "centraal" => {
+                            let rtsp = crate::video::rtsp_lokaal(&app);
+                            match tokio::net::TcpStream::connect(&rtsp).await {
+                                Ok(s) => { tunnels.insert(id, tunnel_start(id, s, tx.clone(), dicht_tx.clone())); }
+                                Err(e) => {
+                                    tracing::warn!("federatie: tunnel naar {rtsp}: {e}");
+                                    if let Ok(t) = serde_json::to_string(&Bericht::TunnelDicht { id }) { let _ = tx.send(Frame::Tekst(t)).await; }
+                                }
+                            }
+                        }
+                        Ok(Bericht::TunnelDicht { id }) => { tunnels.remove(&id); }
                         Ok(Bericht::Kanalen { lijst }) if rol == "veld" => {
                             if let Some(m) = &mumble {
                                 spiegel = m.spiegel(&naam, &lijst);
@@ -303,6 +401,12 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
                         Ok(_) => {}
                         Err(e) => tracing::debug!("federatie: {naam}: onleesbaar bericht: {e}"),
                     },
+                    Frame::Binair(b) if b.first() == Some(&2) && b.len() >= 5 => {
+                        let id = u32::from_be_bytes(b[1..5].try_into().unwrap());
+                        if let Some(t) = tunnels.get(&id) {
+                            if t.send(b[5..].to_vec()).await.is_err() { tunnels.remove(&id); }
+                        }
+                    }
                     Frame::Binair(b) => {
                         if let (Some(m), Some((k, spreker, body))) = (&mumble, lees_stem(&b)) {
                             let wie = format!("{spreker}@{naam}");
@@ -331,6 +435,26 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
                 Err(true) => stem_rx = None,
                 Err(false) => {}
             },
+            _ = video_tik.tick(), if rol == "centraal" && app.cfg.video.enabled => {
+                let a = app.clone();
+                if let Ok(Ok(paden)) = tokio::task::spawn_blocking(move || crate::video::lokale_paden(&a)).await {
+                    if let Ok(b) = serde_json::to_string(&Bericht::Streams { token: crate::video::token(&app), paden }) {
+                        if b != vorige_streams {
+                            vorige_streams = b.clone();
+                            let _ = tx.send(Frame::Tekst(b)).await;
+                        }
+                    }
+                }
+            }
+            s = nieuw_rx.recv() => if let Some(s) = s {
+                let id = volgende_tunnel;
+                volgende_tunnel += 1;
+                tunnels.insert(id, tunnel_start(id, s, tx.clone(), dicht_tx.clone()));
+                if let Ok(t) = serde_json::to_string(&Bericht::TunnelOpen { id }) {
+                    let _ = tx.send(Frame::Tekst(t)).await;
+                }
+            },
+            d = dicht_rx.recv() => if let Some(d) = d { tunnels.remove(&d); },
             _ = tik.tick() => {
                 if rol == "centraal" {
                     if let Some(f) = stuur_kanalen(&mut vorige_kanalen) {
@@ -357,6 +481,13 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
     }
     if let Some(m) = &mumble {
         m.spiegel_weg(&naam);
+    }
+    if let Some((_, h)) = tunnel_poort {
+        h.abort();
+    }
+    if !aangeboden.is_empty() {
+        let a = app.clone();
+        let _ = tokio::task::spawn_blocking(move || aangeboden.iter().for_each(|p| crate::video::pad_weg(&a, p))).await;
     }
     app.hub.unregister(id);
     status(rol, &naam, |s| {
