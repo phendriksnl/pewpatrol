@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PewPatrol · sparsessie: wat staat er en wat bouwen we</title>
+<meta property="og:title" content="PewPatrol · sparsessie">
+<meta property="og:description" content="Wat er nu staat, wat we op locatie testen en welke ideeën we eerst bouwen. Tik per idee je prioriteit aan.">
+<meta name="theme-color" content="#12161a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230f1a14' stroke='%23f2a541' stroke-width='3'/><circle cx='16' cy='16' r='4' fill='%23f2a541'/></svg>">
+<style>
+  :root { --bg:#12161a; --vlak:#1b2228; --vlak2:#232c33; --tekst:#e3e7ea; --zacht:#9aa6ae; --accent:#f2a541; --groen:#7fb069; --rood:#e5534b; --blauw:#4aa3df; --rand:#2e3a42; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--tekst); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
+  a { color: var(--accent); }
+  header.nav { position: sticky; top: 0; z-index: 10; background: rgba(18,22,26,.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rand); }
+  .nav .binnen { max-width: 1000px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .logo { font-weight: 800; letter-spacing: .06em; font-size: 20px; color: var(--tekst); text-decoration: none; }
+  .logo span { color: var(--accent); }
+  .nav nav { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+  .nav nav a { color: var(--zacht); text-decoration: none; } .nav nav a:hover { color: var(--tekst); }
+  main { max-width: 1000px; margin: 0 auto; padding: 0 16px 80px; }
+  section { padding: 44px 0 4px; }
+  h1 { font-size: clamp(30px, 6vw, 50px); line-height: 1.1; margin: 34px 0 10px; }
+  h2 { font-size: 25px; margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
+  h2::before { content: ""; width: 6px; height: 24px; background: var(--accent); border-radius: 2px; }
+  h3 { margin: 0 0 6px; font-size: 17px; }
+  .intro { color: var(--zacht); font-size: 18px; max-width: 720px; }
+  .raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .kaart { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 16px; }
+  .kaart p, .kaart li { color: var(--zacht); margin: 4px 0; }
+  .kaart ul { padding-left: 18px; margin: 6px 0 0; }
+  .status { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; margin-left: 6px; white-space: nowrap; }
+  .live { background: #1d2e1d; color: #9fd68a; } .test { background: #2b2a17; color: #f2d27a; } .wacht { background: #1e2a33; color: #8cc6ef; }
+  ol.agenda { list-style: none; padding: 0; display: grid; gap: 8px; counter-reset: a; }
+  ol.agenda li { counter-increment: a; background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 12px 14px 12px 58px; position: relative; }
+  ol.agenda li::before { content: counter(a); position: absolute; left: 14px; top: 11px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #1a1205; font-weight: 800; display: grid; place-items: center; }
+  ol.agenda .tijd { float: right; color: var(--zacht); font-size: 14px; }
+  ol.agenda p { margin: 2px 0 0; color: var(--zacht); }
+  .schema { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 8px; align-items: center; text-align: center; }
+  .schema .blok { background: var(--vlak2); border: 1px solid var(--rand); border-radius: 10px; padding: 12px 8px; font-size: 14px; }
+  .schema .blok b { display: block; font-size: 15px; color: var(--tekst); }
+  .schema .pijl { color: var(--accent); font-size: 22px; }
+  @media (max-width: 700px) { .schema { grid-template-columns: 1fr; } .schema .pijl { transform: rotate(90deg); } }
+  .check { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-bottom: 1px solid var(--rand); cursor: pointer; }
+  .check:last-child { border-bottom: 0; }
+  .check input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--groen); }
+  .check small { display: block; color: var(--zacht); }
+  .check.klaar span { text-decoration: line-through; color: var(--zacht); }
+  .idee { display: flex; flex-direction: column; gap: 6px; }
+  .idee .kop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .moeite { font-size: 12px; color: var(--zacht); white-space: nowrap; }
+  .keuze { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: auto; padding-top: 8px; }
+  .keuze button { font: inherit; font-size: 13px; color: var(--tekst); background: var(--vlak2); border: 1px solid var(--rand); border-radius: 8px; padding: 8px 2px; cursor: pointer; }
+  .keuze button.aan[data-k="eerst"] { background: #5a3a10; border-color: var(--accent); }
+  .keuze button.aan[data-k="later"] { background: #1d3320; border-color: var(--groen); }
+  .keuze button.aan[data-k="twijfel"] { background: #1e2a33; border-color: var(--blauw); }
+  .keuze button.aan[data-k="niet"] { background: #3b1f1f; border-color: var(--rood); }
+  .idee.k-eerst { border-color: var(--accent); }
+  .vragen li { margin: 6px 0; }
+  .balk { position: sticky; bottom: 0; background: rgba(27,34,40,.97); border-top: 1px solid var(--rand); padding: 10px 16px; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; z-index: 9; }
+  .knop { display: inline-block; padding: 10px 16px; border-radius: 8px; font: inherit; font-weight: 650; text-decoration: none; border: 1px solid var(--rand); color: var(--tekst); background: var(--vlak2); cursor: pointer; }
+  .knop.hoofd { background: var(--accent); color: #1a1205; border-color: var(--accent); }
+  .tel { color: var(--zacht); font-size: 14px; }
+  textarea { width: 100%; min-height: 90px; font: inherit; background: var(--vlak); color: var(--tekst); border: 1px solid var(--rand); border-radius: 10px; padding: 10px; }
+  .klein { font-size: 14px; color: var(--zacht); }
+  #melding { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); background: var(--groen); color: #111; padding: 10px 16px; border-radius: 8px; font-weight: 700; display: none; z-index: 20; }
+  @media (max-width: 600px) {
+    .balk { padding: 6px 8px; gap: 6px; } .balk .tel { width: 100%; text-align: center; font-size: 12px; }
+    .balk .knop { padding: 7px 12px; font-size: 14px; } .balk .print { display: none; }
+    .nav nav { font-size: 13px; gap: 10px; } header.nav .binnen { padding: 6px 12px; gap: 6px; }
+  }
+  @media print { .balk, header.nav, .keuze, #melding { display: none !important; } body { background: #fff; color: #000; } .kaart { border-color: #bbb; background: #fff; } }
+</style>
+</head>
+<body>
+<header class="nav"><div class="binnen">
+  <a class="logo" href="/">PEW<span>PATROL</span></a>
+  <nav><a href="#agenda">Agenda</a><a href="#nu">Wat staat er</a><a href="#testen">Testen</a><a href="#ideeen">Ideeën</a><a href="#vragen">Vragen</a><a href="#afspraken">Afspraken</a></nav>
+</div></header>
+<main>
+<h1>Sparsessie: wat staat er en wat bouwen we?</h1>
+<p class="intro">Patrick, Hennie en Ian, op locatie. Eerst laten we zien wat er al werkt en testen we het op de eigen
+telefoons. Daarna lopen we de ideeën door. Tik per idee aan wat jij ervan vindt:
+<b>🔥 eerst</b>, <b>👍 later</b>, <b>🤔 twijfel</b> of <b>✖ niet</b>. Onderaan kopieer je je keuzes naar de groepsapp.
+Je keuzes blijven op je eigen telefoon bewaard.</p>
+
+<section id="agenda">
+<h2>Agenda (± 2 uur)</h2>
+<ol class="agenda">
+  <li><span class="tijd">15 min</span><b>Rondleiding</b><p>De app (kaart, commandopost, team, spraak) en de demo. Wat werkt al, wat nog niet.</p></li>
+  <li><span class="tijd">40 min</span><b>Testen op locatie</b><p>Elke telefoon koppelen, elkaar op de kaart zien, praten via Mumble, een kaartpakket downloaden. Zie de testlijst.</p></li>
+  <li><span class="tijd">40 min</span><b>Ideeën doorlopen</b><p>Per groep: wat is nuttig op het veld en wat is leuk? Iedereen tikt zijn prioriteit aan.</p></li>
+  <li><span class="tijd">15 min</span><b>Gespreksvragen</b><p>Spelregels, privacy, hardware en budget, wie doet wat.</p></li>
+  <li><span class="tijd">10 min</span><b>Afspraken</b><p>Top 3 voor de volgende skirm, en wie test wat.</p></li>
+</ol>
+</section>
+
+<section id="nu">
+<h2>Wat staat er nu</h2>
+<div class="raster">
+  <div class="kaart"><h3>🗺 TAK-server <span class="status live">live</span></h3><p>Eigen server voor ATAK (Android), iTAK (iPhone) en WinTAK. Elkaar live op de kaart zien, chatten, markers zetten.</p><p><a href="https://app.pewpatrol.nl">app.pewpatrol.nl</a> · TAK <code>pewpatrol.nl:8089</code></p></div>
+  <div class="kaart"><h3>📱 Telefoon koppelen <span class="status live">live</span></h3><p>Een link of QR met een pakket voor ATAK of iTAK. Geen certificaten met de hand instellen.</p></div>
+  <div class="kaart"><h3>📣 Commandopost <span class="status live">live</span></h3><p>In de webapp: iedereen op de kaart, berichten naar een team of iedereen, markers, noodmelding.</p></div>
+  <div class="kaart"><h3>🗺 Kaartpakketten <span class="status live">live</span></h3><p>Offline luchtfoto en veldkaart van B&amp;A Lelystad, Gladiator Almere, Blood Bounds en Combat City, in ATAK onder Data Package Manager.</p></div>
+  <div class="kaart"><h3>🎧 Spraak (Mumble) <span class="status test">testen</span></h3><p>Eigen spraakserver: Mumla/Mumble met hetzelfde account. Kanalen per team en een kanaal voor de commandopost. Werkt via 4G.</p></div>
+  <div class="kaart"><h3>📻 PMR446 meeluisteren <span class="status wacht">hardware</span></h3><p>Met een SDR-ontvanger de portofoonkanalen meeluisteren en opnemen, ook in Mumble. Werkt in de demo, op het veld is er een ontvanger nodig.</p></div>
+  <div class="kaart"><h3>📶 Meshtastic (LoRa) <span class="status wacht">hardware</span></h3><p>Posities en berichten via LoRa voor plekken zonder bereik. De gateway is klaar, nog niet getest met echte nodes.</p></div>
+  <div class="kaart"><h3>📅 Team <span class="status live">live</span></h3><p>Veldenagenda (open skirms automatisch opgehaald), datumprikker, bevestigen met bericht in ATAK, aanmelden en carpool. Delen via WhatsApp, zonder inloggen.</p></div>
+  <div class="kaart"><h3>🌐 Teamsite + demo <span class="status live">live</span></h3><p><a href="/">pewpatrol.nl</a> met uitleg en draaiboek. Demo om te laten zien: <a href="https://pewpatrol-demo.barfu.nl">pewpatrol-demo.barfu.nl</a> (demo/demo).</p></div>
+</div>
+<div class="kaart" style="margin-top:14px">
+  <h3>Hoe het in elkaar zit</h3>
+  <div class="schema">
+    <div class="blok"><b>📱 Telefoons</b>ATAK / iTAK · Mumla<br>4G op het veld</div>
+    <div class="pijl">➜</div>
+    <div class="blok"><b>🌍 pewpatrol.nl</b>publieke ingang<br>(Hetzner, alleen doorsturen)</div>
+    <div class="pijl">➜</div>
+    <div class="blok"><b>🖥 PewPatrol-server</b>één programma: TAK, web, spraak,<br>kaarten, team (thuisserver)</div>
+  </div>
+  <p class="klein" style="margin-top:10px">Later kan er ook een <b>veldkoffer</b> bij: een klein kastje op het veld met een eigen wifi-hotspot, ontvanger en LoRa. Dat werkt ook zonder 4G en synchroniseert daarna met de server.</p>
+</div>
+</section>
+
+<section id="testen">
+<h2>Testlijst op locatie</h2>
+<p class="klein">Vink af wat gelukt is. Noteer wat niet lukte bij de afspraken onderaan.</p>
+<div class="kaart" style="padding:4px 6px" id="checks"></div>
+</section>
+
+<section id="ideeen">
+<h2>Ideeën: wat bouwen we?</h2>
+<p class="klein">Moeite: <b>S</b> = een avond, <b>M</b> = een paar avonden, <b>L</b> = een project. 🔧 = er is hardware nodig.</p>
+<div id="groepen"></div>
+</section>
+
+<section id="vragen">
+<h2>Gespreksvragen</h2>
+<div class="raster">
+  <div class="kaart"><h3>🎯 Op het veld</h3><ul class="vragen">
+    <li>Wat ging er bij de laatste skirm mis met de communicatie of de overzicht? Begin daar.</li>
+    <li>Telefoon in een borsthouder, arm of tas? Hoe vaak kijk je er echt op?</li>
+    <li>Willen we het ook voor de andere spelers op een open skirm, of alleen voor ons team?</li>
+    <li>Mag de commandopost "vals spelen" (alles zien), of alleen als spelleider?</li></ul></div>
+  <div class="kaart"><h3>🔊 Communicatie</h3><ul class="vragen">
+    <li>Mumble via 4G óf PMR-portofoons, of allebei? Wie heeft wat?</li>
+    <li>Push-to-talk: bluetooth-knop (± €15) of de volumeknop?</li>
+    <li>Wil een teamleider apart kunnen praten met HQ?</li></ul></div>
+  <div class="kaart"><h3>🔒 Privacy en afspraken</h3><ul class="vragen">
+    <li>Wie ziet onze posities (alleen tijdens het spel, en hoe lang bewaren we sporen)?</li>
+    <li>De openbare kaart met vertraging: wel of niet aan?</li>
+    <li>Wie zijn de beheerders; sterke wachtwoorden en wie koppelt nieuwe leden?</li></ul></div>
+  <div class="kaart"><h3>💶 Hardware en budget</h3><ul class="vragen">
+    <li>SDR-ontvanger voor PMR (± €40), Meshtastic-nodes (± €40 per stuk), powerbanks.</li>
+    <li>Veldkoffer met Raspberry Pi of Flipper One: wie wil daar tijd in steken?</li>
+    <li>Delen we kosten via een pot, of betaalt ieder zijn eigen spullen?</li></ul></div>
+</div>
+</section>
+
+<section id="afspraken">
+<h2>Afspraken en notities</h2>
+<p class="klein">Wordt op deze telefoon bewaard en gaat mee in het bericht voor de groep.</p>
+<textarea id="notities" placeholder="Bijv.: volgende skirm 9-1 B&A, Ian test iTAK, Hennie zoekt PTT-knop, top 3: …"></textarea>
+</section>
+</main>
+
+<div class="balk">
+  <span class="tel" id="tel"></span>
+  <button class="knop hoofd" id="wa">📲 Naar WhatsApp</button>
+  <button class="knop" id="kopie">📋 Kopiëren</button>
+  <button class="knop print" onclick="window.print()">🖨 Afdrukken</button>
+</div>
+<div id="melding"></div>
+
+<script>
+const CHECKS = [
+  ["ATAK: telefoon koppelen via de link of QR", "App → Mijn account → 📱 Telefoon koppelen → ATAK-pakket. Het wolkje wordt groen."],
+  ["iPhone: iTAK koppelen", "Zelfde plek → iTAK-pakket. Werkt de certificaatvraag?"],
+  ["Elkaar zien op de kaart (ATAK) en in de webapp", "Bewegen: hoe snel volgt de stip, ook in het bos?"],
+  ["Bericht en marker van de commandopost ontvangen", "Webapp → 📣 Commandopost → bericht naar Blauw, en een marker."],
+  ["Kaartpakket downloaden en offline gebruiken", "ATAK → Data Package Manager → kaart van een veld. Vliegtuigmodus aan: zie je de luchtfoto nog?"],
+  ["Mumla/Mumble: praten in het teamkanaal", "App → 🎧 Spraak → Openen in Mumla. Push-to-talk aan. Verstaanbaar via 4G?"],
+  ["Bereik en vertraging op deze plek", "Hoeveel balkjes 4G? Merk je vertraging bij spraak en posities?"],
+  ["Batterij: 1 uur ATAK en Mumble aan", "Hoeveel procent kost het? Is een powerbank nodig?"],
+  ["WhatsApp-link van de datumprikker", "Link openen, op je naam tikken, een datum kiezen."],
+  ["Noodmelding (911) proberen en weer uitzetten", "Komt hij bij iedereen aan, en in de webapp?"],
+];
+const GROEPEN = [
+  ["🎯 Op het veld (spel)", [
+    ["mist", "Mist van de oorlog", "Elk team ziet alleen zijn eigen team; de commandopost ziet alles. Nodig zodra beide teams pewpatrol gebruiken.", "M"],
+    ["doelen", "Spelleiding en doelen", "Vlaggen, bommen en capture points op de kaart, met de status per team, een scorebord en een missietimer. Meldingen in ATAK en Mumble.", "L"],
+    ["hit", "Hit en respawn", "Met één tik meld je 'hit': je stip wordt grijs en er loopt een respawn-timer. De teamleider ziet wie er nog speelt.", "M"],
+    ["grens", "Waarschuwingen bij de veldgrens", "Melding bij buiten het veld, in de vijandelijke spawn of in de safe zone. Ook als iemand stilvalt (lege batterij, geen bereik).", "M"],
+    ["aar", "Terugkijken na de skirm", "De dag afspelen met posities en spraak op een tijdlijn, en een heatmap. Ideaal om van te leren.", "L"],
+    ["briefing", "Briefingpakket per skirm", "Eén knop: kaart, doelen, spawns, regels en kanalen naar de telefoons van het team.", "S"],
+  ]],
+  ["🔊 Communicatie", [
+    ["fluister", "HQ praat met de teamleiders", "In Mumble rechtstreeks naar alle teamleiders, zonder dat het hele team het hoort.", "S"],
+    ["ptt", "Push-to-talk in de webapp", "De commandopost praat vanaf de laptop, zonder aparte telefoon.", "M"],
+    ["tts", "Gesproken meldingen", "Bijvoorbeeld \"nog 10 minuten\" of \"doel Bravo ingenomen door Rood\", in Mumble.", "M"],
+    ["atakmumble", "Praten vanuit ATAK", "De ATAK-Mumble-plugin testen: spraak zonder van app te wisselen.", "S"],
+    ["pmr", "PMR meeluisteren op het veld 🔧", "SDR-ontvanger bij de commandopost: alle portofoonkanalen live en opgenomen, ook via Mumble.", "M"],
+    ["mesh", "Meshtastic voor plekken zonder bereik 🔧", "Kleine LoRa-trackers sturen posities en korte berichten zonder 4G.", "M"],
+  ]],
+  ["📅 Team", [
+    ["ical", "Skirms in je agenda", "Bevestigde skirms automatisch in Google- of Apple-agenda (iCal-feed).", "S"],
+    ["uitrusting", "Uitrusting en chrono", "Per speler de replica's met joule, naast de limiet van het veld. En wie wat meeneemt.", "M"],
+    ["prikbord", "Prikbord met melding", "Berichten aan het team, met 'alert iedereen' via ATAK, WhatsApp of e-mail.", "M"],
+    ["pot", "Pot: kosten delen", "Entree, BB's en benzine eerlijk verdelen: wie betaalt wie.", "M"],
+    ["leden", "Ledenpagina", "Callsign, rol, team en foto op de teamsite, automatisch uit de app.", "S"],
+    ["fotos", "Foto's en verslag per skirm", "Na afloop foto's uploaden, met een kort verslag en de kaart van die dag.", "M"],
+  ]],
+  ["🧰 Techniek en hardware", [
+    ["koffer", "Veldkoffer 🔧", "Raspberry Pi of Flipper One met een eigen hotspot, SDR en LoRa, en een 5G-verbinding met de server. Werkt ook zonder 4G.", "L"],
+    ["profielen", "Nieuwe telefoon meteen goed", "Kaartlagen en instellingen gaan automatisch naar een nieuw gekoppelde telefoon.", "M"],
+    ["missies", "Gedeelde missies in ATAK", "Data Sync: één missie met kaart, markers en bestanden die iedereen live bijwerkt.", "L"],
+    ["video", "Video naar de commandopost 🔧", "Beeld van een drone of bodycam live in de webapp.", "L"],
+  ]],
+];
+const KEUZES = [["eerst", "🔥 eerst"], ["later", "👍 later"], ["twijfel", "🤔 twijfel"], ["niet", "✖ niet"]];
+const S = JSON.parse(localStorage.getItem("pp_sessie") || "{}"); S.k = S.k || {}; S.c = S.c || {};
+const bewaar = () => localStorage.setItem("pp_sessie", JSON.stringify(S));
+function el(t, a, ...k) { const e = document.createElement(t); Object.assign(e, a || {}); k.forEach(c => e.append(c)); return e; }
+
+const checks = document.getElementById("checks");
+CHECKS.forEach(([t, uitleg], i) => {
+  const cb = el("input", { type: "checkbox", checked: !!S.c[i] });
+  const lab = el("label", { className: "check" + (S.c[i] ? " klaar" : "") }, cb, el("span", {}, t, el("small", {}, uitleg)));
+  cb.addEventListener("change", () => { S.c[i] = cb.checked; lab.classList.toggle("klaar", cb.checked); bewaar(); teller(); });
+  checks.append(lab);
+});
+
+const groepen = document.getElementById("groepen");
+GROEPEN.forEach(([naam, ideeen]) => {
+  groepen.append(el("h3", { style: "margin:22px 0 10px;font-size:19px" }, naam));
+  const r = el("div", { className: "raster" });
+  ideeen.forEach(([id, titel, uitleg, moeite]) => {
+    const kaart = el("div", { className: "kaart idee" });
+    const kn = el("div", { className: "keuze" });
+    KEUZES.forEach(([k, t]) => {
+      const b = el("button", { textContent: t });
+      b.dataset.k = k;
+      b.addEventListener("click", () => { S.k[id] = S.k[id] === k ? undefined : k; bewaar(); zet(); teller(); });
+      kn.append(b);
+    });
+    const zet = () => { kn.querySelectorAll("button").forEach(b => b.classList.toggle("aan", b.dataset.k === S.k[id])); kaart.className = "kaart idee" + (S.k[id] ? " k-" + S.k[id] : ""); };
+    kaart.append(el("div", { className: "kop" }, el("h3", {}, titel), el("span", { className: "moeite" }, "moeite " + moeite)), el("p", {}, uitleg), kn);
+    zet(); r.append(kaart);
+  });
+  groepen.append(r);
+});
+
+const notities = document.getElementById("notities");
+notities.value = S.n || "";
+notities.addEventListener("input", () => { S.n = notities.value; bewaar(); });
+
+function teller() {
+  const alle = GROEPEN.flatMap(g => g[1]);
+  const n = alle.filter(i => S.k[i[0]]).length, t = CHECKS.filter((_, i) => S.c[i]).length;
+  document.getElementById("tel").textContent = `${n}/${alle.length} ideeën gekozen · ${t}/${CHECKS.length} getest`;
+}
+teller();
+
+function samenvatting() {
+  const alle = GROEPEN.flatMap(g => g[1]);
+  let t = "*PewPatrol sparsessie: mijn keuzes*\n";
+  for (const [k, kop] of [["eerst", "🔥 Eerst"], ["later", "👍 Later"], ["twijfel", "🤔 Twijfel"], ["niet", "✖ Niet"]]) {
+    const l = alle.filter(i => S.k[i[0]] === k).map(i => i[1]);
+    if (l.length) t += `\n${kop}: ${l.join(", ")}`;
+  }
+  const ok = CHECKS.filter((_, i) => S.c[i]).map(c => c[0]), nog = CHECKS.filter((_, i) => !S.c[i]).map(c => c[0]);
+  t += `\n\n✅ Getest (${ok.length}/${CHECKS.length})`;
+  if (nog.length && ok.length) t += `\n⏳ Nog niet: ${nog.join("; ")}`;
+  if ((S.n || "").trim()) t += `\n\n📝 ${S.n.trim()}`;
+  return t + "\n\n" + location.href.split("#")[0];
+}
+function melding(t) { const m = document.getElementById("melding"); m.textContent = t; m.style.display = "block"; setTimeout(() => m.style.display = "none", 1800); }
+document.getElementById("wa").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(samenvatting()), "_blank");
+document.getElementById("kopie").onclick = async () => {
+  try { await navigator.clipboard.writeText(samenvatting()); melding("gekopieerd"); }
+  catch { prompt("Kopieer:", samenvatting()); }
+};
+</script>
+</body>
+</html>
