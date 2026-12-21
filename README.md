@@ -46,6 +46,11 @@ De echte server: **https://app.pewpatrol.nl** (teamsite https://pewpatrol.nl, TA
   Zie [docs/TEAM.md](docs/TEAM.md).
 - **Spraak (ingebouwde Mumble-server)**: Mumla/Mumble loggen in met het PewPatrol-account; kanalen per team, een
   commandopost-kanaal en de PMR446-kanalen live mee te luisteren (Opus). Zie [docs/SPRAAK.md](docs/SPRAAK.md).
+- **Video**: drones en bodycams live (RTMP/RTSP in, WebRTC in de webapp, RTSP voor ATAK) via MediaMTX, met de
+  pewpatrol-accounts. Zie [docs/VIDEO.md](docs/VIDEO.md).
+- **Federatie**: een veldserver (bijv. Flipper One met hotspot, SDR, LoRa en 5G) koppelt zich met één WebSocket aan de
+  centrale server: kaart, chat, accounts, certificaten, spraak en video, met opsparen als 5G wegvalt. Zie
+  [docs/FEDERATIE.md](docs/FEDERATIE.md).
 - **Telefoon koppelen met QR of link**: eenmalige koppelcode (24 uur, 3×). QR voor ATAK en iTAK, een aparte
   pakketvorm voor iTAK, en een koppelpagina om naar de telefoon te sturen. Rekening gehouden met wat iOS anders doet
   (certificaatduur, p12-formaat, JSON bij inschrijven). Zie [docs/TELEFOONS.md](docs/TELEFOONS.md).
@@ -91,7 +96,7 @@ cargo run -p pewpatrol-ui -- http://127.0.0.1:8080               # webapp native
 | `crates/pewpatrol-api` | gedeelde types (instellingen en JSON-API) voor server en webapp |
 | `crates/pewpatrol-ui` | webapp (egui/eframe → wasm), wordt in de server ingebakken |
 | `kaarten/` | onderzoek airsoftvelden NL (VELDEN.md, GeoJSON, KML), ATAK-kaartbronnen (PDOK), veldkits (`velden/<veld>/`) |
-| `docs/` | [ARCHITECTUUR.md](docs/ARCHITECTUUR.md), [ROADMAP.md](docs/ROADMAP.md), [SCREENSHOTS.md](docs/SCREENSHOTS.md), [KAARTEN.md](docs/KAARTEN.md), [MESHTASTIC.md](docs/MESHTASTIC.md), [TELEFOONS.md](docs/TELEFOONS.md), [SPRAAK.md](docs/SPRAAK.md), [TEAM.md](docs/TEAM.md) |
+| `docs/` | [ARCHITECTUUR.md](docs/ARCHITECTUUR.md), [ROADMAP.md](docs/ROADMAP.md), [SCREENSHOTS.md](docs/SCREENSHOTS.md), [KAARTEN.md](docs/KAARTEN.md), [MESHTASTIC.md](docs/MESHTASTIC.md), [TELEFOONS.md](docs/TELEFOONS.md), [SPRAAK.md](docs/SPRAAK.md), [TEAM.md](docs/TEAM.md), [VIDEO.md](docs/VIDEO.md), [FEDERATIE.md](docs/FEDERATIE.md) |
 | `deploy/` | systemd-unit en voorbeeldconfig |
 | `scripts/` | `build.sh`, `rooktest.sh`, `demo.py` (gesimuleerde spelers en PMR-testsignaal) |
 
