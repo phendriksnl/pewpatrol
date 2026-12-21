@@ -11,6 +11,7 @@ mod cot;
 mod db;
 mod federatie;
 mod hub;
+mod ideeen;
 mod marti;
 mod mesh;
 mod mumble;

@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PewPatrol · ATAK voor airsoft: de handleiding</title>
+<meta property="og:title" content="ATAK voor airsoft: de handleiding van PewPatrol">
+<meta property="og:description" content="Van installeren tot tactiek op het veld: alles wat je als nieuwe speler moet weten over ATAK (en iTAK) bij PewPatrol.">
+<meta name="theme-color" content="#12161a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230f1a14' stroke='%23f2a541' stroke-width='3'/><circle cx='16' cy='16' r='4' fill='%23f2a541'/></svg>">
+<style>
+  :root { --bg:#12161a; --vlak:#1b2228; --vlak2:#232c33; --tekst:#e3e7ea; --zacht:#9aa6ae; --accent:#f2a541; --groen:#7fb069; --rood:#e5534b; --blauw:#4aa3df; --rand:#2e3a42; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--tekst); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
+  a { color: var(--accent); }
+  header.nav { position: sticky; top: 0; z-index: 10; background: rgba(18,22,26,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rand); }
+  .nav .binnen { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .logo { font-weight: 800; letter-spacing: .06em; font-size: 20px; color: var(--tekst); text-decoration: none; }
+  .logo span { color: var(--accent); }
+  .nav nav { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+  .nav nav a { color: var(--zacht); text-decoration: none; } .nav nav a:hover { color: var(--tekst); }
+  .opbouw { max-width: 1180px; margin: 0 auto; padding: 0 16px 80px; display: grid; grid-template-columns: 250px 1fr; gap: 34px; }
+  aside { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 80px); overflow: auto; padding-top: 34px; font-size: 14px; }
+  aside ol { list-style: none; padding: 0; margin: 0; counter-reset: h; }
+  aside li { counter-increment: h; }
+  aside a { display: block; color: var(--zacht); text-decoration: none; padding: 4px 8px; border-left: 2px solid var(--rand); }
+  aside a::before { content: counter(h) ". "; color: var(--accent); }
+  aside a:hover, aside a.hier { color: var(--tekst); border-left-color: var(--accent); background: var(--vlak); }
+  main { min-width: 0; }
+  section { padding: 34px 0 6px; scroll-margin-top: 56px; counter-increment: s; }
+  main { counter-reset: s; }
+  h1 { font-size: clamp(30px, 6vw, 50px); line-height: 1.1; margin: 34px 0 10px; }
+  h2 { font-size: 27px; margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
+  h2::before { content: counter(s); min-width: 34px; height: 34px; border-radius: 8px; background: var(--accent); color: #1a1205; font-size: 18px; display: grid; place-items: center; }
+  h3 { margin: 22px 0 8px; font-size: 19px; }
+  p, li { color: #cfd6db; }
+  .intro { color: var(--zacht); font-size: 19px; max-width: 760px; }
+  .raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .kaart { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 14px 16px; }
+  .kaart h3 { margin: 0 0 6px; font-size: 17px; }
+  .kaart p, .kaart li { color: var(--zacht); margin: 4px 0; font-size: 15px; }
+  .kaart ul { padding-left: 18px; margin: 4px 0 0; }
+  ol.stappen { list-style: none; padding: 0; counter-reset: st; display: grid; gap: 8px; }
+  ol.stappen > li { counter-increment: st; background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 12px 14px 12px 56px; position: relative; }
+  ol.stappen > li::before { content: counter(st); position: absolute; left: 13px; top: 12px; width: 30px; height: 30px; border-radius: 50%; background: var(--vlak2); border: 2px solid var(--accent); color: var(--accent); font-weight: 800; display: grid; place-items: center; font-size: 15px; }
+  ol.stappen b { color: var(--tekst); }
+  .tip, .let, .info { border-radius: 10px; padding: 11px 14px; margin: 12px 0; font-size: 16px; }
+  .tip { background: #1d2e1d; border: 1px solid #355a35; color: #cfe8c4; }
+  .let { background: #3b1f1f; border: 1px solid #6b3434; color: #f3cdc9; }
+  .info { background: #1e2a33; border: 1px solid #2f4b5e; color: #cfe3f1; }
+  .tip b, .let b, .info b { color: #fff; }
+  kbd, .knop { display: inline-block; background: var(--vlak2); border: 1px solid var(--rand); border-bottom-width: 2px; border-radius: 6px; padding: 0 7px; font: 600 14px/1.6 system-ui, sans-serif; color: var(--tekst); white-space: nowrap; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 8px 0; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rand); vertical-align: top; }
+  th { color: var(--accent); font-weight: 700; }
+  td:first-child { color: var(--tekst); font-weight: 600; white-space: nowrap; }
+  td { color: #cfd6db; }
+  .scherm { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 20px; align-items: start; }
+  .tel { background: #0c1013; border: 3px solid #333d44; border-radius: 26px; aspect-ratio: 9/17; position: relative; overflow: hidden;
+    background-image: linear-gradient(135deg, rgba(127,176,105,.18), rgba(18,22,26,.2)), repeating-linear-gradient(45deg, #1b261b 0 14px, #18221a 14px 28px); }
+  .tel .stip { position: absolute; transform: translate(-50%, -50%); font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 4px; color: #fff; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+  .tel .nr { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #1a1205; display: grid; place-items: center; font-size: 12px; font-weight: 800; text-shadow: none; flex: none; }
+  .legenda { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .legenda li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: start; }
+  .legenda .nr { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #1a1205; display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+  @media (max-width: 640px) { .scherm { grid-template-columns: 1fr; } .tel { max-width: 300px; margin: 0 auto; } }
+  .check { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-bottom: 1px solid var(--rand); cursor: pointer; background: var(--vlak); }
+  .check:first-child { border-radius: 10px 10px 0 0; } .check:last-child { border-bottom: 0; border-radius: 0 0 10px 10px; }
+  .check input { width: 22px; height: 22px; margin-top: 3px; flex: none; accent-color: var(--groen); }
+  .check small { display: block; color: var(--zacht); font-size: 14px; }
+  .check.klaar span { text-decoration: line-through; color: var(--zacht); }
+  .voortgang { height: 8px; background: var(--vlak2); border-radius: 99px; overflow: hidden; margin: 8px 0 12px; }
+  .voortgang div { height: 100%; background: var(--groen); width: 0; transition: width .3s; }
+  details { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+  details summary { cursor: pointer; font-weight: 600; color: var(--tekst); }
+  details p, details li { font-size: 15px; }
+  .print { float: right; font: inherit; font-size: 14px; background: var(--vlak2); color: var(--tekst); border: 1px solid var(--rand); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .spiek td:first-child { width: 38%; }
+  dl.woorden { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+  dl.woorden dt { font-weight: 700; color: var(--accent); }
+  dl.woorden dd { margin: 0; color: #cfd6db; }
+  footer { color: var(--zacht); font-size: 13px; text-align: center; padding: 30px 0; }
+  @media (max-width: 900px) { h2 { font-size: 22px; } header.nav { position: static; } section { scroll-margin-top: 8px; } .opbouw { grid-template-columns: 1fr; } aside { position: static; max-height: none; padding-top: 10px; } aside ol { columns: 2; } }
+  @media print {
+    body { background: #fff; color: #000; font-size: 12px; }
+    header.nav, aside, .print, footer, section:not(#spiekbrief) , h1, .intro { display: none !important; }
+    .opbouw { display: block; padding: 0; }
+    #spiekbrief { padding: 0; } #spiekbrief h2::before { display: none; }
+    th { color: #000; } td, td:first-child { color: #000; border-color: #999; }
+  }
+</style>
+</head>
+<body>
+<header class="nav"><div class="binnen">
+  <a class="logo" href="/">PEW<span>PATROL</span></a>
+  <nav><a href="#klaar">Checklist</a><a href="#spiekbrief">Spiekbrief</a><a href="/atak-overzicht.html">Plugins &amp; ideeën</a><a href="/sessie.html">Sessie</a><a href="https://app.pewpatrol.nl">Webapp</a></nav>
+</div></header>
+<div class="opbouw">
+<aside><ol id="inhoud"></ol></aside>
+<main>
+<h1>ATAK voor airsoft</h1>
+<p class="intro">De handleiding van PewPatrol voor nieuwe spelers. Na het lezen heb je ATAK (of iTAK) op je telefoon, zie je je team op de kaart,
+zet je een vijand op de kaart in drie tikken en weet je hoe je het op het veld gebruikt zonder dat het je spel in de weg zit.</p>
+<div class="info"><b>Kort:</b> installeer ATAK-CIV → koppel via de webapp (Mijn account → 📱 Telefoon koppelen) → callsign en teamkleur instellen →
+kaartpakket van het veld downloaden → Mumla erbij voor spraak. Vijf minuten werk, liefst thuis op wifi.</div>
+
+<section id="wat">
+  <h2>Wat is ATAK, en wat heb je eraan?</h2>
+  <p><b>ATAK</b> (Android Team Awareness Kit) is een kaart-app die oorspronkelijk voor het leger is gemaakt, en nu gratis voor iedereen is
+  (<i>ATAK-CIV</i>). Iedereen in het team stuurt zijn positie naar onze eigen server, en je ziet elkaar live op een luchtfoto van het veld.
+  Voor iPhone bestaat <b>iTAK</b>: grotendeels hetzelfde, iets eenvoudiger.</p>
+  <div class="raster">
+    <div class="kaart"><h3>🗺 Waar is mijn team?</h3><p>Iedereen als stip op de luchtfoto, met naam en teamkleur. Geen "waar zit je?" meer over de portofoon.</p></div>
+    <div class="kaart"><h3>📍 Vijand gezien</h3><p>Drie tikken en er staat een rode marker op de kaart, bij iedereen. Met afstand en richting.</p></div>
+    <div class="kaart"><h3>💬 Stil communiceren</h3><p>Chat naar je team of één speler, zonder te schreeuwen of het kanaal te blokkeren.</p></div>
+    <div class="kaart"><h3>📡 Commandopost</h3><p>HQ (de laptop van de teamleider of iemand thuis) ziet alles en stuurt doelen en berichten.</p></div>
+    <div class="kaart"><h3>📴 Offline kaarten</h3><p>Het kaartpakket van het veld staat op je telefoon, ook zonder bereik in het bos.</p></div>
+    <div class="kaart"><h3>🎧 Plus spraak en video</h3><p>Met Mumla praat je via 4G in je teamkanaal, en de commandopost kan meekijken met een drone.</p></div>
+  </div>
+  <div class="tip"><b>Waarom onze eigen server?</b> Alleen PewPatrol-leden kunnen verbinden (met een persoonlijk certificaat), we bepalen zelf wie wat
+  ziet, en alles werkt ook in de webapp op <a href="https://app.pewpatrol.nl">app.pewpatrol.nl</a>.</div>
+</section>
+
+<section id="nodig">
+  <h2>Wat heb je nodig?</h2>
+  <div class="raster">
+    <div class="kaart"><h3>📱 Telefoon</h3><ul><li>Android 8 of nieuwer (ATAK), of een iPhone (iTAK)</li><li>GPS, 4G en een beetje ruimte (± 1 GB met kaarten)</li><li>Een oude telefoon zonder simkaart werkt ook, via de hotspot van een teamgenoot</li></ul></div>
+    <div class="kaart"><h3>👤 PewPatrol-account</h3><ul><li>Vraag Patrick of Ian om een account</li><li>Je gebruikersnaam wordt je callsign</li><li>Inloggen op <a href="https://app.pewpatrol.nl">app.pewpatrol.nl</a></li></ul></div>
+    <div class="kaart"><h3>🔋 Stroom</h3><ul><li>Powerbank (10.000 mAh is genoeg voor een dag)</li><li>Korte kabel die niet aan takken blijft haken</li></ul></div>
+    <div class="kaart"><h3>🦺 Houder</h3><ul><li>Borst- of plate-carrier-houder (MOLLE) of een armband</li><li>Klapbare hoes beschermt tegen BB's</li><li>Hoesje met koord tegen verliezen</li></ul></div>
+    <div class="kaart"><h3>🎧 Voor spraak</h3><ul><li>Mumla (Android) of Mumble (iPhone)</li><li>Oortje of headset, eventueel een Bluetooth-PTT-knop</li></ul></div>
+  </div>
+</section>
+
+<section id="installeren">
+  <h2>Installeren en koppelen</h2>
+  <p>Doe dit thuis op wifi, niet op de parkeerplaats van het veld.</p>
+  <h3>Android (ATAK)</h3>
+  <ol class="stappen">
+    <li><b>Installeer ATAK-CIV</b> uit de Play Store (van <i>TAK Product Center</i>). Open hem één keer.</li>
+    <li><b>Geef de rechten:</b> locatie <b>"Altijd toestaan"</b> (anders verdwijn je van de kaart zodra je scherm uit gaat), opslag, camera en microfoon.</li>
+    <li><b>Zet batterijbesparing uit voor ATAK:</b> Instellingen → Apps → ATAK → Batterij → <i>Onbeperkt</i> (Samsung: ook uit "Apps in slaapstand" halen). Doe hetzelfde voor Mumla.</li>
+    <li><b>Koppel met de server:</b> log op je telefoon in op <a href="https://app.pewpatrol.nl">app.pewpatrol.nl</a> → <span class="knop">👤 Mijn account</span> → <span class="knop">📱 Telefoon koppelen</span> → <span class="knop">ATAK-pakket</span>.
+      Open het gedownloade bestand met ATAK. Op een laptop kun je ook de QR-code scannen in ATAK of de koppellink naar je telefoon sturen.</li>
+    <li><b>Controleer:</b> rechtsonder op de kaart staat een <b>wolkje</b>. Groen = verbonden met PewPatrol. Rood of doorgestreept: zie <a href="#problemen">problemen oplossen</a>.</li>
+    <li><b>Stel je profiel in</b> (≡ → Instellingen, of bij de eerste start): <b>callsign</b> (je naam), <b>teamkleur</b> en <b>rol</b>. Zie <a href="#instellingen">aanbevolen instellingen</a>.</li>
+  </ol>
+  <h3>iPhone (iTAK)</h3>
+  <ol class="stappen">
+    <li>Installeer <b>iTAK</b> uit de App Store.</li>
+    <li>Ga in Safari naar <a href="https://app.pewpatrol.nl">app.pewpatrol.nl</a> → <span class="knop">👤 Mijn account</span> → <span class="knop">📱 Telefoon koppelen</span> → <span class="knop">iTAK-pakket</span>, en open het in iTAK (via "Deel" → iTAK).</li>
+    <li>Locatie op <b>"Altijd"</b> en "Nauwkeurige locatie" aan. Controleer dat de server groen is in iTAK (Instellingen → Servers).</li>
+  </ol>
+  <div class="info"><b>iTAK of ATAK?</b> Allebei verbinden met onze server en zien elkaar. iTAK heeft minder tools en kan geen plugins laden. Voor de basis (kaart, markers, chat) maakt het niet uit.</div>
+  <div class="let"><b>De koppellink is persoonlijk.</b> Hij werkt maximaal 24 uur en 3 keer. Stuur hem niet door: met het pakket ben jij het op de kaart.</div>
+</section>
+
+<section id="scherm">
+  <h2>Het scherm in één minuut</h2>
+  <div class="scherm">
+    <div class="tel" aria-hidden="true">
+      <span class="stip" style="left:50%;top:56%"><span class="nr">1</span>▲</span>
+      <span class="stip" style="left:30%;top:40%"><span class="nr">2</span><span style="color:#4aa3df">●</span> ian</span>
+      <span class="stip" style="left:70%;top:30%"><span class="nr">3</span><span style="color:#e5534b">◆</span> vijand</span>
+      <span class="stip" style="left:86%;top:5%"><span class="nr">4</span>≡</span>
+      <span class="stip" style="left:12%;top:5%"><span class="nr">5</span>⊕</span>
+      <span class="stip" style="left:86%;top:93%"><span class="nr">6</span>☁</span>
+      <span class="stip" style="left:38%;top:94%"><span class="nr">7</span>31U FU 123 456</span>
+      <span class="stip" style="left:12%;top:80%"><span class="nr">8</span>✎</span>
+    </div>
+    <ul class="legenda">
+      <li><span class="nr">1</span><span><b>Jij</b>: de pijl wijst de kant op die je loopt of kijkt.</span></li>
+      <li><span class="nr">2</span><span><b>Teamgenoten</b>: rondje in hun teamkleur, met callsign. Grijs of een uitroepteken = al even geen positie (oud).</span></li>
+      <li><span class="nr">3</span><span><b>Markers</b>: rood = vijand, blauw/groen = vriend, geel = onbekend. Tik erop voor het rondmenu.</span></li>
+      <li><span class="nr">4</span><span><b>Menu ≡</b> (rechtsboven): alle tools, zoals Chat, Kaarten, Afstand en richting, Noodmelding, Data Packages en Instellingen.</span></li>
+      <li><span class="nr">5</span><span><b>Kompas en vergrendelen</b>: tik om te wisselen tussen noord boven, kaart meedraaien en jezelf in het midden houden.</span></li>
+      <li><span class="nr">6</span><span><b>Wolkje</b>: verbinding met de PewPatrol-server (groen = goed).</span></li>
+      <li><span class="nr">7</span><span><b>Coördinaten</b> van het midden of je vinger. Tik om het formaat te wisselen (MGRS, graden).</span></li>
+      <li><span class="nr">8</span><span><b>Werkbalk</b>: tekenen, punten zetten en meten (je kunt hem zelf indelen).</span></li>
+    </ul>
+  </div>
+  <div class="tip"><b>Gebaren:</b> knijpen = zoomen, met twee vingers draaien = kaart draaien, twee vingers omhoog schuiven = 3D-kanteling (en terug).
+  Lang drukken op de kaart = opties voor die plek.</div>
+</section>
+
+<section id="kaarten">
+  <h2>Kaarten en het kaartpakket van het veld</h2>
+  <p>ATAK laat standaard een simpele wereldkaart zien. Voor airsoft wil je een <b>scherpe luchtfoto</b> en de <b>veldkaart</b>. Die maken we per veld klaar.</p>
+  <h3>Kaartpakket downloaden (offline)</h3>
+  <ol class="stappen">
+    <li>Thuis op wifi: ≡ → <b>Data Package</b> (of de webapp stuurt hem naar je telefoon via <span class="knop">naar alle telefoons</span>).</li>
+    <li>Kies het pakket van het veld waar we spelen, bijvoorbeeld <i>Balls &amp; Arrows Lelystad</i>, en download.</li>
+    <li>In het pakket: luchtfoto (PDOK, 8 cm per pixel), de geprinte veldkaart als laag eroverheen, en de spawns en objecten.</li>
+    <li>Controleer offline: zet vliegtuigmodus aan en kijk of je de luchtfoto nog ziet.</li>
+  </ol>
+  <h3>Kaartlaag kiezen</h3>
+  <p>≡ → <b>Kaarten</b> (Maps): kies de luchtfoto van het pakket. De veldkaart staat als laag die je met de schuif doorzichtiger maakt (handig om
+  paden en gebouwen te vergelijken). Online kaarten (OpenStreetMap, PDOK) werken alleen met bereik.</p>
+  <div class="tip"><b>Tip:</b> de veldkaart van de organisatie is vaak niet op schaal. Wij hebben hem over de luchtfoto gelegd, dus de luchtfoto is leidend.</div>
+</section>
+
+<section id="basis">
+  <h2>De basis: dit gebruik je elke skirm</h2>
+  <div class="raster">
+    <div class="kaart"><h3>📍 Punt zetten</h3><ul><li>Open de <b>Point Dropper</b> (punt-icoon in de werkbalk, of ≡)</li><li>Kies het type: <span style="color:var(--rood)">vijand</span>, <span style="color:var(--blauw)">vriend</span>, <span style="color:#f2d27a">onbekend</span></li><li>Tik op de kaart: klaar, iedereen ziet hem</li><li>Tik op de marker → ✎ voor naam en opmerking</li></ul></div>
+    <div class="kaart"><h3>🎯 Rondmenu</h3><p>Tik op een marker of speler: rond menu met o.a. <b>info</b>, <b>navigeren</b>, <b>afstand en richting</b>, <b>delen</b>, <b>verwijderen</b>. Hier zit bijna alles.</p></div>
+    <div class="kaart"><h3>📏 Afstand en richting</h3><p>≡ → <b>R&amp;B Line</b> (Range &amp; Bearing): tik twee punten. Je ziet meters en de kompasrichting. Perfect voor "vijand op 60 meter, richting 230".</p></div>
+    <div class="kaart"><h3>🧭 Navigeren</h3><p>Rondmenu van een marker → <b>Bloodhound</b> (navigeren): een lijn van jou naar het punt, met afstand en richting die meelopen. Ideaal voor rally points.</p></div>
+    <div class="kaart"><h3>✏ Tekenen</h3><p>≡ → <b>Drawing Tools</b>: lijn, cirkel, rechthoek, vrije vorm. Gebruik het voor een aanvalsroute, de zone van een doel of een afgesloten gebied.</p></div>
+    <div class="kaart"><h3>💬 Chat</h3><p>≡ → <b>Chat</b>: <i>All Chat Rooms</i> = iedereen, je teamkleur = alleen je team, of tik een speler aan voor privé. Berichten van HQ komen hier ook binnen.</p></div>
+    <div class="kaart"><h3>📸 Foto delen</h3><p>Rondmenu van een marker → camera: foto koppelen aan het punt (bijvoorbeeld een bunker of de opstelling van de vijand). Gaat mee naar iedereen.</p></div>
+    <div class="kaart"><h3>🚨 Noodmelding</h3><p>≡ → <b>Alert</b> (Emergency) → schuif om te activeren: iedereen en de commandopost krijgen een alarm met jouw positie. <b>Alleen</b> bij een echte blessure of nood. Daarna weer uitzetten.</p></div>
+  </div>
+  <div class="let"><b>Echte nood?</b> Bel 112 en roep "STOP, medic" volgens de regels van het veld. De noodmelding in ATAK helpt alleen om je te vinden.</div>
+</section>
+
+<section id="hq">
+  <h2>Samenwerken met de commandopost</h2>
+  <p>De commandopost (HQ) werkt in de webapp <a href="https://app.pewpatrol.nl">app.pewpatrol.nl</a>, op een laptop aan de rand van het veld of thuis.</p>
+  <ul>
+    <li><b>Berichten van HQ</b> komen binnen in de chat (iedereen, je team of alleen jij), met een geluidje.</li>
+    <li><b>Doelen en spawns</b> zet HQ als markers op de kaart. Tik erop voor de uitleg.</li>
+    <li><b>Kaartpakket naar iedereen</b>: HQ kan het pakket van het veld in één keer naar alle telefoons sturen. Je krijgt een melding; tik op importeren.</li>
+    <li><b>HQ ziet iedereen</b>: wie er nog speelt, waar je zit, en de sporen van het team (handig om na afloop terug te kijken).</li>
+  </ul>
+  <h3>Contactmelding: kort en duidelijk</h3>
+  <p>Zet eerst de marker, en zeg of typ dan kort:</p>
+  <table>
+    <tr><th>Wat</th><th>Voorbeeld</th></tr>
+    <tr><td>Wie meldt</td><td>"Hier Glenn"</td></tr>
+    <tr><td>Hoeveel</td><td>"drie man"</td></tr>
+    <tr><td>Waar</td><td>"bij de rode marker, 60 meter, richting 230" of "bij gebouw B4"</td></tr>
+    <tr><td>Wat doen ze</td><td>"komen onze kant op langs het pad"</td></tr>
+    <tr><td>Wat doe jij</td><td>"ik blijf hier en houd ze vast"</td></tr>
+  </table>
+</section>
+
+<section id="spraak">
+  <h2>Spraak met Mumla (en de portofoons)</h2>
+  <p>ATAK doet geen spraak. Daarvoor draait PewPatrol een eigen spraakserver (Mumble). Op Android gebruik je <b>Mumla</b>, op iPhone <b>Mumble</b>.</p>
+  <ol class="stappen">
+    <li>Installeer Mumla (Play Store of F-Droid).</li>
+    <li>Webapp → <span class="knop">🎧 Spraak</span> → <span class="knop">Openen in Mumla</span>: de server en je naam staan er dan meteen goed in. Log in met je PewPatrol-wachtwoord.</li>
+    <li>Kies je kanaal: <b>Team Blauw</b>/<b>Team Rood</b>, <b>Commandopost</b> (teamleiders en HQ) of <b>Algemeen</b>.</li>
+    <li>Zet <b>push-to-talk</b> aan (Instellingen → Audio), zodat je niet per ongeluk alles uitzendt. Een Bluetooth-PTT-knop op je vest is ideaal.</li>
+  </ol>
+  <div class="info"><b>PMR-kanalen:</b> in Mumble hoor je ook de portofoonkanalen (PMR446) live mee, via de ontvanger van PewPatrol. Wie in kanaal
+  <i>PMR 3</i> praat, wordt op de portofoon uitgezonden. Gebruik dat alleen als dat afgesproken is.</div>
+  <div class="tip"><b>Tip:</b> Mumla en ATAK draaien prima tegelijk. Zet in Mumla "verbinding houden op de achtergrond" aan, dan kun je gewoon naar de kaart.</div>
+</section>
+
+<section id="video">
+  <h2>Video bekijken (drone en bodycam)</h2>
+  <p>Streamt iemand met een drone of bodycam naar PewPatrol, dan kun je meekijken:</p>
+  <ul>
+    <li><b>In de webapp</b>: <span class="knop">🎥 Video</span> → <span class="knop">▶ bekijken</span>. Werkt het makkelijkst.</li>
+    <li><b>In ATAK</b>: kopieer de RTSP-link uit de webapp (<span class="knop">🎥 Video</span>) en voeg hem toe in ≡ → <b>Video Player</b> → +.</li>
+    <li><b>Zelf streamen</b>: met DJI Fly, Larix of OBS naar <code>rtmp://pewpatrol.nl:1935/&lt;naam&gt;</code> met je eigen login. Vraag het even na.</li>
+  </ul>
+</section>
+
+<section id="plugins">
+  <h2>Plugins</h2>
+  <p>ATAK kan uitgebreid worden met plugins, bijvoorbeeld voor Meshtastic (LoRa-radio's zonder 4G) of extra spraak. PewPatrol heeft een eigen
+  <b>plugin-updateserver</b>: plugins die wij goedkeuren, biedt ATAK je vanzelf aan en houdt hij up-to-date.</p>
+  <ul>
+    <li>Ben je gekoppeld met het pakket van PewPatrol, dan staat de updateserver al goed. Anders: ≡ → <b>Plugins</b> → ⚙ → <i>Update Server</i> aan, URL <code>https://pewpatrol.nl:8443/api/packages</code>.</li>
+    <li>De Play Store-versie van ATAK laadt alleen plugins die door TAK.gov ondertekend zijn. Installeer dus geen losse APK's van internet.</li>
+    <li>iTAK kent geen plugins.</li>
+  </ul>
+  <p>Benieuwd wat er allemaal bestaat? Zie het <a href="/atak-overzicht.html">overzicht van plugins en ideeën</a>.</p>
+</section>
+
+<section id="instellingen">
+  <h2>Aanbevolen instellingen</h2>
+  <table>
+    <tr><th>Instelling</th><th>Waarde</th><th>Waarom</th></tr>
+    <tr><td>Callsign</td><td>je PewPatrol-naam</td><td>Dan weet iedereen wie je bent, ook in Mumble.</td></tr>
+    <tr><td>Teamkleur</td><td>de kleur van je team die dag (meestal <span style="color:var(--blauw)">Blauw</span>)</td><td>Je stip krijgt die kleur en je hoort in de juiste teamchat.</td></tr>
+    <tr><td>Rol</td><td>Team Member; teamleider: Team Lead; commandopost: HQ</td><td>Zichtbaar als icoon. Verder: Medic, Sniper, RTO (radioman).</td></tr>
+    <tr><td>Eenheden</td><td>meters, kompas in graden</td><td>≡ → Instellingen → Display/Units.</td></tr>
+    <tr><td>Coördinaten</td><td>MGRS (standaard) of graden</td><td>MGRS is kort en makkelijk om door te geven.</td></tr>
+    <tr><td>Positie versturen</td><td>Dynamisch (standaard)</td><td>Vaker als je beweegt, minder als je stilstaat: spaart batterij.</td></tr>
+    <tr><td>Scherm</td><td>helderheid laag, nachtmodus bij schemer</td><td>Een fel scherm verraadt je in het bos en vreet stroom.</td></tr>
+    <tr><td>Batterijbesparing</td><td>uit voor ATAK en Mumla</td><td>Anders stopt Android ze en verdwijn je van de kaart.</td></tr>
+  </table>
+</section>
+
+<section id="batterij">
+  <h2>Batterij en hardware</h2>
+  <div class="raster">
+    <div class="kaart"><h3>🔋 Hoe lang houdt het?</h3><p>ATAK + GPS + 4G + Mumla: reken op 3-5 uur met het scherm vaak aan. Met een powerbank kom je de dag door.</p></div>
+    <div class="kaart"><h3>💡 Zuinig spelen</h3><ul><li>Scherm uit als je hem niet nodig hebt (ATAK blijft je positie sturen)</li><li>Helderheid laag</li><li>Geen andere apps op de achtergrond</li></ul></div>
+    <div class="kaart"><h3>🦺 Montage</h3><p>Een kantelbare houder op je borst werkt het best: even omlaag kijken zonder je replica los te laten. Zet de telefoon vast met een koord.</p></div>
+    <div class="kaart"><h3>🛡 Bescherming</h3><p>Een BB op je scherm is een gebroken scherm. Hoes met klep of screenprotector van gehard glas.</p></div>
+  </div>
+</section>
+
+<section id="etiquette">
+  <h2>Op het veld: spelregels en etiquette</h2>
+  <ul>
+    <li><b>Kijk om je heen, niet naar je scherm.</b> ATAK is voor rustige momenten: verplaatsen, plannen, melden. Niet tijdens een vuurgevecht.</li>
+    <li><b>Volg de regels van het veld.</b> Sommige velden of evenementen beperken telefoons of communicatie: vraag het bij de briefing.</li>
+    <li><b>Eerlijk spelen.</b> We zien alleen ons eigen team. Zie je toch posities van de tegenpartij (bijvoorbeeld als beide teams pewpatrol gebruiken), dan gebruik je die niet.</li>
+    <li><b>Privacy:</b> ATAK stuurt je positie zodra hij aanstaat. Zet hem pas aan op het veld en sluit hem af als je naar huis gaat (≡ → Afsluiten).</li>
+    <li><b>Hit is hit.</b> Ben je geraakt, loop dan eerst netjes naar de respawn en pak daarna pas je telefoon.</li>
+    <li><b>Portofoon en PMR:</b> PMR446 is vrij, met maximaal 0,5 W. Iedereen kan meeluisteren, dus geen namen of plannen over de portofoon: gebruik de codenamen van de kaart.</li>
+  </ul>
+</section>
+
+<section id="tactiek">
+  <h2>Tactiek: zo gebruiken we het</h2>
+  <div class="raster">
+    <div class="kaart"><h3>Voor de skirm</h3><ul><li>Kaartpakket laden en checken</li><li>HQ zet spawns, doelen en een rally point op de kaart</li><li>Teams en kanalen afspreken in Mumble</li></ul></div>
+    <div class="kaart"><h3>Verplaatsen</h3><ul><li>Teamleider tekent de route</li><li>Iedereen ziet waar de rest loopt: niemand raakt de groep kwijt</li><li>Gebruik Bloodhound naar het rally point</li></ul></div>
+    <div class="kaart"><h3>Contact</h3><ul><li>Eerst dekking, dan de marker</li><li>Kort melden (wie, hoeveel, waar, wat)</li><li>Teamleider stuurt de flank op basis van de kaart</li></ul></div>
+    <div class="kaart"><h3>Doelen</h3><ul><li>HQ meldt "doel Bravo bezet" in de chat en verplaatst de marker</li><li>Gebruik zones (tekenen) voor wat we vasthouden</li></ul></div>
+    <div class="kaart"><h3>Na de skirm</h3><ul><li>De sporen van iedereen zijn terug te kijken in de webapp</li><li>Bespreek wat werkte en wat niet</li><li>Laat markers staan voor het verslag, of ruim ze op</li></ul></div>
+  </div>
+</section>
+
+<section id="problemen">
+  <h2>Problemen oplossen</h2>
+  <details><summary>Het wolkje is rood: geen verbinding</summary>
+    <ul><li>Heb je bereik? Mobiele data aan voor ATAK?</li><li>Wacht een minuut: ATAK probeert het vanzelf opnieuw.</li><li>≡ → Instellingen → Netwerk → Servers: staat <i>PewPatrol</i> aangevinkt?</li><li>Werkt het nog steeds niet: koppel opnieuw via de webapp (nieuw pakket), of vraag Patrick of Ian.</li></ul></details>
+  <details><summary>Ik zie mijn teamgenoten niet</summary>
+    <ul><li>Staat hun wolkje ook op groen? Hebben ze locatie "altijd"?</li><li>Grijze stip = oude positie: hun telefoon slaapt of heeft geen bereik.</li><li>Zelfde teamkleur gekozen? Je ziet je eigen team altijd; andere groepen afhankelijk van de instellingen van de server.</li></ul></details>
+  <details><summary>Ik verdwijn van de kaart als mijn scherm uit gaat</summary>
+    <p>Batterijbesparing staat nog aan, of locatie staat op "alleen tijdens gebruik". Zie stap 2 en 3 bij <a href="#installeren">installeren</a>.</p></details>
+  <details><summary>De kaart is wit of blokkerig</summary>
+    <p>Je gebruikt een online kaart zonder bereik. Kies de luchtfoto van het kaartpakket via ≡ → Kaarten, of download het pakket opnieuw thuis.</p></details>
+  <details><summary>Mijn positie springt alle kanten op</summary>
+    <p>GPS in het bos of tussen gebouwen is minder nauwkeurig. Zet "nauwkeurige locatie" aan, houd de telefoon niet diep in een zak, en geef hem bij de start een minuut om GPS te vinden.</p></details>
+  <details><summary>Certificaatfout of "SSL"-melding</summary>
+    <p>Je certificaat is verlopen of ingetrokken (bijvoorbeeld na een nieuwe telefoon). Koppel opnieuw via de webapp: je krijgt een nieuw pakket.</p></details>
+  <details><summary>Ik hoor niets in Mumla</summary>
+    <ul><li>Zit je in het juiste kanaal? Niet op "doof" (koptelefoon-icoon)?</li><li>Volume van de telefoon (media) omhoog.</li><li>Bluetooth-oortje: kies het als audio-uitgang in Mumla.</li></ul></details>
+</section>
+
+<section id="klaar">
+  <h2>Checklist: klaar voor je eerste skirm</h2>
+  <div class="voortgang"><div id="balk"></div></div>
+  <div id="checks"></div>
+</section>
+
+<section id="spiekbrief">
+  <h2>Spiekbrief <button class="print" onclick="print()">🖨 printen</button></h2>
+  <table class="spiek">
+    <tr><th>Ik wil …</th><th>Zo doe je het</th></tr>
+    <tr><td>Vijand op de kaart zetten</td><td>Point Dropper → rood → tik op de kaart</td></tr>
+    <tr><td>Afstand en richting weten</td><td>≡ → R&amp;B Line → tik twee punten</td></tr>
+    <tr><td>Naar een punt lopen</td><td>Tik op het punt → Bloodhound</td></tr>
+    <tr><td>Iets tekenen</td><td>≡ → Drawing Tools</td></tr>
+    <tr><td>Bericht aan team</td><td>≡ → Chat → je teamkleur</td></tr>
+    <tr><td>Privébericht</td><td>Tik op de speler → chat</td></tr>
+    <tr><td>Marker weghalen</td><td>Tik op de marker → 🗑</td></tr>
+    <tr><td>Andere kaart</td><td>≡ → Kaarten (Maps)</td></tr>
+    <tr><td>Kaartpakket laden</td><td>≡ → Data Package, of de melding van HQ → importeren</td></tr>
+    <tr><td>Kaart noord boven</td><td>Tik op het kompas linksboven</td></tr>
+    <tr><td>Video bekijken</td><td>Webapp → 🎥 Video, of ≡ → Video Player</td></tr>
+    <tr><td>Noodmelding</td><td>≡ → Alert → schuiven (en weer uit!)</td></tr>
+    <tr><td>Verbinding checken</td><td>Wolkje rechtsonder groen</td></tr>
+    <tr><td>Stoppen na de skirm</td><td>≡ → Afsluiten (privacy en batterij)</td></tr>
+  </table>
+</section>
+
+<section id="woorden">
+  <h2>Woordenlijst</h2>
+  <dl class="woorden">
+    <dt>ATAK / iTAK</dt><dd>De kaart-app voor Android / iPhone. ATAK-CIV is de gratis civiele versie.</dd>
+    <dt>TAK-server</dt><dd>De server die alle posities en berichten doorgeeft. Bij ons: pewpatrol.nl.</dd>
+    <dt>Callsign</dt><dd>Je naam op de kaart en in de chat.</dd>
+    <dt>CoT</dt><dd>Cursor on Target: het berichtformaat waarmee posities en markers worden verstuurd.</dd>
+    <dt>PLI</dt><dd>Position Location Information: je eigen positie die ATAK steeds verstuurt.</dd>
+    <dt>EUD</dt><dd>End User Device: jouw telefoon of tablet.</dd>
+    <dt>Data Package</dt><dd>Een zip met kaarten, markers of instellingen die je in ATAK importeert (bijv. het kaartpakket van het veld).</dd>
+    <dt>MGRS</dt><dd>Coördinaatsysteem met korte codes (zoals 31U FU 123 456), makkelijk om door te geven.</dd>
+    <dt>R&amp;B</dt><dd>Range &amp; Bearing: afstand en kompasrichting tussen twee punten.</dd>
+    <dt>Bloodhound</dt><dd>ATAK-tool om naar een punt of speler te navigeren.</dd>
+    <dt>HQ / commandopost</dt><dd>Wie het overzicht houdt in de webapp en het team aanstuurt.</dd>
+    <dt>Rally point</dt><dd>Afgesproken verzamelpunt (bijvoorbeeld na een respawn).</dd>
+    <dt>PMR446</dt><dd>De vrije portofoonband (446 MHz, max 0,5 W). Iedereen kan meeluisteren.</dd>
+    <dt>Mumla / Mumble</dt><dd>Spraak via internet, met push-to-talk en kanalen per team.</dd>
+    <dt>Plugin</dt><dd>Uitbreiding voor ATAK (niet voor iTAK), bijvoorbeeld voor Meshtastic-radio's.</dd>
+  </dl>
+</section>
+<footer>PewPatrol · ATAK-handleiding · vragen? App → 💬 chat of vraag Patrick/Ian · <a href="/atak-overzicht.html">plugins en ideeën</a></footer>
+</main>
+</div>
+<script>
+// inhoudsopgave uit de secties
+const inhoud = document.getElementById("inhoud");
+const secties = [...document.querySelectorAll("main section")];
+secties.forEach(s => { const a = document.createElement("a"); a.href = "#" + s.id; a.textContent = s.querySelector("h2").childNodes[0].textContent.trim(); const li = document.createElement("li"); li.append(a); inhoud.append(li); });
+const links = [...inhoud.querySelectorAll("a")];
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle("hier", a.hash === "#" + e.target.id)); }), { rootMargin: "-40% 0px -55% 0px" });
+secties.forEach(s => io.observe(s));
+if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+// checklist (bewaard op dit apparaat)
+const CHECKS = [
+  ["ATAK-CIV (of iTAK) geïnstalleerd", "Play Store / App Store"],
+  ["Locatie op 'altijd' en batterijbesparing uit", "Voor ATAK én Mumla"],
+  ["Gekoppeld: wolkje is groen", "Webapp → Mijn account → 📱 Telefoon koppelen"],
+  ["Callsign, teamkleur en rol ingesteld", "≡ → Instellingen"],
+  ["Kaartpakket van het veld gedownload en offline getest", "Vliegtuigmodus: zie je de luchtfoto nog?"],
+  ["Een marker gezet en weer verwijderd", "Point Dropper → tik → 🗑"],
+  ["Afstand en richting gemeten", "≡ → R&B Line"],
+  ["Een chatbericht naar het team gestuurd", "≡ → Chat"],
+  ["Mumla ingesteld met push-to-talk", "Webapp → 🎧 Spraak → Openen in Mumla"],
+  ["Powerbank, kabel en houder ingepakt", "En de telefoon vol geladen"],
+];
+const C = JSON.parse(localStorage.getItem("pp_atak_checks") || "{}");
+const checks = document.getElementById("checks"), balk = document.getElementById("balk");
+const teller = () => { balk.style.width = (Object.values(C).filter(Boolean).length / CHECKS.length * 100) + "%"; };
+CHECKS.forEach(([t, uitleg], i) => {
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!C[i];
+  const lab = document.createElement("label"); lab.className = "check" + (C[i] ? " klaar" : "");
+  const sp = document.createElement("span"); sp.append(t); const sm = document.createElement("small"); sm.textContent = uitleg; sp.append(sm);
+  lab.append(cb, sp);
+  cb.addEventListener("change", () => { C[i] = cb.checked; lab.classList.toggle("klaar", cb.checked); localStorage.setItem("pp_atak_checks", JSON.stringify(C)); teller(); });
+  checks.append(lab);
+});
+teller();
+</script>
+</body>
+</html>

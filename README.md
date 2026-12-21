@@ -51,6 +51,11 @@ De echte server: **https://app.pewpatrol.nl** (teamsite https://pewpatrol.nl, TA
 - **Federatie**: een veldserver (bijv. Flipper One met hotspot, SDR, LoRa en 5G) koppelt zich met één WebSocket aan de
   centrale server: kaart, chat, accounts, certificaten, spraak en video, met opsparen als 5G wegvalt. Zie
   [docs/FEDERATIE.md](docs/FEDERATIE.md).
+- **ATAK-plugins (updateserver)**: plugin-APK's in de webapp slepen (📦 Bestanden); pewpatrol leest naam, versie,
+  ATAK-versie en icoon uit de APK en biedt ze ATAK aan via `https://<host>:8443/api/packages` (`product.infz`, met
+  clientcertificaat). Verbindingspakketten zetten de updateserver in ATAK vanzelf aan.
+- **Teamsite**: handleiding voor nieuwe spelers (`site/atak.html`) en een overzicht van ATAK-plugins en ideeën met een
+  gedeeld stembord (`site/atak-overzicht.html`, API `/api/public/ideeen/<bord>`).
 - **Telefoon koppelen met QR of link**: eenmalige koppelcode (24 uur, 3×). QR voor ATAK en iTAK, een aparte
   pakketvorm voor iTAK, en een koppelpagina om naar de telefoon te sturen. Rekening gehouden met wat iOS anders doet
   (certificaatduur, p12-formaat, JSON bij inschrijven). Zie [docs/TELEFOONS.md](docs/TELEFOONS.md).

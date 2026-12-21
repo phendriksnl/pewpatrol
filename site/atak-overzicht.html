@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PewPatrol · ATAK-plugins, tools en ideeën</title>
+<meta property="og:title" content="PewPatrol · ATAK-plugins, tools en ideeën">
+<meta property="og:description" content="Overzicht van ATAK-plugins, TAK-tools en hardware, met wat we er in pewpatrol mee zouden kunnen. Stem live mee.">
+<meta name="theme-color" content="#12161a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230f1a14' stroke='%23f2a541' stroke-width='3'/><circle cx='16' cy='16' r='4' fill='%23f2a541'/></svg>">
+<style>
+  :root { --bg:#12161a; --vlak:#1b2228; --vlak2:#232c33; --tekst:#e3e7ea; --zacht:#9aa6ae; --accent:#f2a541; --groen:#7fb069; --rood:#e5534b; --blauw:#4aa3df; --rand:#2e3a42; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--tekst); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
+  a { color: var(--accent); }
+  header.nav { position: sticky; top: 0; z-index: 10; background: rgba(18,22,26,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rand); }
+  .nav .binnen { max-width: 1200px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .logo { font-weight: 800; letter-spacing: .06em; font-size: 20px; color: var(--tekst); text-decoration: none; }
+  .logo span { color: var(--accent); }
+  .nav nav { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+  .nav nav a { color: var(--zacht); text-decoration: none; } .nav nav a:hover { color: var(--tekst); }
+  .wie { margin-left: auto; font-size: 14px; color: var(--zacht); display: flex; gap: 6px; align-items: center; }
+  .wie input { font: inherit; width: 120px; background: var(--vlak2); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; padding: 4px 8px; }
+  .wie .live { width: 9px; height: 9px; border-radius: 50%; background: #555; display: inline-block; }
+  .wie .live.aan { background: var(--groen); box-shadow: 0 0 6px var(--groen); }
+  main { max-width: 1200px; margin: 0 auto; padding: 0 16px 80px; }
+  section { padding: 36px 0 4px; }
+  h1 { font-size: clamp(28px, 5vw, 46px); line-height: 1.1; margin: 30px 0 10px; }
+  h2 { font-size: 24px; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
+  h2::before { content: ""; width: 6px; height: 22px; background: var(--accent); border-radius: 2px; }
+  h3 { margin: 0; font-size: 17px; }
+  .intro { color: var(--zacht); font-size: 17px; max-width: 820px; }
+  .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .kaart { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .kaart p { margin: 0; color: var(--zacht); font-size: 15px; }
+  .kaart .idee { color: var(--tekst); background: var(--vlak2); border-left: 3px solid var(--accent); padding: 6px 9px; border-radius: 4px; font-size: 14px; }
+  .kop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .labels { display: flex; flex-wrap: wrap; gap: 5px; }
+  .lab { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--vlak2); color: var(--zacht); white-space: nowrap; }
+  .lab.ja { background: #1d2e1d; color: #9fd68a; } .lab.deels { background: #2b2a17; color: #f2d27a; } .lab.nee { background: #1e2a33; color: #8cc6ef; }
+  .lab.klein { color: #9fd68a; } .lab.middel { color: #f2d27a; } .lab.groot { color: #f09a8f; }
+  .bron { font-size: 13px; word-break: break-all; }
+  .keuze { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: auto; padding-top: 6px; }
+  .keuze button { font: inherit; font-size: 13px; color: var(--tekst); background: var(--vlak2); border: 1px solid var(--rand); border-radius: 8px; padding: 7px 2px; cursor: pointer; }
+  .keuze button .n { font-weight: 700; margin-left: 3px; }
+  .keuze button.aan[data-k="eerst"] { background: #5a3a10; border-color: var(--accent); }
+  .keuze button.aan[data-k="later"] { background: #1d3320; border-color: var(--groen); }
+  .keuze button.aan[data-k="twijfel"] { background: #1e2a33; border-color: var(--blauw); }
+  .keuze button.aan[data-k="niet"] { background: #3b1f1f; border-color: var(--rood); }
+  .namen { font-size: 12px; color: var(--zacht); min-height: 1em; }
+  .notities { font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+  .notitie { background: var(--vlak2); border-radius: 6px; padding: 4px 8px; }
+  .notitie b { color: var(--accent); font-weight: 600; margin-right: 4px; }
+  .notitie button { float: right; background: none; border: 0; color: var(--zacht); cursor: pointer; }
+  .notitie-in { display: flex; gap: 5px; }
+  .notitie-in input { flex: 1; font: inherit; font-size: 14px; background: var(--bg); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; padding: 5px 8px; min-width: 0; }
+  .notitie-in button, .knop { font: inherit; font-size: 14px; background: var(--vlak2); color: var(--tekst); border: 1px solid var(--rand); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  .filters { position: sticky; top: 52px; z-index: 5; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--rand); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .filters input[type=search] { font: inherit; flex: 1 1 220px; background: var(--vlak); color: var(--tekst); border: 1px solid var(--rand); border-radius: 8px; padding: 7px 10px; }
+  .filters select { font: inherit; font-size: 14px; background: var(--vlak); color: var(--tekst); border: 1px solid var(--rand); border-radius: 8px; padding: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+  .chip { font: inherit; font-size: 13px; background: var(--vlak); color: var(--zacht); border: 1px solid var(--rand); border-radius: 99px; padding: 3px 11px; cursor: pointer; }
+  .chip.aan { background: var(--accent); color: #1a1205; border-color: var(--accent); font-weight: 700; }
+  .teller { color: var(--zacht); font-size: 14px; }
+  .uitslag { display: grid; gap: 6px; counter-reset: u; }
+  .uitslag .rij { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; background: var(--vlak); border: 1px solid var(--rand); border-radius: 8px; padding: 7px 10px; counter-increment: u; }
+  .uitslag .rij::before { content: counter(u); width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #1a1205; font-weight: 800; display: grid; place-items: center; font-size: 14px; }
+  .uitslag .rij a { color: var(--tekst); text-decoration: none; font-weight: 600; }
+  .uitslag .score { font-size: 13px; color: var(--zacht); white-space: nowrap; }
+  .tips { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .tip { background: linear-gradient(135deg, #2a2112, var(--vlak)); border: 1px solid #5a4520; border-radius: 10px; padding: 12px 14px; }
+  .tip b { display: block; margin-bottom: 2px; }
+  .tip p { margin: 0; color: var(--zacht); font-size: 14px; }
+  ul.lijst { padding-left: 20px; color: var(--zacht); } ul.lijst li { margin: 4px 0; }
+  .let { background: #2b2a17; border: 1px solid #5a5520; border-radius: 10px; padding: 12px 14px; color: #f2e3b0; font-size: 15px; }
+  .verborgen { display: none !important; }
+  footer { color: var(--zacht); font-size: 13px; text-align: center; padding: 30px 0; }
+  .kaart { scroll-margin-top: 200px; } section { scroll-margin-top: 50px; }
+  @media (max-width: 700px) { header.nav { position: static; } .filters { position: static; } .kaart { scroll-margin-top: 8px; } .nav nav { font-size: 13px; gap: 9px; } .wie { margin-left: 0; } }
+  :target { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<header class="nav"><div class="binnen">
+  <a class="logo" href="/">PEW<span>PATROL</span></a>
+  <nav>
+    <a href="#tips">Tips</a><a href="#uitslag">Uitslag</a><a href="#alles">Alles</a><a href="#wensen">Wensen</a><a href="#beperkingen">Let op</a>
+    <a href="/atak.html">ATAK-handleiding</a><a href="/sessie.html">Sessie</a>
+  </nav>
+  <label class="wie"><span class="live" id="live" title="live verbonden"></span>Ik ben <input id="naam" placeholder="je naam" maxlength="30"></label>
+</div></header>
+<main>
+<h1>ATAK-plugins, tools en ideeën</h1>
+<p class="intro">Wat bestaat er rond ATAK en TAK, en wat kunnen we daarvan in pewpatrol gebruiken of zelf bouwen? Vul rechtsboven je naam in en
+tik per idee aan wat jij ervan vindt. Iedereen ziet de stemmen en notities live: ideaal om samen te sparren.</p>
+
+<section id="tips">
+  <h2>Onze tips om mee te beginnen</h2>
+  <div class="tips" id="tipslijst"></div>
+</section>
+
+<section id="uitslag">
+  <h2>Live uitslag</h2>
+  <p class="intro" style="font-size:15px">🔥 telt 3, 👍 1, 🤔 0, ✖ −2. Alleen ideeën waar iemand op gestemd heeft.</p>
+  <div class="uitslag" id="uitslaglijst"><p class="teller">Nog geen stemmen.</p></div>
+</section>
+
+<section id="alles">
+  <h2>Alles op een rij</h2>
+  <div class="filters">
+    <input type="search" id="zoek" placeholder="zoeken: meshtastic, video, drone, spraak …">
+    <select id="filter-pp"><option value="">al in pewpatrol: alles</option><option value="nee">nog niet in pewpatrol</option><option value="deels">deels</option><option value="ja">al in pewpatrol</option></select>
+    <select id="filter-moeite"><option value="">inspanning: alles</option><option value="klein">klein</option><option value="middel">middel</option><option value="groot">groot</option></select>
+    <select id="sorteer"><option value="cat">sorteren: categorie</option><option value="score">sorteren: meeste stemmen</option><option value="naam">sorteren: naam</option></select>
+    <span class="teller" id="teller"></span>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div id="groepen"></div>
+</section>
+
+<section id="wensen">
+  <h2>Wat andere teams willen (en waar ze last van hebben)</h2>
+  <ul class="lijst" id="wensenlijst"></ul>
+</section>
+
+<section id="beperkingen">
+  <h2>Goed om te weten</h2>
+  <div class="let" style="margin-bottom:12px">Release-ATAK uit de Play Store laadt alleen plugins die door TAK.gov ondertekend zijn. Zelf een plugin bouwen kan wel,
+  maar dan moet hij door de (gratis) third-party pipeline van TAK.gov, bij elke ATAK-versie opnieuw. iTAK (iPhone) kent geen plugins: wat voor
+  iedereen moet werken, bouwen we daarom het liefst <b>in de server en de webapp</b>.</div>
+  <ul class="lijst" id="beperkingenlijst"></ul>
+</section>
+
+<section id="bronnen">
+  <h2>Bronnen</h2>
+  <p class="intro" style="font-size:14px" id="opmerking"></p>
+  <ul class="lijst" id="bronnenlijst" style="font-size:13px"></ul>
+</section>
+<footer>PewPatrol · overzicht bijgewerkt <span id="bijgewerkt"></span> · stemmen worden gedeeld via app.pewpatrol.nl</footer>
+</main>
+<script>
+const API = new URLSearchParams(location.search).get("api") || "https://app.pewpatrol.nl";
+const BORD = API + "/api/public/ideeen/atak";
+const KEUZES = [["eerst", "🔥"], ["later", "👍"], ["twijfel", "🤔"], ["niet", "✖"]];
+const PUNTEN = { eerst: 3, later: 1, twijfel: 0, niet: -2 };
+const TIPS = [
+  ["tak-lifestate", "Hit, gewond en respawn op de kaart", "Spelstatus per speler met medic- en respawn-timer. In de server bouwen werkt ook voor iPhones."],
+  ["airsoft-radar", "Spelmodule voor airsoft", "Ter inspiratie: medic-timer en teamstatus. Wij kunnen dit in de webapp + CoT doen."],
+  ["tak-xvoice", "Spraak in ATAK zelf", "Mumble-plugin die inlogt met je bestaande certificaat, met Bluetooth-PTT. Past op onze Mumble-server."],
+  ["meshtastic-atak-plugin", "LoRa zonder 4G", "Posities en chat over Meshtastic. Onze gateway zit al in pewpatrol; let op de versie-eisen."],
+  ["openrelay-baofeng-btech-cot-bridge", "CoT over de portofoon", "Posities via Baofeng/PMR. Wij hebben al SDR (ontvangen) en zenden via de Baofeng."],
+  ["signal-df-krakensdr", "Zenders uitpeilen (EW-rol)", "Met SDR's de radio van de tegenpartij peilen en op de kaart zetten. Leuk voor milsim."],
+  ["opentak-icu", "Helmcam en drone live", "Video naar onze MediaMTX, met de camera als marker op de kaart."],
+  ["grg-builder", "Codenamen voor gebouwen", "Gebouwen en zones nummeren in het kaartpakket: OPSEC op onversleutelde PMR."],
+  ["takwerx-community-shelf-kml-replay-nearby-drop-tak", "Terugkijken na de skirm", "Replay van posities. Sluit aan op ons idee 'AAR' met spraak op een tijdlijn."],
+];
+const $ = id => document.getElementById(id);
+function el(t, a, ...k) { const e = document.createElement(t); Object.assign(e, a || {}); k.forEach(c => c != null && e.append(c)); return e; }
+let D = { items: [] }, B = { stemmen: {}, notities: {} };
+const filt = { cat: "", zoek: "", pp: "", moeite: "", sort: "cat" };
+const naamIn = $("naam");
+naamIn.value = localStorage.getItem("pp_naam") || "";
+naamIn.addEventListener("change", () => { localStorage.setItem("pp_naam", naamIn.value.trim()); tekenStemmen(); });
+const naam = () => naamIn.value.trim();
+
+function score(id) { return Object.values(B.stemmen[id] || {}).reduce((s, k) => s + (PUNTEN[k] || 0), 0); }
+
+async function laad() {
+  try {
+    const r = await fetch(BORD, { cache: "no-store" });
+    if (!r.ok) throw r.status;
+    B = await r.json(); B.stemmen ||= {}; B.notities ||= {};
+    $("live").classList.add("aan");
+    tekenStemmen();
+  } catch (e) { $("live").classList.remove("aan"); }
+}
+async function stuur(v) {
+  if (!naam()) { naamIn.focus(); naamIn.style.borderColor = "var(--rood)"; alert("Vul eerst rechtsboven je naam in."); return; }
+  naamIn.style.borderColor = "";
+  try {
+    const r = await fetch(BORD, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ naam: naam(), ...v }) });
+    if (r.ok) { B = await r.json(); tekenStemmen(); } else alert("Opslaan lukte niet: " + (await r.text()));
+  } catch (e) { alert("Geen verbinding met app.pewpatrol.nl"); }
+}
+
+const kaarten = {};
+function kaart(i) {
+  const k = el("article", { className: "kaart", id: i.id });
+  const lab = el("div", { className: "labels" },
+    el("span", { className: "lab" }, i.categorie),
+    el("span", { className: "lab " + i.al_in_pewpatrol, title: "al in pewpatrol?" }, { ja: "✓ al in pewpatrol", deels: "◐ deels in pewpatrol", nee: "nog niet in pewpatrol" }[i.al_in_pewpatrol] || i.al_in_pewpatrol),
+    el("span", { className: "lab " + i.inspanning, title: "inspanning om in pewpatrol te bouwen" }, "inspanning: " + i.inspanning),
+    i.beschikbaar ? el("span", { className: "lab" }, i.beschikbaar) : null);
+  k.append(el("div", { className: "kop" }, el("h3", {}, i.naam)), lab, el("p", {}, i.beschrijving));
+  if (i.waarom) k.append(el("p", {}, el("b", { style: "color:var(--tekst)" }, "Voor ons: "), i.waarom));
+  if (i.pewpatrol_idee) k.append(el("div", { className: "idee" }, "💡 ", i.pewpatrol_idee));
+  const links = el("div", { className: "bron" });
+  if (i.url) links.append(el("a", { href: i.url, target: "_blank", rel: "noopener" }, "🔗 " + i.url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)));
+  if (i.reddit) links.append(el("div", { style: "color:var(--zacht)" }, "Reddit: " + i.reddit));
+  k.append(links);
+  const keuze = el("div", { className: "keuze" });
+  const knoppen = {};
+  KEUZES.forEach(([kk, t]) => {
+    const b = el("button", { type: "button" }, t, el("span", { className: "n" }));
+    b.dataset.k = kk;
+    b.addEventListener("click", () => stuur({ idee: i.id, keuze: (B.stemmen[i.id] || {})[naam()] === kk ? "" : kk }));
+    knoppen[kk] = b; keuze.append(b);
+  });
+  const namen = el("div", { className: "namen" });
+  const not = el("div", { className: "notities" });
+  const inp = el("input", { placeholder: "notitie of vraag …", maxLength: 500 });
+  const voeg = () => { const t = inp.value.trim(); if (!t) return; stuur({ idee: i.id, tekst: t }); inp.value = ""; };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") voeg(); });
+  k.append(keuze, namen, not, el("div", { className: "notitie-in" }, inp, el("button", { type: "button", onclick: voeg }, "＋")));
+  kaarten[i.id] = { k, knoppen, namen, not, i };
+  return k;
+}
+
+function tekenStemmen() {
+  for (const [id, c] of Object.entries(kaarten)) {
+    const s = B.stemmen[id] || {};
+    KEUZES.forEach(([kk]) => {
+      const n = Object.values(s).filter(v => v === kk).length;
+      c.knoppen[kk].querySelector(".n").textContent = n || "";
+      c.knoppen[kk].classList.toggle("aan", s[naam()] === kk);
+    });
+    c.namen.textContent = Object.entries(s).map(([n, kk]) => KEUZES.find(x => x[0] === kk)[1] + " " + n).join("  ·  ");
+    c.not.replaceChildren(...(B.notities[id] || []).map(n => el("div", { className: "notitie" },
+      n.naam === naam() ? el("button", { title: "weghalen", onclick: () => stuur({ idee: id, weg: n.tijd }) }, "✕") : null,
+      el("b", {}, n.naam), n.tekst)));
+  }
+  // uitslag
+  const ids = Object.keys(B.stemmen).filter(id => kaarten[id]).sort((a, b) => score(b) - score(a));
+  $("uitslaglijst").replaceChildren(...(ids.length ? ids.slice(0, 20).map(id => {
+    const s = B.stemmen[id];
+    const tel = KEUZES.map(([kk, t]) => { const n = Object.values(s).filter(v => v === kk).length; return n ? t + n : ""; }).filter(Boolean).join(" ");
+    return el("div", { className: "rij" }, el("a", { href: "#" + id }, kaarten[id].i.naam), el("span", { className: "score" }, tel + "  ·  " + score(id) + " pt"));
+  }) : [el("p", { className: "teller" }, "Nog geen stemmen.")]));
+  if (filt.sort === "score") teken();
+}
+
+function teken() {
+  const z = filt.zoek.toLowerCase();
+  const zicht = D.items.filter(i => (!filt.cat || i.categorie === filt.cat) && (!filt.pp || i.al_in_pewpatrol === filt.pp) && (!filt.moeite || i.inspanning === filt.moeite)
+    && (!z || [i.naam, i.beschrijving, i.waarom, i.pewpatrol_idee, i.categorie, i.beschikbaar].join(" ").toLowerCase().includes(z)));
+  $("teller").textContent = zicht.length + " van " + D.items.length;
+  const g = $("groepen"); g.replaceChildren();
+  if (filt.sort === "cat") {
+    const cats = [...new Set(zicht.map(i => i.categorie))];
+    cats.forEach(c => {
+      g.append(el("h3", { style: "margin:22px 0 10px;font-size:19px" }, c + " (" + zicht.filter(i => i.categorie === c).length + ")"));
+      g.append(el("div", { className: "raster" }, ...zicht.filter(i => i.categorie === c).map(i => kaarten[i.id].k)));
+    });
+  } else {
+    const l = [...zicht].sort(filt.sort === "naam" ? (a, b) => a.naam.localeCompare(b.naam) : (a, b) => score(b.id) - score(a.id) || a.naam.localeCompare(b.naam));
+    g.append(el("div", { className: "raster", style: "margin-top:14px" }, ...l.map(i => kaarten[i.id].k)));
+  }
+}
+
+async function start() {
+  D = await (await fetch("atak-overzicht.json", { cache: "no-store" })).json();
+  D.items.forEach(kaart);
+  $("bijgewerkt").textContent = D.bijgewerkt || "";
+  $("opmerking").textContent = D.opmerking || "";
+  const cats = [...new Set(D.items.map(i => i.categorie))];
+  const chips = $("chips");
+  const chip = (c, t) => { const b = el("button", { className: "chip" + (c === filt.cat ? " aan" : ""), type: "button" }, t); b.addEventListener("click", () => { filt.cat = c; chips.querySelectorAll(".chip").forEach(x => x.classList.remove("aan")); b.classList.add("aan"); teken(); }); return b; };
+  chips.append(chip("", "alles"), ...cats.map(c => chip(c, c + " · " + D.items.filter(i => i.categorie === c).length)));
+  $("zoek").addEventListener("input", e => { filt.zoek = e.target.value; teken(); });
+  $("filter-pp").addEventListener("change", e => { filt.pp = e.target.value; teken(); });
+  $("filter-moeite").addEventListener("change", e => { filt.moeite = e.target.value; teken(); });
+  $("sorteer").addEventListener("change", e => { filt.sort = e.target.value; teken(); });
+  const byId = Object.fromEntries(D.items.map(i => [i.id, i]));
+  $("tipslijst").append(...TIPS.filter(t => byId[t[0]]).map(([id, kop, t]) => el("a", { href: "#" + id, className: "tip", style: "text-decoration:none;color:inherit" }, el("b", {}, kop), el("p", {}, t), el("p", { style: "margin-top:4px;color:var(--accent)" }, "→ " + byId[id].naam))));
+  $("wensenlijst").append(...D.wensen.map(w => el("li", {}, w.tekst, " ", w.url ? el("a", { href: w.url, target: "_blank", rel: "noopener" }, "bron") : null)));
+  $("beperkingenlijst").append(...D.beperkingen.map(w => el("li", {}, w.tekst, " ", w.url ? el("a", { href: w.url, target: "_blank", rel: "noopener" }, "bron") : null)));
+  $("bronnenlijst").append(...D.bronnen.map(u => el("li", {}, el("a", { href: u, target: "_blank", rel: "noopener" }, u))));
+  teken();
+  await laad();
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+  setInterval(() => { if (!document.hidden && !document.activeElement?.matches("input")) laad(); }, 4000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) laad(); });
+}
+start();
+</script>
+</body>
+</html>
