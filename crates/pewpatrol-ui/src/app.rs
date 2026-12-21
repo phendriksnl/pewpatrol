@@ -293,10 +293,10 @@ const ATAK_ROLLEN: [&str; 9] = ["", "Team Member", "Team Lead", "HQ", "Sniper", 
 fn profiel_keuzes(ui: &mut egui::Ui, profielen: &[Profiel], user: &str, acties: &mut Vec<(String, String, Option<serde_json::Value>, String)>) {
     let p = profielen.iter().find(|p| p.username == user && p.uid == "*").cloned().unwrap_or_else(|| Profiel { username: user.into(), uid: "*".into(), ..Default::default() });
     let mut n = p.clone();
-    let label = ATAK_TEAMS.iter().find(|(e, _)| e.eq_ignore_ascii_case(&n.team)).map(|t| t.1).unwrap_or(n.team.as_str()).to_string();
+    let label = ATAK_TEAMS.iter().find(|(e, _)| e.eq_ignore_ascii_case(&n.team)).map(|x| t(x.1)).unwrap_or(n.team.as_str()).to_string();
     egui::ComboBox::from_id_salt(("pteam", user)).width(100.0).selected_text(label).show_ui(ui, |ui| {
         for (e, nl) in ATAK_TEAMS {
-            ui.selectable_value(&mut n.team, e.to_string(), nl);
+            ui.selectable_value(&mut n.team, e.to_string(), t(nl));
         }
     });
     egui::ComboBox::from_id_salt(("prol", user)).width(120.0).selected_text(if n.rol.is_empty() { "–" } else { n.rol.as_str() }).show_ui(ui, |ui| {
@@ -305,8 +305,8 @@ fn profiel_keuzes(ui: &mut egui::Ui, profielen: &[Profiel], user: &str, acties: 
         }
     });
     if n != p {
-        let wie = if user == "*" { "iedereen".to_string() } else { user.to_string() };
-        acties.push(("PUT".into(), "/api/profielen".into(), serde_json::to_value(&n).ok(), format!("ATAK-profiel {wie} opgeslagen")));
+        let wie = if user == "*" { t("iedereen").to_string() } else { user.to_string() };
+        acties.push(("PUT".into(), "/api/profielen".into(), serde_json::to_value(&n).ok(), tf("ATAK-profiel {} opgeslagen", &[&wie])));
     }
 }
 
@@ -558,7 +558,7 @@ impl App {
                         self.ververs(tab);
                     }
                 }
-                Msg::Status(Err(e)) => self.melden(format!("server onbereikbaar: {e}"), true, ctx),
+                Msg::Status(Err(e)) => self.melden(tf("server onbereikbaar: {}", &[&e]), true, ctx),
                 Msg::Setup(Ok(s)) => {
                     if s.needed && self.wizard.is_none() {
                         self.wizard = Some(Wizard::new(&s));
@@ -645,8 +645,8 @@ impl App {
                 },
                 Msg::ApkGelezen(naam, r) => match r {
                     Ok(b) => {
-                        self.melden(format!("{naam} wordt geüpload …"), false, ctx);
-                        let wat = format!("plugin {naam} staat op de server");
+                        self.melden(tf("{} wordt geüpload …", &[&naam]), false, ctx);
+                        let wat = tf("plugin {} staat op de server", &[&naam]);
                         self.net.post_bytes("/api/plugins/apk", b, "application/vnd.android.package-archive", move |r: Res<serde_json::Value>| Msg::Done(wat, r, Some(Tab::Bestanden)));
                     }
                     Err(e) => self.melden(format!("{naam}: {e}"), true, ctx),
@@ -809,7 +809,7 @@ impl App {
     }
 
     fn uitloggen(&mut self) {
-        self.actie("POST", "/api/logout", None, "uitgelogd", None);
+        self.actie("POST", "/api/logout", None, t("uitgelogd"), None);
         self.net.token = None;
         self.v.token = None;
         self.live = Live::Uit;
@@ -825,19 +825,19 @@ impl App {
         ui.vertical_centered(|ui| {
             ui.add_space(80.0);
             ui.heading(RichText::new("PewPatrol").size(36.0).strong());
-            ui.label(RichText::new("TAK-server").weak());
+            ui.label(RichText::new(t("TAK-server")).weak());
             ui.add_space(20.0);
-            ui.add(egui::TextEdit::singleline(&mut self.login.0).hint_text("gebruikersnaam").desired_width(220.0));
-            let r = ui.add(egui::TextEdit::singleline(&mut self.login.1).hint_text("wachtwoord").password(true).desired_width(220.0));
+            ui.add(egui::TextEdit::singleline(&mut self.login.0).hint_text(t("gebruikersnaam")).desired_width(220.0));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.login.1).hint_text(t("wachtwoord")).password(true).desired_width(220.0));
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button("Inloggen").clicked() || enter {
+            if ui.button(t("Inloggen")).clicked() || enter {
                 self.net.post("/api/login", LoginRequest { username: self.login.0.trim().to_lowercase(), password: self.login.1.clone() }, Msg::Login);
             }
             if let Some(h) = self.status.as_ref().map(|s| s.login_hint.clone()).filter(|h| !h.is_empty()) {
                 ui.add_space(8.0);
                 ui.label(RichText::new(h).color(Color32::from_rgb(120, 200, 120)));
             }
-            if self.setup.as_ref().is_some_and(|s| s.needed) && ui.button("🧭 Installatie starten").clicked() {
+            if self.setup.as_ref().is_some_and(|s| s.needed) && ui.button(t("🧭 Installatie starten")).clicked() {
                 self.wizard = self.setup.as_ref().map(Wizard::new);
             }
         });
@@ -886,13 +886,13 @@ impl App {
         egui::Area::new(egui::Id::unique("kaartknoppen")).fixed_pos(rect.left_top() + egui::vec2(8.0, 8.0)).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(6).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.v.bron, Bron::Luchtfoto, "luchtfoto");
-                    ui.selectable_value(&mut self.v.bron, Bron::Kaart, "kaart");
+                    ui.selectable_value(&mut self.v.bron, Bron::Luchtfoto, t("luchtfoto"));
+                    ui.selectable_value(&mut self.v.bron, Bron::Kaart, t("kaart"));
                     ui.separator();
-                    ui.checkbox(&mut self.v.sporen, "sporen");
-                    ui.checkbox(&mut self.v.velden, "airsoftvelden");
+                    ui.checkbox(&mut self.v.sporen, t("sporen"));
+                    ui.checkbox(&mut self.v.velden, t("airsoftvelden"));
                     ui.separator();
-                    egui::ComboBox::from_id_salt("naar-veld").selected_text("ga naar veld…").show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("naar-veld").selected_text(t("ga naar veld…")).show_ui(ui, |ui| {
                         for f in &velden_cfg {
                             if ui.button(&f.name).clicked() {
                                 naar = Some((f.lat, f.lon, f.zoom));
@@ -907,13 +907,13 @@ impl App {
                     });
                     if admin {
                         ui.separator();
-                        if self.terug.is_none() && ui.button("⏪ terugkijken").on_hover_text("Een speldag opnieuw afspelen; sporen als GPX").clicked() {
+                        if self.terug.is_none() && ui.button(t("⏪ terugkijken")).on_hover_text(t("Een speldag opnieuw afspelen; sporen als GPX")).clicked() {
                             self.terug_aan();
                         }
-                        if ui.selectable_label(self.meten.is_some(), "📏 meten").on_hover_text("Klik punt A en punt B: afstand en richting (ware noord). Nog een klik begint opnieuw.").clicked() {
+                        if ui.selectable_label(self.meten.is_some(), t("📏 meten")).on_hover_text(t("Klik punt A en punt B: afstand en richting (ware noord). Nog een klik begint opnieuw.")).clicked() {
                             self.meten = if self.meten.is_some() { None } else { Some((None, None)) };
                         }
-                        ui.label(RichText::new("rechtsklik: marker of aanwijzen").small().weak());
+                        ui.label(RichText::new(t("rechtsklik: marker of aanwijzen")).small().weak());
                     }
                 });
             });
@@ -936,7 +936,7 @@ impl App {
             egui::Area::new(egui::Id::unique("volgt")).fixed_pos(rect.center_top() + egui::vec2(-80.0, 52.0)).show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).inner_margin(4).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(format!("🎯 volgt {naam}"));
+                        ui.label(tf("🎯 volgt {}", &[&naam]));
                         if ui.small_button("✕").clicked() {
                             self.volg = None;
                         }
@@ -967,7 +967,7 @@ impl App {
                         ui.label(format!("team {t} · {}", c.role.as_deref().unwrap_or("")));
                     }
                     ui.label(format!("{:.5}, {:.5}", c.lat, c.lon));
-                    ui.label(format!("laatst {} · verloopt {}", klok(&c.time), klok(&c.stale)));
+                    ui.label(tf("laatst {} · verloopt {}", &[&klok(&c.time), &klok(&c.stale)]));
                     if let Some(s) = &c.sender {
                         ui.label(RichText::new(format!("via {s}")).weak());
                     }
@@ -976,12 +976,12 @@ impl App {
                     }
                     if kaart::is_speler(&c) {
                         let mut v = self.volg.as_deref() == Some(c.uid.as_str());
-                        if ui.checkbox(&mut v, "🎯 volgen op de kaart").changed() {
+                        if ui.checkbox(&mut v, t("🎯 volgen op de kaart")).changed() {
                             self.volg = v.then(|| c.uid.clone());
                         }
                     }
-                    if admin && !kaart::is_speler(&c) && ui.button("🗑 Bij iedereen verwijderen").clicked() {
-                        self.actie("POST", "/api/delete", Some(serde_json::json!({"uid": c.uid})), "verwijderd", None);
+                    if admin && !kaart::is_speler(&c) && ui.button(t("🗑 Bij iedereen verwijderen")).clicked() {
+                        self.actie("POST", "/api/delete", Some(serde_json::json!({"uid": c.uid})), t("verwijderd"), None);
                         self.units.remove(&c.uid);
                         self.gekozen = None;
                     }
@@ -995,28 +995,28 @@ impl App {
         let mut open = true;
         let mut plaats = false;
         let mut wijs = false;
-        egui::Window::new("📍 Nieuwe marker").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        egui::Window::new(t("📍 Nieuwe marker")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             if let Some(p) = n.pos {
                 ui.label(RichText::new(format!("{:.5}, {:.5}", p.y(), p.x())).monospace().weak());
             }
             ui.horizontal_wrapped(|ui| {
                 for (i, (naam, _)) in MARKERSOORTEN.iter().enumerate() {
-                    ui.selectable_value(&mut n.soort, i, *naam);
+                    ui.selectable_value(&mut n.soort, i, t(naam));
                 }
             });
-            ui.add(egui::TextEdit::singleline(&mut n.naam).hint_text("naam (bijv. Doel Alpha)"));
-            ui.add(egui::TextEdit::singleline(&mut n.opmerking).hint_text("opmerking"));
-            ui.label(RichText::new("Verschijnt op de kaart van alle telefoons.").small().weak());
+            ui.add(egui::TextEdit::singleline(&mut n.naam).hint_text(t("naam (bijv. Doel Alpha)")));
+            ui.add(egui::TextEdit::singleline(&mut n.opmerking).hint_text(t("opmerking")));
+            ui.label(RichText::new(t("Verschijnt op de kaart van alle telefoons.")).small().weak());
             ui.horizontal(|ui| {
-                plaats = ui.add_enabled(!n.naam.trim().is_empty(), egui::Button::new("Plaatsen")).clicked();
+                plaats = ui.add_enabled(!n.naam.trim().is_empty(), egui::Button::new(t("Plaatsen"))).clicked();
                 ui.separator();
-                wijs = ui.button("👉 Aanwijzen").on_hover_text("Digitale aanwijzer (SPI): verschijnt 5 minuten bij iedereen, vorige verdwijnt. Geen naam nodig.").clicked();
+                wijs = ui.button(t("👉 Aanwijzen")).on_hover_text(t("Digitale aanwijzer (SPI): verschijnt 5 minuten bij iedereen, vorige verdwijnt. Geen naam nodig.")).clicked();
             });
         });
         if wijs {
             if let Some(p) = n.pos {
                 let body = serde_json::json!({"uid": "PEWPATROL-HQ.SPI1", "name": "HQ aanwijzer", "cot_type": "b-m-p-s-p-i", "lat": p.y(), "lon": p.x(), "remarks": n.opmerking, "stale_s": 300, "to": "all"});
-                self.actie("POST", "/api/marker", Some(body), "aangewezen op alle telefoons", None);
+                self.actie("POST", "/api/marker", Some(body), t("aangewezen op alle telefoons"), None);
             }
             self.nieuw = None;
             return;
@@ -1024,7 +1024,7 @@ impl App {
         if plaats {
             if let Some(p) = n.pos {
                 let body = serde_json::json!({"name": n.naam.trim(), "cot_type": MARKERSOORTEN[n.soort].1, "lat": p.y(), "lon": p.x(), "remarks": n.opmerking, "to": "all"});
-                self.actie("POST", "/api/marker", Some(body), "marker geplaatst", None);
+                self.actie("POST", "/api/marker", Some(body), t("marker geplaatst"), None);
             }
             self.nieuw = None;
         } else if !open {
@@ -1034,23 +1034,23 @@ impl App {
 
     fn verbindingen_tab(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.heading("Open verbindingen");
+            ui.heading(t("Open verbindingen"));
             if ui.button("⟳").clicked() {
                 self.ververs(Tab::Verbindingen);
             }
         });
         if !self.federatie.is_empty() {
             ui.add_space(4.0);
-            ui.strong("🔗 Federatie");
+            ui.strong(t("🔗 Federatie"));
             for f in &self.federatie {
-                let wat = if f.rol == "centraal" { format!("centrale server {}", f.naam) } else { format!("veldserver {}", f.naam) };
-                let (kleur, st) = if f.verbonden { (Color32::from_rgb(90, 200, 90), "verbonden".to_string()) } else { (rood(), "niet verbonden".to_string()) };
+                let wat = if f.rol == "centraal" { tf("centrale server {}", &[&f.naam]) } else { tf("veldserver {}", &[&f.naam]) };
+                let (kleur, st) = if f.verbonden { (Color32::from_rgb(90, 200, 90), t("verbonden").to_string()) } else { (rood(), t("niet verbonden").to_string()) };
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("●").color(kleur));
                     ui.label(format!("{wat}: {st}"));
-                    ui.label(RichText::new(format!("{} in / {} uit", f.cot_in, f.cot_uit)).weak());
+                    ui.label(RichText::new(tf("{} in / {} uit", &[&f.cot_in, &f.cot_uit])).weak());
                     if f.wachtrij > 0 {
-                        ui.label(RichText::new(format!("{} opgespaard", f.wachtrij)).color(Color32::from_rgb(230, 180, 60)));
+                        ui.label(RichText::new(tf("{} opgespaard", &[&f.wachtrij])).color(Color32::from_rgb(230, 180, 60)));
                     }
                     if let (false, Some(e)) = (f.verbonden, &f.fout) {
                         ui.label(RichText::new(e).small().color(rood()));
@@ -1063,22 +1063,22 @@ impl App {
         let mut blok: Option<serde_json::Value> = None;
         egui::Grid::new("clients").striped(true).num_columns(7).show(ui, |ui| {
             for h in ["#", "callsign", "gebruiker", "groepen", "via", "sinds", ""] {
-                ui.strong(h);
+                ui.strong(t(h));
             }
             ui.end_row();
             for c in self.clients_live.values() {
                 ui.label(c.id.to_string());
                 ui.label(c.callsign.as_deref().unwrap_or("–"));
-                ui.label(c.username.as_deref().unwrap_or("anoniem"));
+                ui.label(c.username.as_deref().unwrap_or(t("anoniem")));
                 ui.label(c.groups.join(", "));
                 ui.label(format!("{} {}", c.transport, c.addr));
                 ui.label(datum(&c.connected));
                 ui.horizontal(|ui| {
-                    if ui.small_button("verbreken").clicked() {
+                    if ui.small_button(t("verbreken")).clicked() {
                         kick = Some(c.id);
                     }
                     if let Some(uid) = c.uid.as_ref().filter(|_| c.transport != "federatie") {
-                        if ui.small_button("🚫 blokkeren").on_hover_text("Deze telefoon weren (kwijt, gestolen, speelt niet meer mee): verbinding dicht, inschrijven geweigerd. Op uid, dus per toestel.").clicked() {
+                        if ui.small_button(t("🚫 blokkeren")).on_hover_text(t("Deze telefoon weren (kwijt, gestolen, speelt niet meer mee): verbinding dicht, inschrijven geweigerd. Op uid, dus per toestel.")).clicked() {
                             blok = Some(serde_json::json!({"uid": uid, "callsign": c.callsign.clone().unwrap_or_default()}));
                         }
                     }
@@ -1087,37 +1087,37 @@ impl App {
             }
         });
         if let Some(id) = kick {
-            self.actie("POST", &format!("/api/clients/{id}/kick"), None, "verbinding verbroken", Some(Tab::Verbindingen));
+            self.actie("POST", &format!("/api/clients/{id}/kick"), None, t("verbinding verbroken"), Some(Tab::Verbindingen));
         }
         if let Some(b) = blok {
-            self.actie("POST", "/api/blokkades", Some(b), "telefoon geblokkeerd", Some(Tab::Verbindingen));
+            self.actie("POST", "/api/blokkades", Some(b), t("telefoon geblokkeerd"), Some(Tab::Verbindingen));
         }
         if !self.blokkades.is_empty() {
             ui.add_space(8.0);
-            ui.strong("🚫 Geblokkeerde telefoons");
+            ui.strong(t("🚫 Geblokkeerde telefoons"));
             let mut weg = None;
             for b in &self.blokkades {
                 ui.horizontal(|ui| {
                     ui.label(if b.callsign.is_empty() { b.uid.as_str() } else { b.callsign.as_str() });
-                    ui.label(RichText::new(format!("{} · door {} · {}", b.uid, b.door, datum(&b.wanneer))).small().weak());
+                    ui.label(RichText::new(tf("{} · door {} · {}", &[&b.uid, &b.door, &datum(&b.wanneer)])).small().weak());
                     if !b.reden.is_empty() {
                         ui.label(RichText::new(&b.reden).italics());
                     }
-                    if ui.small_button("deblokkeren").clicked() {
+                    if ui.small_button(t("deblokkeren")).clicked() {
                         weg = Some(b.uid.clone());
                     }
                 });
             }
             if let Some(u) = weg {
-                self.actie("DELETE", &format!("/api/blokkades/{u}"), None, "telefoon gedeblokkeerd", Some(Tab::Verbindingen));
+                self.actie("DELETE", &format!("/api/blokkades/{u}"), None, t("telefoon gedeblokkeerd"), Some(Tab::Verbindingen));
             }
         }
         ui.add_space(12.0);
-        ui.heading("Apparaten");
+        ui.heading(t("Apparaten"));
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             egui::Grid::new("euds").striped(true).num_columns(6).show(ui, |ui| {
                 for h in ["callsign", "gebruiker", "team", "app", "toestel", "laatst gezien"] {
-                    ui.strong(h);
+                    ui.strong(t(h));
                 }
                 ui.end_row();
                 for e in &self.euds {
@@ -1135,79 +1135,79 @@ impl App {
 
     fn spelers_tab(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.heading("Spelers");
+            ui.heading(t("Spelers"));
             if ui.button("⟳").clicked() {
                 self.ververs(Tab::Spelers);
             }
-            if ui.button("➕ Meerdere spelers toevoegen").clicked() {
+            if ui.button(t("➕ Meerdere spelers toevoegen")).clicked() {
                 self.bulk = Some(Players::default());
             }
-            if ui.button("📦 Inschrijfpakket (zonder certificaat)").on_hover_text("Truststore + serverinstellingen; ATAK vraagt zelf gebruikersnaam en wachtwoord").clicked() {
+            if ui.button(t("📦 Inschrijfpakket (zonder certificaat)")).on_hover_text(t("Truststore + serverinstellingen; ATAK vraagt zelf gebruikersnaam en wachtwoord")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/enrollment-package")));
             }
         });
-        ui.label(RichText::new("Groepen bepalen wie elkaar ziet: zelfde groep = elkaars posities. * = commandopost (ziet alles). Leeg = __ANON__.").small().weak());
+        ui.label(RichText::new(t("Groepen bepalen wie elkaar ziet: zelfde groep = elkaars posities. * = commandopost (ziet alles). Leeg = __ANON__.")).small().weak());
         let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
         let mut acties: Vec<(String, String, Option<serde_json::Value>, String)> = vec![];
         let mut vraag: Option<(String, String)> = None;
         egui::ScrollArea::vertical().auto_shrink(false).max_height(ui.available_height() - 80.0).show(ui, |ui| {
             egui::Grid::new("users").striped(true).num_columns(7).show(ui, |ui| {
                 for h in ["naam / callsign", "rol", "groepen", "ATAK-team", "ATAK-rol", "actief", ""] {
-                    ui.strong(h);
+                    ui.strong(t(h));
                 }
                 ui.end_row();
                 // iedereen: standaard voor alle telefoons
-                ui.label(RichText::new("iedereen").italics()).on_hover_text("Standaard voor alle telefoons; per speler overschrijven");
+                ui.label(RichText::new(t("iedereen")).italics()).on_hover_text(t("Standaard voor alle telefoons; per speler overschrijven"));
                 ui.label("");
                 ui.label("");
                 profiel_keuzes(ui, &self.profielen, "*", &mut acties);
                 ui.label("");
-                if ui.small_button("📲 nu toepassen").on_hover_text("Profiel nu naar alle verbonden telefoons sturen (ATAK vraagt om te downloaden). Anders bij de volgende verbinding.").clicked() {
-                    acties.push(("POST".into(), "/api/profielen/*/toepassen".into(), None, "profiel verstuurd".into()));
+                if ui.small_button(t("📲 nu toepassen")).on_hover_text(t("Profiel nu naar alle verbonden telefoons sturen (ATAK vraagt om te downloaden). Anders bij de volgende verbinding.")).clicked() {
+                    acties.push(("POST".into(), "/api/profielen/*/toepassen".into(), None, t("profiel verstuurd").into()));
                 }
                 ui.end_row();
                 for u in &self.users {
                     ui.label(RichText::new(&u.username).strong());
                     let mut rol = u.role.clone();
-                    egui::ComboBox::from_id_salt(("rol", &u.username)).selected_text(&rol).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt(("rol", &u.username)).selected_text(if rol == "kijker" { t("kijker") } else { rol.as_str() }).show_ui(ui, |ui| {
                         ui.selectable_value(&mut rol, "user".into(), "user");
                         ui.selectable_value(&mut rol, "admin".into(), "admin");
-                        ui.selectable_value(&mut rol, "kijker".into(), "kijker");
+                        ui.selectable_value(&mut rol, "kijker".into(), t("kijker"));
                     });
                     if rol != u.role {
-                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"role": rol})), format!("rol {} gewijzigd", u.username)));
+                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"role": rol})), tf("rol {} gewijzigd", &[&u.username])));
                     }
-                    let t = self.groepen_tekst.entry(u.username.clone()).or_default();
-                    let r = ui.add(egui::TextEdit::singleline(t).desired_width(160.0).hint_text("Blauw, Rood, *"));
-                    if r.lost_focus() && groepen(t) != u.groups {
-                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": groepen(t)})), format!("groepen {} gewijzigd (telefoon verbindt opnieuw)", u.username)));
+                    let gt = self.groepen_tekst.entry(u.username.clone()).or_default();
+                    let r = ui.add(egui::TextEdit::singleline(gt).desired_width(160.0).hint_text(t("Blauw, Rood, *")));
+                    if r.lost_focus() && groepen(gt) != u.groups {
+                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": groepen(gt)})), tf("groepen {} gewijzigd (telefoon verbindt opnieuw)", &[&u.username])));
                     }
                     profiel_keuzes(ui, &self.profielen, &u.username, &mut acties);
                     let mut actief = u.active;
                     if ui.checkbox(&mut actief, "").changed() {
-                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), format!("{} {}", u.username, if actief { "aan" } else { "uit" })));
+                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), if actief { tf("{} aan", &[&u.username]) } else { tf("{} uit", &[&u.username]) }));
                     }
                     ui.horizontal(|ui| {
-                        if ui.small_button("✏").on_hover_text("Naam wijzigen (telefoon blijft gekoppeld)").clicked() {
+                        if ui.small_button("✏").on_hover_text(t("Naam wijzigen (telefoon blijft gekoppeld)")).clicked() {
                             acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
                         }
-                        if ui.small_button("🔑 nieuw wachtwoord").clicked() {
+                        if ui.small_button(t("🔑 nieuw wachtwoord")).clicked() {
                             acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
                         }
-                        if ui.small_button("📲").on_hover_text("ATAK-team, -rol en callsign nu naar de telefoon sturen (anders bij de volgende verbinding)").clicked() {
-                            acties.push(("POST".into(), format!("/api/profielen/{}/toepassen", u.username), None, format!("profiel naar {} verstuurd", u.username)));
+                        if ui.small_button("📲").on_hover_text(t("ATAK-team, -rol en callsign nu naar de telefoon sturen (anders bij de volgende verbinding)")).clicked() {
+                            acties.push(("POST".into(), format!("/api/profielen/{}/toepassen", u.username), None, tf("profiel naar {} verstuurd", &[&u.username])));
                         }
-                        if ui.small_button("📱 koppelen").on_hover_text("QR-codes voor ATAK en iTAK en een link om door te sturen (eenmalige code, 24 uur)").clicked() {
+                        if ui.small_button(t("📱 koppelen")).on_hover_text(t("QR-codes voor ATAK en iTAK en een link om door te sturen (eenmalige code, 24 uur)")).clicked() {
                             acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
                         }
-                        if ui.small_button("📦 ATAK").on_hover_text("Zip met certificaat en instellingen: openen in ATAK (Import) en klaar").clicked() {
+                        if ui.small_button("📦 ATAK").on_hover_text(t("Zip met certificaat en instellingen: openen in ATAK (Import) en klaar")).clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/package", u.username))));
                         }
-                        if ui.small_button("📦 iTAK").on_hover_text("Zip voor iPhone/iPad: delen naar iTAK of Servers → + → Upload Server Package").clicked() {
+                        if ui.small_button("📦 iTAK").on_hover_text(t("Zip voor iPhone/iPad: delen naar iTAK of Servers → + → Upload Server Package")).clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/itak", u.username))));
                         }
                         if u.username != me && ui.small_button(RichText::new("🗑").color(rood())).clicked() {
-                            vraag = Some((u.username.clone(), format!("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", u.username)));
+                            vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
                         }
                     });
                     ui.end_row();
@@ -1227,19 +1227,19 @@ impl App {
         }
         if let Some((u, tekst)) = vraag {
             let path = format!("/api/users/{u}");
-            self.vraag = Some((format!("{u} verwijderen?"), tekst, Box::new(move |app: &App| app.actie("DELETE", &path, None, "speler verwijderd", Some(Tab::Spelers)))));
+            self.vraag = Some((tf("{} verwijderen?", &[&u]), tekst, Box::new(move |app: &App| app.actie("DELETE", &path, None, t("speler verwijderd"), Some(Tab::Spelers)))));
         }
         ui.separator();
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.nieuwe_speler.username).hint_text("callsign (kleine letters)").desired_width(160.0));
+            ui.add(egui::TextEdit::singleline(&mut self.nieuwe_speler.username).hint_text(t("callsign (kleine letters)")).desired_width(160.0));
             let g = self.groepen_tekst.entry(String::new()).or_default();
-            ui.add(egui::TextEdit::singleline(g).hint_text("groepen").desired_width(120.0));
-            egui::ComboBox::from_id_salt("nieuw-rol").selected_text(&self.nieuwe_speler.role).show_ui(ui, |ui| {
+            ui.add(egui::TextEdit::singleline(g).hint_text(t("groepen")).desired_width(120.0));
+            egui::ComboBox::from_id_salt("nieuw-rol").selected_text(if self.nieuwe_speler.role == "kijker" { t("kijker") } else { self.nieuwe_speler.role.as_str() }).show_ui(ui, |ui| {
                 ui.selectable_value(&mut self.nieuwe_speler.role, "user".into(), "user");
                 ui.selectable_value(&mut self.nieuwe_speler.role, "admin".into(), "admin");
-                ui.selectable_value(&mut self.nieuwe_speler.role, "kijker".into(), "kijker");
+                ui.selectable_value(&mut self.nieuwe_speler.role, "kijker".into(), t("kijker"));
             });
-            if ui.add_enabled(!self.nieuwe_speler.username.trim().is_empty(), egui::Button::new("➕ Toevoegen")).clicked() {
+            if ui.add_enabled(!self.nieuwe_speler.username.trim().is_empty(), egui::Button::new(t("➕ Toevoegen"))).clicked() {
                 let mut n = self.nieuwe_speler.clone();
                 n.username = n.username.trim().to_lowercase();
                 n.groups = groepen(self.groepen_tekst.get("").map(String::as_str).unwrap_or(""));
@@ -1251,31 +1251,31 @@ impl App {
 
     fn certificaten_tab(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.heading("Certificaten");
+            ui.heading(t("Certificaten"));
             if ui.button("⟳").clicked() {
                 self.ververs(Tab::Certificaten);
             }
         });
-        ui.label(RichText::new("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.").small().weak());
+        ui.label(RichText::new(t("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.")).small().weak());
         let mut intrekken = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             egui::Grid::new("certs").striped(true).num_columns(6).show(ui, |ui| {
                 for h in ["gebruiker", "apparaat", "uitgegeven", "geldig tot", "serienummer", ""] {
-                    ui.strong(h);
+                    ui.strong(t(h));
                 }
                 ui.end_row();
                 for c in &self.certs {
                     ui.label(&c.username);
-                    ui.label(c.uid.as_deref().unwrap_or("pakket/handmatig"));
+                    ui.label(c.uid.as_deref().unwrap_or(t("pakket/handmatig")));
                     ui.label(datum(&c.issued));
                     ui.label(datum(&c.expires));
                     ui.label(RichText::new(&c.serial[..12.min(c.serial.len())]).monospace().weak());
                     match &c.revoked {
                         Some(r) => {
-                            ui.label(RichText::new(format!("ingetrokken {}", datum(r))).color(rood()));
+                            ui.label(RichText::new(tf("ingetrokken {}", &[&datum(r)])).color(rood()));
                         }
                         None => {
-                            if ui.small_button("intrekken").clicked() {
+                            if ui.small_button(t("intrekken")).clicked() {
                                 intrekken = Some((c.serial.clone(), c.username.clone()));
                             }
                         }
@@ -1287,44 +1287,44 @@ impl App {
         if let Some((s, u)) = intrekken {
             let path = format!("/api/certs/{s}/revoke");
             self.vraag = Some((
-                "Certificaat intrekken?".into(),
-                format!("Certificaat van {u} intrekken? Die telefoon moet daarna opnieuw inschrijven."),
-                Box::new(move |app: &App| app.actie("POST", &path, None, "ingetrokken", Some(Tab::Certificaten))),
+                t("Certificaat intrekken?").into(),
+                tf("Certificaat van {} intrekken? Die telefoon moet daarna opnieuw inschrijven.", &[&u]),
+                Box::new(move |app: &App| app.actie("POST", &path, None, t("ingetrokken"), Some(Tab::Certificaten))),
             ));
         }
     }
 
     fn kaart_rij(&mut self, ui: &mut egui::Ui, k: &KaartKit) {
         ui.label(RichText::new(&k.naam).strong()).on_hover_text(&k.plaats);
-        ui.label(if k.volledig { format!("veldkaart + {} objecten", k.objecten) } else { "grens".into() });
+        ui.label(if k.volledig { tf("veldkaart + {} objecten", &[&k.objecten]) } else { t("grens").into() });
         let l = &k.luchtfoto;
         if l.bezig {
-            ui.add(egui::ProgressBar::new(l.klaar as f32 / l.totaal.max(1) as f32).text(format!("{}/{} tegels", l.klaar, l.totaal)).desired_width(160.0));
+            ui.add(egui::ProgressBar::new(l.klaar as f32 / l.totaal.max(1) as f32).text(tf("{}/{} tegels", &[&l.klaar, &l.totaal])).desired_width(160.0));
         } else if l.aanwezig {
             ui.label(format!("✔ z{}-{} · {:.1} MB", k.min_zoom, k.max_zoom, l.bytes as f64 / 1_048_576.0));
-        } else if ui.small_button(format!("⬇ luchtfoto ophalen (z{}-{})", k.min_zoom, k.max_zoom)).on_hover_text("PDOK 8 cm, wordt op de server bewaard en in het pakket gestopt").clicked() {
-            self.actie("POST", &format!("/api/kaartpakketten/{}/luchtfoto", k.slug), None, "luchtfoto wordt opgehaald", Some(Tab::Bestanden));
+        } else if ui.small_button(tf("⬇ luchtfoto ophalen (z{}-{})", &[&k.min_zoom, &k.max_zoom])).on_hover_text(t("PDOK 8 cm, wordt op de server bewaard en in het pakket gestopt")).clicked() {
+            self.actie("POST", &format!("/api/kaartpakketten/{}/luchtfoto", k.slug), None, t("luchtfoto wordt opgehaald"), Some(Tab::Bestanden));
         }
         ui.horizontal(|ui| {
-            if ui.small_button("📦 .zip").on_hover_text("Downloaden en in ATAK openen (Import Manager)").clicked() {
+            if ui.small_button("📦 .zip").on_hover_text(t("Downloaden en in ATAK openen (Import Manager)")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/kaartpakketten/{}/pakket", k.slug))));
             }
-            if ui.small_button("☁ op server").on_hover_text("Zichtbaar in ATAK onder Data Packages (download van de server)").clicked() {
-                self.actie("POST", &format!("/api/kaartpakketten/{}/publiceer", k.slug), Some(serde_json::json!({"push": false})), "kaartpakket staat op de server", Some(Tab::Bestanden));
+            if ui.small_button(t("☁ op server")).on_hover_text(t("Zichtbaar in ATAK onder Data Packages (download van de server)")).clicked() {
+                self.actie("POST", &format!("/api/kaartpakketten/{}/publiceer", k.slug), Some(serde_json::json!({"push": false})), t("kaartpakket staat op de server"), Some(Tab::Bestanden));
             }
-            if ui.small_button("📲 naar alle telefoons").on_hover_text("ATAK vraagt elke speler om het pakket te downloaden").clicked() {
+            if ui.small_button(t("📲 naar alle telefoons")).on_hover_text(t("ATAK vraagt elke speler om het pakket te downloaden")).clicked() {
                 let naam = k.naam.clone();
                 let slug = k.slug.clone();
                 self.vraag = Some((
-                    format!("Kaartpakket {naam} naar alle verbonden telefoons sturen?"),
-                    "Versturen".into(),
+                    tf("Kaartpakket {} naar alle verbonden telefoons sturen?", &[&naam]),
+                    t("Versturen").into(),
                     Box::new(move |app: &App| {
-                        app.actie("POST", &format!("/api/kaartpakketten/{slug}/publiceer"), Some(serde_json::json!({"push": true})), "kaartpakket verstuurd", Some(Tab::Bestanden));
+                        app.actie("POST", &format!("/api/kaartpakketten/{slug}/publiceer"), Some(serde_json::json!({"push": true})), t("kaartpakket verstuurd"), Some(Tab::Bestanden));
                     }),
                 ));
             }
             if k.gepubliceerd.is_some() {
-                ui.label(RichText::new("☁").color(Color32::LIGHT_GREEN)).on_hover_text("staat op de server");
+                ui.label(RichText::new("☁").color(Color32::LIGHT_GREEN)).on_hover_text(t("staat op de server"));
             }
         });
         ui.end_row();
@@ -1332,7 +1332,7 @@ impl App {
 
     fn bestanden_tab(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.heading("Bestanden en data packages");
+            ui.heading(t("Bestanden en data packages"));
             if ui.button("⟳").clicked() {
                 self.ververs(Tab::Bestanden);
             }
@@ -1345,15 +1345,15 @@ impl App {
         }
         let mut weg = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            ui.label(RichText::new("🗺 Kaartpakketten").heading());
-            ui.label(RichText::new("Per veld één data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay, objecten en spawns (KML) en de PDOK-kaartlagen.").weak());
+            ui.label(RichText::new(t("🗺 Kaartpakketten")).heading());
+            ui.label(RichText::new(t("Per veld één data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay, objecten en spawns (KML) en de PDOK-kaartlagen.")).weak());
             let kaarten = self.kaarten.clone();
             egui::Grid::new("kaarten-vol").striped(true).num_columns(4).show(ui, |ui| {
                 for k in kaarten.iter().filter(|k| k.volledig) {
                     self.kaart_rij(ui, k);
                 }
             });
-            egui::CollapsingHeader::new(format!("Andere velden ({}, alleen grens en luchtfoto)", kaarten.iter().filter(|k| !k.volledig).count())).show(ui, |ui| {
+            egui::CollapsingHeader::new(tf("Andere velden ({}, alleen grens en luchtfoto)", &[&kaarten.iter().filter(|k| !k.volledig).count()])).show(ui, |ui| {
                 egui::Grid::new("kaarten-basis").striped(true).num_columns(4).show(ui, |ui| {
                     for k in kaarten.iter().filter(|k| !k.volledig) {
                         self.kaart_rij(ui, k);
@@ -1363,10 +1363,10 @@ impl App {
             ui.add_space(12.0);
             self.plugins_blok(ui);
             ui.add_space(12.0);
-            ui.label(RichText::new("📦 Bestanden op de server").heading());
+            ui.label(RichText::new(t("📦 Bestanden op de server")).heading());
             egui::Grid::new("files").striped(true).num_columns(6).show(ui, |ui| {
                 for h in ["naam", "grootte", "van", "wanneer", "zichtbaar", ""] {
-                    ui.strong(h);
+                    ui.strong(t(h));
                 }
                 ui.end_row();
                 for f in &self.files {
@@ -1388,24 +1388,24 @@ impl App {
             });
         });
         if let Some(h) = weg {
-            self.actie("DELETE", &format!("/api/files/{h}"), None, "bestand verwijderd", Some(Tab::Bestanden));
+            self.actie("DELETE", &format!("/api/files/{h}"), None, t("bestand verwijderd"), Some(Tab::Bestanden));
         }
     }
 
     fn plugins_blok(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("🧩 ATAK-plugins (updateserver)").heading());
+        ui.label(RichText::new(t("🧩 ATAK-plugins (updateserver)")).heading());
         ui.label(
-            RichText::new("Sleep een plugin-APK op deze pagina om hem op de server te zetten (zelfde pakket = nieuwe versie). ATAK installeert en werkt plugins dan zelf bij. Release-ATAK (Play Store) laadt alleen plugins die door TAK.gov ondertekend zijn.")
+            RichText::new(t("Sleep een plugin-APK op deze pagina om hem op de server te zetten (zelfde pakket = nieuwe versie). ATAK installeert en werkt plugins dan zelf bij. Release-ATAK (Play Store) laadt alleen plugins die door TAK.gov ondertekend zijn."))
                 .weak(),
         );
         ui.horizontal(|ui| {
             ui.label("ATAK → Plugins → ⚙ → Update Server:");
             ui.monospace(&self.plugins.url);
-            if ui.small_button("📋").on_hover_text("kopiëren").clicked() {
+            if ui.small_button("📋").on_hover_text(t("kopiëren")).clicked() {
                 ui.ctx().copy_text(self.plugins.url.clone());
             }
         });
-        ui.label(RichText::new("Verbindingspakketten van pewpatrol zetten dit vanzelf goed.").weak().small());
+        ui.label(RichText::new(t("Verbindingspakketten van pewpatrol zetten dit vanzelf goed.")).weak().small());
         let admin = self.me().is_some_and(|u| u.is_admin());
         // APK's slepen en neerzetten
         let gevallen: Vec<_> = ui.ctx().input(|i| i.raw.dropped_files.clone());
@@ -1415,7 +1415,7 @@ impl App {
                 continue;
             }
             if !admin {
-                self.melden("alleen beheerders kunnen plugins uploaden", true, ui.ctx());
+                self.melden(t("alleen beheerders kunnen plugins uploaden"), true, ui.ctx());
                 continue;
             }
             let (tx, ctx) = self.net.inbox();
@@ -1432,16 +1432,16 @@ impl App {
             }
         }
         if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
-            ui.label(RichText::new("⬇ loslaten om te uploaden").strong().color(Color32::from_rgb(90, 200, 120)));
+            ui.label(RichText::new(t("⬇ loslaten om te uploaden")).strong().color(Color32::from_rgb(90, 200, 120)));
         }
         if self.plugins.plugins.is_empty() {
-            ui.label(RichText::new("Nog geen plugins.").italics());
+            ui.label(RichText::new(t("Nog geen plugins.")).italics());
             return;
         }
         let mut weg = None;
         egui::Grid::new("plugins").striped(true).num_columns(6).show(ui, |ui| {
             for h in ["", "plugin", "versie", "voor ATAK", "grootte", ""] {
-                ui.strong(h);
+                ui.strong(t(h));
             }
             ui.end_row();
             for p in &self.plugins.plugins {
@@ -1455,13 +1455,13 @@ impl App {
                     }
                 });
                 ui.label(format!("{} ({})", p.versie, p.versiecode));
-                ui.label(p.plugin_api.rsplit('@').next().unwrap_or("?")).on_hover_text(format!("plugin-api: {}\nminimaal Android API {}", p.plugin_api, p.min_sdk.map(|v| v.to_string()).unwrap_or("?".into())));
+                ui.label(p.plugin_api.rsplit('@').next().unwrap_or("?")).on_hover_text(tf("plugin-api: {}\nminimaal Android API {}", &[&p.plugin_api, &p.min_sdk.map(|v| v.to_string()).unwrap_or("?".into())]));
                 ui.label(format!("{:.1} MB", p.grootte as f64 / 1_048_576.0));
                 ui.horizontal(|ui| {
-                    if ui.small_button("⬇").on_hover_text("APK downloaden").clicked() {
+                    if ui.small_button("⬇").on_hover_text(t("APK downloaden")).clicked() {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/plugins/{}/apk", p.pakket))));
                     }
-                    if admin && ui.small_button(RichText::new("🗑").color(rood())).on_hover_text("van de updateserver halen").clicked() {
+                    if admin && ui.small_button(RichText::new("🗑").color(rood())).on_hover_text(t("van de updateserver halen")).clicked() {
                         weg = Some(p.pakket.clone());
                     }
                 });
@@ -1469,7 +1469,7 @@ impl App {
             }
         });
         if let Some(p) = weg {
-            self.actie("DELETE", &format!("/api/plugins/{p}"), None, "plugin verwijderd", Some(Tab::Bestanden));
+            self.actie("DELETE", &format!("/api/plugins/{p}"), None, t("plugin verwijderd"), Some(Tab::Bestanden));
         }
     }
 
