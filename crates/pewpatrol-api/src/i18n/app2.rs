@@ -236,7 +236,6 @@ pub const T: &[(&str, &str)] = &[
     ("ATAK schrijft zich dan zelf in met deze koppelcode.", "ATAK then enrolls itself with this pairing code."),
     ("Op de telefoon openen met ATAK: verbindt direct", "Open with ATAK on the phone: connects immediately"),
     ("Daarna vraagt iTAK om inloggegevens:", "iTAK then asks for credentials:"),
-    ("gebruiker", "username"),
     ("wachtwoord", "password"),
     ("koppelcode; je gewone wachtwoord werkt ook", "pairing code; your regular password works too"),
     ("Bestanden → delen → iTAK, of Servers → + → Upload Server Package", "Files → share → iTAK, or Servers → + → Upload Server Package"),

@@ -201,14 +201,20 @@ mod tests {
                     continue;
                 }
                 let src = std::fs::read_to_string(&p).unwrap();
-                let aanroepen = ["t(\"", "tf(\"", "vertaal(en, \"", "vertaalf(en, \""];
-                for (i, _) in aanroepen.iter().flat_map(|a| src.match_indices(a)).collect::<Vec<_>>() {
-                    // alleen echte aanroepen: t( / tf( los, of na :: (i18n::t)
+                let aanroepen = ["t(", "tf(", "vertaal(en,", "vertaalf(en,"];
+                for (i, a) in aanroepen.iter().flat_map(|a| src.match_indices(a)).collect::<Vec<_>>() {
+                    // alleen echte aanroepen: niet midden in een woord (bijv. `sort(`, `print(`)
                     let voor = src[..i].chars().next_back().unwrap_or(' ');
                     if voor.is_alphanumeric() || voor == '_' {
                         continue;
                     }
-                    let begin = i + src[i..].find('"').unwrap() + 1;
+                    // witruimte en nieuwe regels tot de tekst; geen letterlijke tekst = geen vertaalsleutel
+                    let na = &src[i + a.len()..];
+                    let rest = na.trim_start();
+                    if !rest.starts_with('"') {
+                        continue;
+                    }
+                    let begin = i + a.len() + (na.len() - rest.len()) + 1;
                     let Some(lit) = letterlijk(&src[begin..]) else { continue };
                     if !TABEL.contains_key(lit.as_str()) {
                         missend.push(format!("{}: {lit:?}", p.file_name().unwrap().to_string_lossy()));
