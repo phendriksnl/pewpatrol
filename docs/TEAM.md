@@ -1,3 +1,5 @@
+*[English](en/TEAM.md) · Nederlands*
+
 # Team: skirmkalender, datumprikker en carpool
 
 Tabblad **📅 Team** in de webapp (ook voor gewone spelers). Hiermee spreekt het team af wanneer en waar het gaat

@@ -1,3 +1,5 @@
+*[English](en/VOICE.md) · Nederlands*
+
 # Spraak (ingebouwde Mumble-server)
 
 PewPatrol heeft een eigen Mumble-server. Spelers praten via internet (4G/wifi) met hun team, en de commandopost

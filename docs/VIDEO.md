@@ -1,3 +1,5 @@
+*[English](en/VIDEO.md) · Nederlands*
+
 # Video: drones en camera's live
 
 pewpatrol start [MediaMTX](https://github.com/bluenviron/mediamtx) als hulpprogramma en regelt eromheen de logins,

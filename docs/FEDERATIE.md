@@ -1,3 +1,5 @@
+*[English](en/FEDERATION.md) · Nederlands*
+
 # Federatie: een veldserver (Flipper One) aan pewpatrol.nl
 
 Dezelfde `pewpatrol`-binary draait op het veld als **veldserver**, bijvoorbeeld op een Flipper One of Raspberry Pi met

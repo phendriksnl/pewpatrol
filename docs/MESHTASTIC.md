@@ -1,3 +1,5 @@
+*[English](en/MESHTASTIC.md) · Nederlands*
+
 # Meshtastic (LoRa) koppelen
 
 Met Meshtastic wordt het LoRa-mesh onderdeel van het spel, ook op een veld zonder 4G. Spelers met 5G én LoRa

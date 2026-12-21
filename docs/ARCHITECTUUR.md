@@ -1,3 +1,5 @@
+*[English](en/ARCHITECTURE.md) · Nederlands*
+
 # Architectuur
 
 ```mermaid
