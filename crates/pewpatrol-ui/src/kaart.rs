@@ -104,6 +104,9 @@ pub struct Lagen<'a> {
     pub nu: String,
     pub tijd: f64,
     pub gekozen: Option<String>,
+    /// meetlint: `Some` = meetstand aan, met punt A (en B als die vast staat)
+    pub meten: Option<(Option<Position>, Option<Position>)>,
+    pub meet_klik: &'a mut Option<Position>,
     pub klik: &'a mut Option<String>,
     pub rechts: &'a mut Option<Position>,
 }
@@ -172,19 +175,7 @@ impl Plugin for Lagen<'_> {
         for c in self.units.values().filter(|c| !is_speler(c) && c.chat.is_none() && c.emergency.is_none() && (c.lat != 0.0 || c.lon != 0.0)) {
             let pos = p(c.lat, c.lon);
             let k = kant_kleur(kant(&c.cot_type));
-            let s = Stroke::new(1.5, Color32::BLACK);
-            match kant(&c.cot_type) {
-                Some('h') => {
-                    let d = 8.0;
-                    painter.add(Shape::convex_polygon(vec![pos + egui::vec2(0.0, -d), pos + egui::vec2(d, 0.0), pos + egui::vec2(0.0, d), pos + egui::vec2(-d, 0.0)], k, s));
-                }
-                Some('f') => {
-                    painter.rect(egui::Rect::from_center_size(pos, egui::vec2(16.0, 11.0)), 1.0, k, s, egui::StrokeKind::Middle);
-                }
-                _ => {
-                    painter.circle(pos, 6.0, k, s);
-                }
-            }
+            symbool(&painter, pos, &c.cot_type, k);
             if let Some(n) = &c.callsign {
                 label(&painter, pos + egui::vec2(11.0, 0.0), n, if stale(c) { Color32::GRAY } else { k });
             }
@@ -221,7 +212,32 @@ impl Plugin for Lagen<'_> {
             label(&painter, pos + egui::vec2(14.0, 14.0), &format!("⚠ {wat} {}", c.callsign.as_deref().unwrap_or("")), Color32::from_rgb(255, 90, 90));
             ui.ctx().request_repaint();
         }
-        if response.clicked() {
+        // meetlint (afstand en richting)
+        if let Some((a, b)) = self.meten {
+            let b = b.or_else(|| muis.map(|m| projector.unproject(m.to_vec2())));
+            if let Some(a) = a {
+                let pa = p(a.y(), a.x());
+                painter.circle(pa, 4.0, Color32::from_rgb(255, 60, 60), Stroke::new(1.5, Color32::WHITE));
+                if let Some(b) = b {
+                    let pb = p(b.y(), b.x());
+                    painter.line_segment([pa, pb], Stroke::new(4.0, Color32::BLACK));
+                    painter.line_segment([pa, pb], Stroke::new(2.0, Color32::from_rgb(255, 60, 60)));
+                    painter.circle(pb, 4.0, Color32::from_rgb(255, 60, 60), Stroke::new(1.5, Color32::WHITE));
+                    let (m, r) = afstand_richting(a.y(), a.x(), b.y(), b.x());
+                    let tekst = if m < 1000.0 { format!("{m:.0} m · {r:.0}°") } else { format!("{:.2} km · {r:.0}°", m / 1000.0) };
+                    let f = FontId::proportional(14.0);
+                    let at = pb + egui::vec2(10.0, -12.0);
+                    let g = painter.layout_no_wrap(tekst, f, Color32::WHITE);
+                    painter.rect_filled(egui::Rect::from_min_size(at - egui::vec2(4.0, 2.0), g.size() + egui::vec2(8.0, 4.0)), 3.0, Color32::from_black_alpha(200));
+                    painter.galley(at, g, Color32::WHITE);
+                }
+            }
+            if response.clicked() {
+                if let Some(m) = response.interact_pointer_pos() {
+                    *self.meet_klik = Some(projector.unproject(m.to_vec2()));
+                }
+            }
+        } else if response.clicked() {
             *self.klik = raak.map(|r| r.1);
         }
         if response.secondary_clicked() {
@@ -229,6 +245,70 @@ impl Plugin for Lagen<'_> {
                 *self.rechts = Some(projector.unproject(m.to_vec2()));
             }
         }
+    }
+}
+
+/// Afstand (m, groot-cirkel) en ware richting (graden) van A naar B.
+pub fn afstand_richting(la1: f64, lo1: f64, la2: f64, lo2: f64) -> (f64, f64) {
+    let (f1, f2) = (la1.to_radians(), la2.to_radians());
+    let (df, dl) = ((la2 - la1).to_radians(), (lo2 - lo1).to_radians());
+    let a = (df / 2.0).sin().powi(2) + f1.cos() * f2.cos() * (dl / 2.0).sin().powi(2);
+    let d = 2.0 * 6_371_000.0 * a.sqrt().atan2((1.0 - a).sqrt());
+    let y = dl.sin() * f2.cos();
+    let x = f1.cos() * f2.sin() - f1.sin() * f2.cos() * dl.cos();
+    (d, (y.atan2(x).to_degrees() + 360.0) % 360.0)
+}
+
+/// Marker als MIL-STD-2525-kader: vriend rechthoek, vijand ruit, neutraal vierkant, onbekend klaverblad;
+/// lucht (`a-?-A`) een open koepel; infanterie (`…-U-C-I`) met kruis. Overige typen een rondje.
+fn symbool(p: &egui::Painter, pos: Pos2, cot_type: &str, k: Color32) {
+    let s = Stroke::new(1.5, Color32::BLACK);
+    let delen: Vec<&str> = cot_type.split('-').collect();
+    let lucht = delen.get(2) == Some(&"A");
+    let kader = match kant(cot_type) {
+        Some('f') | Some('a') => {
+            let r = egui::Rect::from_center_size(pos, egui::vec2(18.0, 12.0));
+            if lucht {
+                let pts: Vec<Pos2> = (0..=12).map(|i| {
+                    let t = std::f32::consts::PI * i as f32 / 12.0;
+                    pos + egui::vec2(-9.0 * t.cos(), 3.0 - 11.0 * t.sin())
+                }).collect();
+                p.add(Shape::convex_polygon(pts, k, s));
+                None
+            } else {
+                p.rect(r, 1.0, k, s, egui::StrokeKind::Middle);
+                Some(r.shrink(1.5))
+            }
+        }
+        Some('h') | Some('s') | Some('j') | Some('k') => {
+            let d = 9.0;
+            p.add(Shape::convex_polygon(vec![pos + egui::vec2(0.0, -d), pos + egui::vec2(d, 0.0), pos + egui::vec2(0.0, d), pos + egui::vec2(-d, 0.0)], k, s));
+            Some(egui::Rect::from_center_size(pos, egui::vec2(8.0, 8.0)))
+        }
+        Some('n') => {
+            let r = egui::Rect::from_center_size(pos, egui::vec2(13.0, 13.0));
+            p.rect(r, 0.0, k, s, egui::StrokeKind::Middle);
+            Some(r.shrink(1.5))
+        }
+        Some('u') | Some('p') => {
+            for o in [egui::vec2(0.0, -4.5), egui::vec2(4.5, 0.0), egui::vec2(0.0, 4.5), egui::vec2(-4.5, 0.0)] {
+                p.circle(pos + o, 5.0, k, s);
+            }
+            for o in [egui::vec2(0.0, -4.5), egui::vec2(4.5, 0.0), egui::vec2(0.0, 4.5), egui::vec2(-4.5, 0.0)] {
+                p.circle_filled(pos + o, 3.8, k);
+            }
+            p.circle_filled(pos, 4.0, k);
+            Some(egui::Rect::from_center_size(pos, egui::vec2(8.0, 8.0)))
+        }
+        _ => {
+            p.circle(pos, 6.0, k, s);
+            None
+        }
+    };
+    if let (Some(r), true) = (kader, cot_type.contains("-U-C-I")) {
+        let ks = Stroke::new(1.3, Color32::BLACK);
+        p.line_segment([r.left_top(), r.right_bottom()], ks);
+        p.line_segment([r.right_top(), r.left_bottom()], ks);
     }
 }
 

@@ -215,6 +215,12 @@ pub struct App {
     profielen: Vec<Profiel>,
     /// ⏪ terugkijken (kaart toont dan het verleden)
     terug: Option<terug::Terug>,
+    /// 📏 meetstand: punten A en B
+    meten: Option<(Option<walkers::Position>, Option<walkers::Position>)>,
+    /// kaart volgt deze speler
+    volg: Option<String>,
+    /// chatberichten sinds het laatst kijken in Commandopost
+    ongelezen: usize,
     /// per webhook: events, groepen (komma's)
     webhook_tekst: Vec<[String; 2]>,
     recordings: Vec<PmrRecording>,
@@ -299,6 +305,10 @@ fn profiel_keuzes(ui: &mut egui::Ui, profielen: &[Profiel], user: &str, acties: 
     }
 }
 
+fn volg_naam(units: &std::collections::HashMap<String, CotNotice>, uid: &str) -> String {
+    units.get(uid).and_then(|c| c.callsign.clone()).unwrap_or_else(|| uid.to_string())
+}
+
 fn groepen(s: &str) -> Vec<String> {
     s.split(',').map(str::trim).filter(|g| !g.is_empty()).map(str::to_string).collect()
 }
@@ -377,6 +387,9 @@ impl App {
             mesh_cfg_tekst: vec![],
             profielen: vec![],
             terug: None,
+            meten: None,
+            volg: None,
+            ongelezen: 0,
             webhook_tekst: vec![],
             recordings: vec![],
             luister: None,
@@ -466,6 +479,9 @@ impl App {
                     return;
                 }
                 if c.chat.is_some() || c.cot_type.starts_with("b-t-f") {
+                    if self.v.tab != Tab::Commandopost {
+                        self.ongelezen += 1;
+                    }
                     self.chat.push(c);
                     if self.chat.len() > 500 {
                         self.chat.remove(0);
@@ -814,7 +830,12 @@ impl App {
             Some(t) if !t.rijen.is_empty() => terug::rfc(t.t),
             _ => now_rfc(),
         };
-        let (mut klik, mut rechts) = (None, None);
+        let (mut klik, mut rechts, mut meet_klik) = (None, None, None);
+        // speler volgen
+        let volg_units = self.terug.as_ref().map(|t| &t.units).unwrap_or(&self.units);
+        if let Some(c) = self.volg.as_ref().and_then(|u| volg_units.get(u)) {
+            self.kaart.center_at(kaart::positie(c.lat, c.lon));
+        }
         let (units, sporen) = match &self.terug {
             Some(t) => (&t.units, &t.sporen),
             None => (&self.units, &self.sporen),
@@ -829,6 +850,8 @@ impl App {
             nu,
             tijd: ui.input(|i| i.time),
             gekozen: self.gekozen.clone(),
+            meten: self.meten,
+            meet_klik: &mut meet_klik,
             klik: &mut klik,
             rechts: &mut rechts,
         };
@@ -869,7 +892,10 @@ impl App {
                         if self.terug.is_none() && ui.button("⏪ terugkijken").on_hover_text("Een speldag opnieuw afspelen; sporen als GPX").clicked() {
                             self.terug_aan();
                         }
-                        ui.label(RichText::new("rechtsklik: marker").small().weak());
+                        if ui.selectable_label(self.meten.is_some(), "📏 meten").on_hover_text("Klik punt A en punt B: afstand en richting (ware noord). Nog een klik begint opnieuw.").clicked() {
+                            self.meten = if self.meten.is_some() { None } else { Some((None, None)) };
+                        }
+                        ui.label(RichText::new("rechtsklik: marker of aanwijzen").small().weak());
                     }
                 });
             });
@@ -880,6 +906,25 @@ impl App {
         }
         if let Some(uid) = klik {
             self.gekozen = Some(uid);
+        }
+        if let (Some(p), Some(m)) = (meet_klik, self.meten.as_mut()) {
+            *m = match *m {
+                (Some(a), None) => (Some(a), Some(p)),
+                _ => (Some(p), None),
+            };
+        }
+        if let Some(uid) = self.volg.clone() {
+            let naam = volg_naam(&self.units, &uid);
+            egui::Area::new(egui::Id::unique("volgt")).fixed_pos(rect.center_top() + egui::vec2(-80.0, 52.0)).show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).inner_margin(4).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(format!("🎯 volgt {naam}"));
+                        if ui.small_button("✕").clicked() {
+                            self.volg = None;
+                        }
+                    });
+                });
+            });
         }
         if self.terug.is_some() {
             self.terug_paneel(ui, rect);
@@ -911,6 +956,12 @@ impl App {
                     if !c.remarks.is_empty() {
                         ui.label(&c.remarks);
                     }
+                    if kaart::is_speler(&c) {
+                        let mut v = self.volg.as_deref() == Some(c.uid.as_str());
+                        if ui.checkbox(&mut v, "🎯 volgen op de kaart").changed() {
+                            self.volg = v.then(|| c.uid.clone());
+                        }
+                    }
                     if admin && !kaart::is_speler(&c) && ui.button("🗑 Bij iedereen verwijderen").clicked() {
                         self.actie("POST", "/api/delete", Some(serde_json::json!({"uid": c.uid})), "verwijderd", None);
                         self.units.remove(&c.uid);
@@ -925,6 +976,7 @@ impl App {
         let Some(n) = &mut self.nieuw else { return };
         let mut open = true;
         let mut plaats = false;
+        let mut wijs = false;
         egui::Window::new("📍 Nieuwe marker").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             if let Some(p) = n.pos {
                 ui.label(RichText::new(format!("{:.5}, {:.5}", p.y(), p.x())).monospace().weak());
@@ -937,8 +989,20 @@ impl App {
             ui.add(egui::TextEdit::singleline(&mut n.naam).hint_text("naam (bijv. Doel Alpha)"));
             ui.add(egui::TextEdit::singleline(&mut n.opmerking).hint_text("opmerking"));
             ui.label(RichText::new("Verschijnt op de kaart van alle telefoons.").small().weak());
-            plaats = ui.add_enabled(!n.naam.trim().is_empty(), egui::Button::new("Plaatsen")).clicked();
+            ui.horizontal(|ui| {
+                plaats = ui.add_enabled(!n.naam.trim().is_empty(), egui::Button::new("Plaatsen")).clicked();
+                ui.separator();
+                wijs = ui.button("👉 Aanwijzen").on_hover_text("Digitale aanwijzer (SPI): verschijnt 5 minuten bij iedereen, vorige verdwijnt. Geen naam nodig.").clicked();
+            });
         });
+        if wijs {
+            if let Some(p) = n.pos {
+                let body = serde_json::json!({"uid": "PEWPATROL-HQ.SPI1", "name": "HQ aanwijzer", "cot_type": "b-m-p-s-p-i", "lat": p.y(), "lon": p.x(), "remarks": n.opmerking, "stale_s": 300, "to": "all"});
+                self.actie("POST", "/api/marker", Some(body), "aangewezen op alle telefoons", None);
+            }
+            self.nieuw = None;
+            return;
+        }
         if plaats {
             if let Some(p) = n.pos {
                 let body = serde_json::json!({"name": n.naam.trim(), "cot_type": MARKERSOORTEN[n.soort].1, "lat": p.y(), "lon": p.x(), "remarks": n.opmerking, "to": "all"});
@@ -2346,8 +2410,12 @@ impl eframe::App for App {
                 ui.label(RichText::new("PewPatrol").strong().color(Color32::from_rgb(120, 200, 120)));
                 if ingelogd {
                     let tabs: &[Tab] = if self.admin() { &Tab::ADMIN } else { &Tab::USER };
+                    if self.v.tab == Tab::Commandopost {
+                        self.ongelezen = 0;
+                    }
                     for &t in tabs {
-                        if ui.selectable_value(&mut self.v.tab, t, t.naam()).clicked() {
+                        let naam = if t == Tab::Commandopost && self.ongelezen > 0 { format!("{} 💬{}", t.naam(), self.ongelezen) } else { t.naam().to_string() };
+                        if ui.selectable_value(&mut self.v.tab, t, naam).clicked() {
                             self.ververs(t);
                         }
                     }
