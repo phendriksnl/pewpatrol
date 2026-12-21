@@ -922,6 +922,25 @@ pub struct UpdateUser {
     pub active: Option<bool>,
 }
 
+/// Apparaatprofiel: instellingen die ATAK bij elke verbinding van de server ophaalt
+/// (`/Marti/api/device/profile/connection`) en bij inschrijven. `username`/`uid` = `*` voor iedereen;
+/// voorrang: iedereen < gebruiker < telefoon (uid) < gebruiker + telefoon.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Profiel {
+    pub username: String,
+    pub uid: String,
+    /// Leeg = niet aanpassen.
+    pub callsign: String,
+    /// ATAK-teamkleur (`Blue`, `Red`, …; Nederlands mag: `Blauw`).
+    pub team: String,
+    /// `Team Member`, `Team Lead`, `HQ`, `Sniper`, `Medic`, `Forward Observer`, `RTO`, `K9`.
+    pub rol: String,
+    /// Eigen ATAK-instellingen: sleutel → waarde (`true`/`false` wordt Boolean).
+    pub opties: std::collections::BTreeMap<String, String>,
+    pub gewijzigd: String,
+}
+
 /// Antwoord van `POST /api/koppel`: een koppelcode met alles om een telefoon te verbinden.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Koppeling {

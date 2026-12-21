@@ -126,8 +126,20 @@ async fn sign_client_v2(State(app): State<Arc<App>>, headers: HeaderMap, Query(q
     }
 }
 
-async fn enrollment_profile() -> StatusCode {
-    StatusCode::NO_CONTENT
+/// Bij inschrijven (8446, gebruikersnaam/wachtwoord): het profiel van deze speler.
+async fn enrollment_profile(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Q) -> Response {
+    let Some(user) = basic_auth(&app, &headers) else { return StatusCode::NO_CONTENT.into_response() };
+    let uid = q.iter().find(|(k, _)| k.eq_ignore_ascii_case("clientUid")).map(|(_, v)| v.clone()).unwrap_or_else(|| "*".into());
+    crate::profiel::voor_atak(&app, &user, &uid, None)
+}
+
+/// Bij elke verbinding (8443, clientcertificaat): het profiel, als het sinds de vorige keer veranderd is.
+async fn connection_profile(State(app): State<Arc<App>>, peer: Option<Extension<Peer>>, Query(q): Q) -> Response {
+    let Some(user) = peer.and_then(|p| p.user.clone()) else { return StatusCode::NO_CONTENT.into_response() };
+    let get = |n: &str| q.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.clone());
+    let uid = get("clientUid").unwrap_or_else(|| "*".into());
+    let sinds = get("syncSecago").and_then(|s| s.parse::<i64>().ok());
+    crate::profiel::voor_atak(&app, &user, &uid, sinds)
 }
 
 // ---------- Marti (8443, en eventueel anoniem op de webpoort) ----------
@@ -143,7 +155,7 @@ pub fn marti_router(app: Arc<App>) -> Router {
         .route("/Marti/api/cot/xml/{uid}", get(cot_xml))
         .route("/Marti/api/missions", get(missions))
         .route("/Marti/api/missions/invitations", get(missions))
-        .route("/Marti/api/device/profile/connection", get(|| async { StatusCode::NO_CONTENT }))
+        .route("/Marti/api/device/profile/connection", get(connection_profile))
         .route("/Marti/api/tls/profile/enrollment", get(enrollment_profile))
         .route("/Marti/sync/missionupload", post(mission_upload))
         .route("/Marti/sync/upload", post(sync_upload))

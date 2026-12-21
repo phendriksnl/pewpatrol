@@ -21,6 +21,7 @@ mod package;
 mod plugins;
 mod pmr;
 mod prik;
+mod profiel;
 mod stream;
 mod team;
 mod tls;
@@ -297,6 +298,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         });
     db.met(|c| c.execute_batch(team::SCHEMA))?;
     db.met(|c| c.execute_batch(prik::SCHEMA))?;
+    db.met(|c| c.execute_batch(profiel::SCHEMA))?;
     Ok(Arc::new(App {
         cfg,
         cfg_path,

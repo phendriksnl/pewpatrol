@@ -110,6 +110,7 @@ pub enum Msg {
     Kaarten(Res<Vec<KaartKit>>),
     Objecten(Res<serde_json::Value>),
     Recordings(Res<Vec<PmrRecording>>),
+    Profielen(Res<Vec<Profiel>>),
     /// Actie klaar: melding + daarna lijst `ververs` opnieuw ophalen.
     Done(String, Res<serde_json::Value>, Option<Tab>),
 }
@@ -207,6 +208,8 @@ pub struct App {
     team_ui: team::TeamUi,
     /// per gateway in de instellingen: [groepen, namen]
     mesh_cfg_tekst: Vec<[String; 2]>,
+    /// apparaatprofielen (team/rol/callsign in ATAK)
+    profielen: Vec<Profiel>,
     /// per webhook: events, groepen (komma's)
     webhook_tekst: Vec<[String; 2]>,
     recordings: Vec<PmrRecording>,
@@ -249,6 +252,46 @@ fn now_rfc() -> String {
 
 fn mesh_cfg_tekst(m: &Meshtastic) -> [String; 2] {
     [m.groups.join(", "), m.names.iter().map(|(k, v)| format!("{k} = {v}")).collect::<Vec<_>>().join("\n")]
+}
+
+const ATAK_TEAMS: [(&str, &str); 15] = [
+    ("", "–"),
+    ("Blue", "Blauw"),
+    ("Red", "Rood"),
+    ("Green", "Groen"),
+    ("Yellow", "Geel"),
+    ("Orange", "Oranje"),
+    ("Purple", "Paars"),
+    ("White", "Wit"),
+    ("Cyan", "Cyaan"),
+    ("Teal", "Teal"),
+    ("Magenta", "Magenta"),
+    ("Maroon", "Kastanje"),
+    ("Dark Blue", "Donkerblauw"),
+    ("Dark Green", "Donkergroen"),
+    ("Brown", "Bruin"),
+];
+const ATAK_ROLLEN: [&str; 9] = ["", "Team Member", "Team Lead", "HQ", "Sniper", "Medic", "Forward Observer", "RTO", "K9"];
+
+/// Teamkleur en rol van een profiel (uid `*`) kiezen; bij wijziging een PUT in `acties`.
+fn profiel_keuzes(ui: &mut egui::Ui, profielen: &[Profiel], user: &str, acties: &mut Vec<(String, String, Option<serde_json::Value>, String)>) {
+    let p = profielen.iter().find(|p| p.username == user && p.uid == "*").cloned().unwrap_or_else(|| Profiel { username: user.into(), uid: "*".into(), ..Default::default() });
+    let mut n = p.clone();
+    let label = ATAK_TEAMS.iter().find(|(e, _)| e.eq_ignore_ascii_case(&n.team)).map(|t| t.1).unwrap_or(n.team.as_str()).to_string();
+    egui::ComboBox::from_id_salt(("pteam", user)).width(100.0).selected_text(label).show_ui(ui, |ui| {
+        for (e, nl) in ATAK_TEAMS {
+            ui.selectable_value(&mut n.team, e.to_string(), nl);
+        }
+    });
+    egui::ComboBox::from_id_salt(("prol", user)).width(120.0).selected_text(if n.rol.is_empty() { "–" } else { n.rol.as_str() }).show_ui(ui, |ui| {
+        for r in ATAK_ROLLEN {
+            ui.selectable_value(&mut n.rol, r.to_string(), if r.is_empty() { "–" } else { r });
+        }
+    });
+    if n != p {
+        let wie = if user == "*" { "iedereen".to_string() } else { user.to_string() };
+        acties.push(("PUT".into(), "/api/profielen".into(), serde_json::to_value(&n).ok(), format!("ATAK-profiel {wie} opgeslagen")));
+    }
 }
 
 fn groepen(s: &str) -> Vec<String> {
@@ -327,6 +370,7 @@ impl App {
             team: None,
             team_ui: Default::default(),
             mesh_cfg_tekst: vec![],
+            profielen: vec![],
             webhook_tekst: vec![],
             recordings: vec![],
             luister: None,
@@ -373,7 +417,10 @@ impl App {
                 n.get("/api/clients", Msg::Clients);
                 n.get("/api/euds", Msg::Euds);
             }
-            Tab::Spelers => n.get("/api/users", Msg::Users),
+            Tab::Spelers => {
+                n.get("/api/users", Msg::Users);
+                n.get("/api/profielen", Msg::Profielen);
+            }
             Tab::Certificaten => n.get("/api/certs", Msg::Certs),
             Tab::Bestanden => {
                 n.get("/api/files", Msg::Files);
@@ -504,6 +551,10 @@ impl App {
                         w.fout = Some(e);
                     }
                 }
+                Msg::Profielen(r) => match r {
+                    Ok(p) => self.profielen = p,
+                    Err(e) => self.melden(e, true, ctx),
+                },
                 Msg::Users(r) => match r {
                     Ok(u) => {
                         self.groepen_tekst = u.iter().map(|u| (u.username.clone(), u.groups.join(", "))).collect();
@@ -944,9 +995,19 @@ impl App {
         let mut acties: Vec<(String, String, Option<serde_json::Value>, String)> = vec![];
         let mut vraag: Option<(String, String)> = None;
         egui::ScrollArea::vertical().auto_shrink(false).max_height(ui.available_height() - 80.0).show(ui, |ui| {
-            egui::Grid::new("users").striped(true).num_columns(5).show(ui, |ui| {
-                for h in ["naam / callsign", "rol", "groepen", "actief", ""] {
+            egui::Grid::new("users").striped(true).num_columns(7).show(ui, |ui| {
+                for h in ["naam / callsign", "rol", "groepen", "ATAK-team", "ATAK-rol", "actief", ""] {
                     ui.strong(h);
+                }
+                ui.end_row();
+                // iedereen: standaard voor alle telefoons
+                ui.label(RichText::new("iedereen").italics()).on_hover_text("Standaard voor alle telefoons; per speler overschrijven");
+                ui.label("");
+                ui.label("");
+                profiel_keuzes(ui, &self.profielen, "*", &mut acties);
+                ui.label("");
+                if ui.small_button("📲 nu toepassen").on_hover_text("Profiel nu naar alle verbonden telefoons sturen (ATAK vraagt om te downloaden). Anders bij de volgende verbinding.").clicked() {
+                    acties.push(("POST".into(), "/api/profielen/*/toepassen".into(), None, "profiel verstuurd".into()));
                 }
                 ui.end_row();
                 for u in &self.users {
@@ -965,6 +1026,7 @@ impl App {
                     if r.lost_focus() && groepen(t) != u.groups {
                         acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": groepen(t)})), format!("groepen {} gewijzigd (telefoon verbindt opnieuw)", u.username)));
                     }
+                    profiel_keuzes(ui, &self.profielen, &u.username, &mut acties);
                     let mut actief = u.active;
                     if ui.checkbox(&mut actief, "").changed() {
                         acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), format!("{} {}", u.username, if actief { "aan" } else { "uit" })));
@@ -975,6 +1037,9 @@ impl App {
                         }
                         if ui.small_button("🔑 nieuw wachtwoord").clicked() {
                             acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
+                        }
+                        if ui.small_button("📲").on_hover_text("ATAK-team, -rol en callsign nu naar de telefoon sturen (anders bij de volgende verbinding)").clicked() {
+                            acties.push(("POST".into(), format!("/api/profielen/{}/toepassen", u.username), None, format!("profiel naar {} verstuurd", u.username)));
                         }
                         if ui.small_button("📱 koppelen").on_hover_text("QR-codes voor ATAK en iTAK en een link om door te sturen (eenmalige code, 24 uur)").clicked() {
                             acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));

@@ -38,7 +38,7 @@ fn prefs(desc: &str, connect: &str, p12_pw: &str, client_p12: Option<&str>, enro
         })
         .unwrap_or_default();
     format!(
-        r#"<?xml version='1.0' standalone='yes'?><preferences><preference version="1" name="cot_streams">{stream}</preference><preference version="1" name="com.atakmap.app_preferences"><entry key="displayServerConnectionWidget" class="class java.lang.Boolean">true</entry><entry key="caLocation" class="class java.lang.String">cert/truststore.p12</entry><entry key="caPassword" class="class java.lang.String">{pw}</entry>{client}{update}</preference></preferences>"#,
+        r#"<?xml version='1.0' standalone='yes'?><preferences><preference version="1" name="cot_streams">{stream}</preference><preference version="1" name="com.atakmap.app_preferences"><entry key="displayServerConnectionWidget" class="class java.lang.Boolean">true</entry><entry key="deviceProfileEnableOnConnect" class="class java.lang.Boolean">true</entry><entry key="caLocation" class="class java.lang.String">cert/truststore.p12</entry><entry key="caPassword" class="class java.lang.String">{pw}</entry>{client}{update}</preference></preferences>"#,
         pw = esc(p12_pw),
         update = update_prefs(update_url, p12_pw)
     )

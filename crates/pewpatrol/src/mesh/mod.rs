@@ -934,7 +934,7 @@ fn latlon(p: &Position) -> Option<(f64, f64)> {
 }
 
 /// Teamkleur in het Nederlands of Engels → ATAK-kleur.
-fn kleur(s: &str) -> String {
+pub fn kleur(s: &str) -> String {
     let k = match s.trim().to_lowercase().as_str() {
         "blauw" => "Blue",
         "donkerblauw" => "Dark Blue",
