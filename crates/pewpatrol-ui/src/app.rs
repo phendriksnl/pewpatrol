@@ -1485,7 +1485,7 @@ impl App {
                         ui.label(RichText::new(c.chat_sender.as_deref().or(c.callsign.as_deref()).unwrap_or("?")).strong());
                         ui.label(RichText::new(format!("→ {}", c.chat.as_deref().unwrap_or(""))).weak());
                         if c.private {
-                            ui.label(RichText::new("privé").small().color(Color32::from_rgb(240, 180, 60)));
+                            ui.label(RichText::new(t("privé")).small().color(Color32::from_rgb(240, 180, 60)));
                         }
                         ui.label(&c.remarks);
                     });
@@ -1493,17 +1493,17 @@ impl App {
             });
             ui.horizontal(|ui| {
                 let tekst = match &self.chat_naar {
-                    Target::All => "iedereen".to_string(),
-                    Target::Group { group } => format!("groep {group}"),
+                    Target::All => t("iedereen").to_string(),
+                    Target::Group { group } => tf("groep {}", &[group]),
                     Target::Callsign { callsign } => callsign.clone(),
                 };
                 egui::ComboBox::from_id_salt("chat-naar").selected_text(tekst).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.chat_naar, Target::All, "iedereen");
+                    ui.selectable_value(&mut self.chat_naar, Target::All, t("iedereen"));
                     let mut gs: Vec<String> = self.users.iter().flat_map(|u| u.groups.clone()).filter(|g| g != "*").collect();
                     gs.sort();
                     gs.dedup();
                     for g in gs {
-                        ui.selectable_value(&mut self.chat_naar, Target::Group { group: g.clone() }, format!("groep {g}"));
+                        ui.selectable_value(&mut self.chat_naar, Target::Group { group: g.clone() }, tf("groep {}", &[&g]));
                     }
                     for e in self.euds.iter().filter(|e| e.connected) {
                         if let Some(cs) = &e.callsign {
@@ -1511,40 +1511,40 @@ impl App {
                         }
                     }
                 });
-                let r = ui.add(egui::TextEdit::singleline(&mut self.chat_tekst).hint_text("bericht…").desired_width(ui.available_width() - 70.0));
+                let r = ui.add(egui::TextEdit::singleline(&mut self.chat_tekst).hint_text(t("bericht…")).desired_width(ui.available_width() - 70.0));
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if (ui.button("Stuur").clicked() || enter) && !self.chat_tekst.trim().is_empty() {
+                if (ui.button(t("Stuur")).clicked() || enter) && !self.chat_tekst.trim().is_empty() {
                     let mut body = serde_json::to_value(&self.chat_naar).unwrap_or_default();
                     body["text"] = self.chat_tekst.trim().into();
-                    self.actie("POST", "/api/chat", Some(body), "chat verstuurd", None);
+                    self.actie("POST", "/api/chat", Some(body), t("chat verstuurd"), None);
                     self.chat_tekst.clear();
                 }
             });
 
             let ui = &mut cols[1];
-            ui.heading("Omroep / alarm");
-            ui.label(RichText::new("Gaat als noodmelding naar alle telefoons (ATAK laat hem knipperen en piepen).").small().weak());
+            ui.heading(t("Omroep / alarm"));
+            ui.label(RichText::new(t("Gaat als noodmelding naar alle telefoons (ATAK laat hem knipperen en piepen).")).small().weak());
             egui::ComboBox::from_id_salt("omroep-soort").selected_text(&self.omroep.0).show_ui(ui, |ui| {
                 for s in ["Ring The Bell", "911 Alert", "In Contact", "Geo-fence Breached"] {
                     ui.selectable_value(&mut self.omroep.0, s.to_string(), s);
                 }
             });
-            ui.add(egui::TextEdit::multiline(&mut self.omroep.1).hint_text("tekst, bijv. CEASE FIRE").desired_rows(2).desired_width(f32::INFINITY));
-            ui.checkbox(&mut self.omroep.2, "zeker weten");
+            ui.add(egui::TextEdit::multiline(&mut self.omroep.1).hint_text(t("tekst, bijv. CEASE FIRE")).desired_rows(2).desired_width(f32::INFINITY));
+            ui.checkbox(&mut self.omroep.2, t("zeker weten"));
             let (lat, lon) = self.kaart.detached().map(|p| (p.y(), p.x())).unwrap_or((0.0, 0.0));
             ui.horizontal(|ui| {
-                if ui.add_enabled(self.omroep.2, egui::Button::new(RichText::new("📣 Omroepen").color(rood()))).clicked() {
+                if ui.add_enabled(self.omroep.2, egui::Button::new(RichText::new(t("📣 Omroepen")).color(rood()))).clicked() {
                     let body = serde_json::json!({"kind": self.omroep.0, "text": self.omroep.1, "lat": lat, "lon": lon, "cancel": false});
-                    self.actie("POST", "/api/emergency", Some(body), "omroep verstuurd", None);
+                    self.actie("POST", "/api/emergency", Some(body), t("omroep verstuurd"), None);
                     self.omroep.2 = false;
                 }
-                if ui.button("Omroep stoppen").clicked() {
+                if ui.button(t("Omroep stoppen")).clicked() {
                     let body = serde_json::json!({"kind": self.omroep.0, "text": "", "lat": lat, "lon": lon, "cancel": true});
-                    self.actie("POST", "/api/emergency", Some(body), "omroep gestopt", None);
+                    self.actie("POST", "/api/emergency", Some(body), t("omroep gestopt"), None);
                 }
             });
             ui.add_space(10.0);
-            ui.heading("Actieve noodmeldingen");
+            ui.heading(t("Actieve noodmeldingen"));
             for c in self.units.values().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)) {
                 ui.label(RichText::new(format!("⚠ {} — {} {}", c.emergency.as_ref().unwrap().0, c.callsign.as_deref().unwrap_or("?"), klok(&c.time))).color(rood()));
             }
@@ -1559,30 +1559,30 @@ impl App {
             self.ververs(Tab::Spraak);
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
-        ui.heading("🎧 Spraak (Mumble)");
+        ui.heading(t("🎧 Spraak (Mumble)"));
         let Some(m) = self.mumble.clone() else {
-            ui.label("laden…");
+            ui.label(t("laden…"));
             return;
         };
         if !m.enabled {
-            ui.label("De spraakserver staat uit. Zet hem aan onder ⚙ Instellingen → 🎧 Spraak (Mumble) en herstart de server.");
+            ui.label(t("De spraakserver staat uit. Zet hem aan onder ⚙ Instellingen → 🎧 Spraak (Mumble) en herstart de server."));
             return;
         }
         let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
-            ui.label("Verbinden met");
+            ui.label(t("Verbinden met"));
             ui.label(RichText::new("Mumla").strong());
-            ui.label("(Android) of");
+            ui.label(t("(Android) of"));
             ui.label(RichText::new("Mumble").strong());
-            ui.label(format!("(iPhone, pc): server {}, poort {}, je callsign en PewPatrol-wachtwoord.", m.host, m.port));
-            if !me.is_empty() && ui.button("🎧 Openen in Mumla/Mumble").on_hover_text("Op de telefoon: opent de app met deze server").clicked() {
+            ui.label(tf("(iPhone, pc): server {}, poort {}, je callsign en PewPatrol-wachtwoord.", &[&m.host, &m.port]));
+            if !me.is_empty() && ui.button(t("🎧 Openen in Mumla/Mumble")).on_hover_text(t("Op de telefoon: opent de app met deze server")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(format!("mumble://{me}@{}:{}/?title=PewPatrol&version=1.2.0", m.host, m.port)));
             }
         });
-        ui.label(RichText::new("Teamkanalen zijn alleen voor de leden van die groep. Onder PMR446 hoor je de portofoons live mee (alleen luisteren). Met \"meeluisteren\" (Mumble 1.4+) volg je een PMR-kanaal vanuit je teamkanaal.").small().weak());
+        ui.label(RichText::new(t("Teamkanalen zijn alleen voor de leden van die groep. Onder PMR446 hoor je de portofoons live mee (alleen luisteren). Met \"meeluisteren\" (Mumble 1.4+) volg je een PMR-kanaal vanuit je teamkanaal.")).small().weak());
         ui.separator();
         let aantal: usize = m.kanalen.iter().map(|k| k.gebruikers.iter().filter(|g| !g.bot).count()).sum();
-        ui.label(format!("{aantal} verbonden"));
+        ui.label(tf("{} verbonden", &[&aantal]));
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             fn boom(ui: &mut egui::Ui, alle: &[MumbleKanaal], ouder: Option<u32>, diepte: usize) {
                 for k in alle.iter().filter(|k| k.parent == ouder) {
@@ -1632,44 +1632,46 @@ impl App {
             }
         });
         let Some(gws) = self.mesh.clone() else {
-            ui.label("laden…");
+            ui.label(t("laden…"));
             return;
         };
         if gws.is_empty() {
-            ui.label("Geen gateway ingesteld. Voeg er een toe onder ⚙ Instellingen → Meshtastic: sluit een node (RAK4631, T1000-E, …) met USB aan op de server en kies serial:/dev/ttyACM0, of tcp://<ip>:4403 voor een node met wifi of meshtasticd.");
+            ui.label(t("Geen gateway ingesteld. Voeg er een toe onder ⚙ Instellingen → Meshtastic: sluit een node (RAK4631, T1000-E, …) met USB aan op de server en kies serial:/dev/ttyACM0, of tcp://<ip>:4403 voor een node met wifi of meshtasticd."));
             return;
         }
         ui.horizontal(|ui| {
-            ui.label("Bericht naar het mesh:");
-            let r = ui.add(egui::TextEdit::singleline(&mut self.mesh_tekst).desired_width(420.0).hint_text("bijv. Einde spel, terug naar de safezone"));
+            ui.label(t("Bericht naar het mesh:"));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.mesh_tekst).desired_width(420.0).hint_text(t("bijv. Einde spel, terug naar de safezone")));
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button("📶 Versturen").clicked() || enter) && !self.mesh_tekst.trim().is_empty() {
-                let t = std::mem::take(&mut self.mesh_tekst);
-                self.actie("POST", "/api/mesh/send", Some(serde_json::json!({"text": t})), "naar het mesh gestuurd", Some(Tab::Mesh));
+            if (ui.button(t("📶 Versturen")).clicked() || enter) && !self.mesh_tekst.trim().is_empty() {
+                let tekst = std::mem::take(&mut self.mesh_tekst);
+                self.actie("POST", "/api/mesh/send", Some(serde_json::json!({"text": tekst})), t("naar het mesh gestuurd"), Some(Tab::Mesh));
             }
         });
         ui.separator();
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for g in &gws {
                 ui.horizontal(|ui| {
-                    let (k, t) = if g.connected { (Color32::LIGHT_GREEN, "● verbonden") } else { (rood(), "○ niet verbonden") };
+                    let (k, st) = if g.connected { (Color32::LIGHT_GREEN, t("● verbonden")) } else { (rood(), t("○ niet verbonden")) };
                     ui.label(RichText::new(&g.name).strong());
-                    ui.label(RichText::new(t).color(k));
-                    ui.label(RichText::new(format!(
+                    ui.label(RichText::new(st).color(k));
+                    ui.label(RichText::new(tf(
                         "{} · node {} {}{} · TAK {} · ontvangen {} · verstuurd {} · wachtrij {}",
-                        g.source,
-                        g.my_node.clone().unwrap_or_else(|| "?".into()),
-                        g.my_name.clone().unwrap_or_default(),
-                        g.firmware.as_deref().map(|f| format!(" (fw {f})")).unwrap_or_default(),
-                        g.tak_formaat,
-                        g.received,
-                        g.sent,
-                        g.queued
+                        &[
+                            &g.source,
+                            &g.my_node.clone().unwrap_or_else(|| "?".into()),
+                            &g.my_name.clone().unwrap_or_default(),
+                            &g.firmware.as_deref().map(|f| format!(" (fw {f})")).unwrap_or_default(),
+                            &g.tak_formaat,
+                            &g.received,
+                            &g.sent,
+                            &g.queued,
+                        ],
                     ))
                     .weak());
                     if g.dubbel + g.bespaard > 0 {
-                        ui.label(RichText::new(format!("5G+LoRa: {} dubbel ontvangen, {} uitzendingen bespaard", g.dubbel, g.bespaard)).weak())
-                            .on_hover_text("Spelers met 5G én LoRa: wat via beide wegen kwam, is één keer doorgegeven; wat hun eigen telefoon al op LoRa zette, is niet nog eens uitgezonden.");
+                        ui.label(RichText::new(tf("5G+LoRa: {} dubbel ontvangen, {} uitzendingen bespaard", &[&g.dubbel, &g.bespaard])).weak())
+                            .on_hover_text(t("Spelers met 5G én LoRa: wat via beide wegen kwam, is één keer doorgegeven; wat hun eigen telefoon al op LoRa zette, is niet nog eens uitgezonden."));
                     }
                 });
                 if let Some(e) = &g.error {
@@ -1677,7 +1679,7 @@ impl App {
                 }
                 egui::Grid::new(("mesh-nodes", &g.name)).striped(true).num_columns(8).show(ui, |ui| {
                     for h in ["node", "naam", "callsign", "laatst gehoord", "SNR", "hops", "batterij", "positie"] {
-                        ui.label(RichText::new(h).strong());
+                        ui.label(RichText::new(t(h)).strong());
                     }
                     ui.end_row();
                     for n in &g.nodes {
@@ -1690,7 +1692,7 @@ impl App {
                         if n.ook_server {
                             cs += " · 5G";
                         }
-                        ui.label(cs.trim_end()).on_hover_text("ATAK v1 = oude plugin, v2 = Meshtastic-app 2.8; 5G = ook rechtstreeks met de server verbonden (LoRa is dan reserve)");
+                        ui.label(cs.trim_end()).on_hover_text(t("ATAK v1 = oude plugin, v2 = Meshtastic-app 2.8; 5G = ook rechtstreeks met de server verbonden (LoRa is dan reserve)"));
                         ui.label(n.last_heard.as_deref().map(datum).unwrap_or_else(|| "–".into()));
                         ui.label(n.snr.map(|s| format!("{s:.1} dB")).unwrap_or_else(|| "–".into()));
                         ui.label(n.hops.map(|h| h.to_string()).unwrap_or_else(|| "–".into()));
@@ -1716,20 +1718,20 @@ impl App {
 
     fn pmr_tab(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.heading("PMR446-ontvanger");
+            ui.heading(t("PMR446-ontvanger"));
             if ui.button("⟳").clicked() {
                 self.ververs(Tab::Pmr);
             }
         });
         match &self.pmr_status {
             None => {
-                ui.label("status onbekend");
+                ui.label(t("status onbekend"));
             }
             Some(s) if !s.enabled => {
-                ui.label("Staat uit. Zet hem aan onder ⚙ Instellingen → PMR446 (SDR nodig, bijv. Flipper One SDR-module of RTL-SDR met rtl_tcp).");
+                ui.label(t("Staat uit. Zet hem aan onder ⚙ Instellingen → PMR446 (SDR nodig, bijv. Flipper One SDR-module of RTL-SDR met rtl_tcp)."));
             }
             Some(s) => {
-                ui.label(format!("bron {} · {}", s.source, if s.running { "ontvangt" } else { "niet actief" }));
+                ui.label(tf("bron {} · {}", &[&s.source, &if s.running { t("ontvangt") } else { t("niet actief") }]));
                 if let Some(e) = &s.error {
                     ui.label(RichText::new(e).color(rood()));
                 }
@@ -1743,12 +1745,15 @@ impl App {
                 let aan = act.is_some_and(|a| a.active);
                 let luistert = self.luister_kanalen.contains(&ch);
                 let kleur = if aan { Color32::from_rgb(60, 200, 90) } else { Color32::from_gray(60) };
-                let tekst = format!(
-                    "{}kanaal {ch}\n{}",
-                    if luistert { "🔊 " } else { "" },
-                    act.and_then(|a| a.ctcss).map(|c| format!("CTCSS {c}")).unwrap_or_else(|| act.map(|a| klok(&a.time)).unwrap_or_default())
+                let tekst = tf(
+                    "{}kanaal {}\n{}",
+                    &[
+                        &if luistert { "🔊 " } else { "" },
+                        &ch,
+                        &act.and_then(|a| a.ctcss).map(|c| format!("CTCSS {c}")).unwrap_or_else(|| act.map(|a| klok(&a.time)).unwrap_or_default()),
+                    ],
                 );
-                if ui.add(egui::Button::new(RichText::new(tekst).size(13.0)).fill(kleur).min_size(egui::vec2(110.0, 44.0))).on_hover_text("klik: meeluisteren aan/uit").clicked() {
+                if ui.add(egui::Button::new(RichText::new(tekst).size(13.0)).fill(kleur).min_size(egui::vec2(110.0, 44.0))).on_hover_text(t("klik: meeluisteren aan/uit")).clicked() {
                     wissel = Some(ch);
                 }
                 if ch % 8 == 0 {
@@ -1775,24 +1780,26 @@ impl App {
             ui.label("volume");
             ui.add(egui::Slider::new(&mut self.volume, 0.0..=3.0));
             if !self.player.ready() {
-                ui.label(RichText::new("klik eenmaal ergens om geluid toe te staan").weak());
+                ui.label(RichText::new(t("klik eenmaal ergens om geluid toe te staan")).weak());
             }
         });
         ui.separator();
         ui.columns(2, |cols| {
-            cols[0].heading("Activiteit");
+            cols[0].heading(t("Activiteit"));
             egui::ScrollArea::vertical().id_salt("pmr-log").auto_shrink(false).show(&mut cols[0], |ui| {
                 for a in &self.pmr_log {
-                    ui.label(format!(
-                        "{} kanaal {} {:.1} s{}",
-                        klok(&a.time),
-                        a.channel,
-                        a.duration_s.unwrap_or(0.0),
-                        a.ctcss.map(|c| format!(" · CTCSS {c} ({} Hz)", CTCSS[(c - 1) as usize])).unwrap_or_default()
+                    ui.label(tf(
+                        "{} kanaal {} {} s{}",
+                        &[
+                            &klok(&a.time),
+                            &a.channel,
+                            &format!("{:.1}", a.duration_s.unwrap_or(0.0)),
+                            &a.ctcss.map(|c| format!(" · CTCSS {c} ({} Hz)", CTCSS[(c - 1) as usize])).unwrap_or_default(),
+                        ],
                     ));
                 }
             });
-            cols[1].heading("Opnames");
+            cols[1].heading(t("Opnames"));
             let mut weg = None;
             egui::ScrollArea::vertical().id_salt("pmr-rec").auto_shrink(false).show(&mut cols[1], |ui| {
                 for r in &self.recordings {
@@ -1800,7 +1807,10 @@ impl App {
                         if ui.small_button("▶").clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/pmr/recordings/{}", r.name))));
                         }
-                        ui.label(format!("{} · kanaal {} · {:.1} s{}", datum(&r.time), r.channel, r.duration_s, r.ctcss.map(|c| format!(" · CTCSS {c}")).unwrap_or_default()));
+                        ui.label(tf(
+                            "{} · kanaal {} · {} s{}",
+                            &[&datum(&r.time), &r.channel, &format!("{:.1}", r.duration_s), &r.ctcss.map(|c| format!(" · CTCSS {c}")).unwrap_or_default()],
+                        ));
                         if ui.small_button("🗑").clicked() {
                             weg = Some(r.name.clone());
                         }
@@ -1808,7 +1818,7 @@ impl App {
                 }
             });
             if let Some(n) = weg {
-                self.actie("DELETE", &format!("/api/pmr/recordings/{n}"), None, "opname verwijderd", Some(Tab::Pmr));
+                self.actie("DELETE", &format!("/api/pmr/recordings/{n}"), None, t("opname verwijderd"), Some(Tab::Pmr));
             }
         });
     }
@@ -1816,22 +1826,22 @@ impl App {
     fn instellingen_tab(&mut self, ui: &mut egui::Ui) {
         let restart = self.status.as_ref().is_some_and(|s| s.restart_needed);
         ui.horizontal(|ui| {
-            ui.heading("Instellingen");
-            if ui.button("⟳ opnieuw laden").clicked() {
+            ui.heading(t("Instellingen"));
+            if ui.button(t("⟳ opnieuw laden")).clicked() {
                 self.ververs(Tab::Instellingen);
             }
         });
         if restart {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Er zijn opgeslagen wijzigingen die pas na een herstart werken.").color(Color32::from_rgb(240, 180, 60)));
-                if ui.button("🔄 Nu herstarten").clicked() {
-                    self.actie("POST", "/api/restart", None, "server herstart…", None);
+                ui.label(RichText::new(t("Er zijn opgeslagen wijzigingen die pas na een herstart werken.")).color(Color32::from_rgb(240, 180, 60)));
+                if ui.button(t("🔄 Nu herstarten")).clicked() {
+                    self.actie("POST", "/api/restart", None, t("server herstart…"), None);
                     self.live = Live::Weg(ui.input(|i| i.time) + 4.0);
                 }
             });
         }
         let Some(mut c) = self.config.clone() else {
-            ui.label("laden…");
+            ui.label(t("laden…"));
             return;
         };
         let mut opslaan = false;
@@ -1843,85 +1853,85 @@ impl App {
             };
             egui::CollapsingHeader::new("🌐 Server").default_open(true).show(ui, |ui| {
                 egui::Grid::new("cfg-server").num_columns(2).show(ui, |ui| {
-                    veld(ui, "servernaam", "Naam waarmee telefoons verbinden (komt in het certificaat)", &mut c.hostname);
-                    let t = self.config_tekst.entry("extra_names").or_default();
-                    veld(ui, "extra namen/IP's", "Komma-gescheiden, bijv. 10.10.20.141, tak.lan", t);
+                    veld(ui, t("servernaam"), t("Naam waarmee telefoons verbinden (komt in het certificaat)"), &mut c.hostname);
+                    let tx = self.config_tekst.entry("extra_names").or_default();
+                    veld(ui, t("extra namen/IP's"), t("Komma-gescheiden, bijv. 10.10.20.141, tak.lan"), tx);
                     let mut d = c.data_dir.display().to_string();
-                    veld(ui, "data-map", "Database, CA en bestanden", &mut d);
+                    veld(ui, t("data-map"), t("Database, CA en bestanden"), &mut d);
                     c.data_dir = d.into();
                 });
             });
-            egui::CollapsingHeader::new("👋 Welkomstbericht en 🛰 GPS van de server").show(ui, |ui| {
-                ui.label(RichText::new("Welkomstbericht: privéchat van HQ als een telefoon zich meldt (hoogstens één keer per 12 uur). Eén regel per groep: groep = tekst; * = iedereen.").small().weak());
-                let t = self.config_tekst.entry("welkom").or_default();
-                ui.add(egui::TextEdit::multiline(t).desired_rows(3).desired_width(f32::INFINITY).hint_text("* = Welkom bij PewPatrol! Spraak: kanaal HQ.\nBlauw = Verzamelen bij spawn NW."));
+            egui::CollapsingHeader::new(t("👋 Welkomstbericht en 🛰 GPS van de server")).show(ui, |ui| {
+                ui.label(RichText::new(t("Welkomstbericht: privéchat van HQ als een telefoon zich meldt (hoogstens één keer per 12 uur). Eén regel per groep: groep = tekst; * = iedereen.")).small().weak());
+                let tx = self.config_tekst.entry("welkom").or_default();
+                ui.add(egui::TextEdit::multiline(tx).desired_rows(3).desired_width(f32::INFINITY).hint_text(t("* = Welkom bij PewPatrol! Spraak: kanaal HQ.\nBlauw = Verzamelen bij spawn NW.")));
                 ui.add_space(6.0);
                 egui::Grid::new("cfg-gpsd").num_columns(2).show(ui, |ui| {
-                    ui.label("GPS via gpsd").on_hover_text("GPS-muis of modem-GNSS (Flipper One, Raspberry Pi): de server staat dan op ieders kaart");
-                    ui.checkbox(&mut c.gpsd.enabled, "aan");
+                    ui.label("GPS via gpsd").on_hover_text(t("GPS-muis of modem-GNSS (Flipper One, Raspberry Pi): de server staat dan op ieders kaart"));
+                    ui.checkbox(&mut c.gpsd.enabled, t("aan"));
                     ui.end_row();
-                    veld(ui, "gpsd-adres", "host:poort, standaard 127.0.0.1:2947", &mut c.gpsd.adres);
-                    veld(ui, "naam op de kaart", "Leeg = servernaam", &mut c.gpsd.callsign);
-                    veld(ui, "CoT-type", "a-f-G-I = eigen installatie/basis", &mut c.gpsd.cot_type);
-                    ui.label("elke (s)");
+                    veld(ui, t("gpsd-adres"), t("host:poort, standaard 127.0.0.1:2947"), &mut c.gpsd.adres);
+                    veld(ui, t("naam op de kaart"), t("Leeg = servernaam"), &mut c.gpsd.callsign);
+                    veld(ui, t("CoT-type"), t("a-f-G-I = eigen installatie/basis"), &mut c.gpsd.cot_type);
+                    ui.label(t("elke (s)"));
                     ui.add(egui::DragValue::new(&mut c.gpsd.interval_s).range(5..=3600));
                     ui.end_row();
                 });
             });
-            egui::CollapsingHeader::new("🔌 Poorten").default_open(true).show(ui, |ui| {
-                ui.label(RichText::new("ip:poort, leeg = uit. 0.0.0.0 = op alle netwerken.").small().weak());
+            egui::CollapsingHeader::new(t("🔌 Poorten")).default_open(true).show(ui, |ui| {
+                ui.label(RichText::new(t("ip:poort, leeg = uit. 0.0.0.0 = op alle netwerken.")).small().weak());
                 egui::Grid::new("cfg-poorten").num_columns(2).show(ui, |ui| {
-                    veld(ui, "CoT TCP (zonder TLS)", "Alleen voor LAN/tests", &mut c.listen.cot_tcp);
-                    veld(ui, "CoT TLS (ATAK SSL)", "Standaard 8089, clientcertificaat verplicht", &mut c.listen.cot_tls);
-                    veld(ui, "Marti-API", "Standaard 8443 (data packages)", &mut c.listen.marti);
-                    veld(ui, "inschrijving", "Standaard 8446 (certificaat aanvragen met wachtwoord)", &mut c.listen.enroll);
-                    veld(ui, "webapp", "Deze webapp en de API", &mut c.listen.web);
+                    veld(ui, t("CoT TCP (zonder TLS)"), t("Alleen voor LAN/tests"), &mut c.listen.cot_tcp);
+                    veld(ui, "CoT TLS (ATAK SSL)", t("Standaard 8089, clientcertificaat verplicht"), &mut c.listen.cot_tls);
+                    veld(ui, t("Marti-API"), t("Standaard 8443 (data packages)"), &mut c.listen.marti);
+                    veld(ui, t("inschrijving"), t("Standaard 8446 (certificaat aanvragen met wachtwoord)"), &mut c.listen.enroll);
+                    veld(ui, t("webapp"), t("Deze webapp en de API"), &mut c.listen.web);
                 });
             });
-            egui::CollapsingHeader::new("🔐 Certificaten").show(ui, |ui| {
+            egui::CollapsingHeader::new(t("🔐 Certificaten")).show(ui, |ui| {
                 egui::Grid::new("cfg-ca").num_columns(2).show(ui, |ui| {
-                    veld(ui, "organisatie", "In de CA en de certificaten", &mut c.ca.organization);
-                    veld(ui, "afdeling", "OU", &mut c.ca.org_unit);
-                    ui.label("geldigheid (dagen)");
+                    veld(ui, t("organisatie"), t("In de CA en de certificaten"), &mut c.ca.organization);
+                    veld(ui, t("afdeling"), "OU", &mut c.ca.org_unit);
+                    ui.label(t("geldigheid (dagen)"));
                     ui.add(egui::DragValue::new(&mut c.ca.client_days).range(1..=3650));
                     ui.end_row();
-                    veld(ui, "p12-wachtwoord", "Wachtwoord van de .p12 in verbindingspakketten", &mut c.ca.p12_password);
+                    veld(ui, t("p12-wachtwoord"), t("Wachtwoord van de .p12 in verbindingspakketten"), &mut c.ca.p12_password);
                     let mut pc = c.ca.public_cert.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
                     let mut pk = c.ca.public_key.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
-                    veld(ui, "publiek certificaat (8446)", "Optioneel, bijv. Let's Encrypt fullchain.pem: dan werkt QR-inschrijven zonder CA vooraf", &mut pc);
-                    veld(ui, "publieke sleutel (8446)", "privkey.pem bij het publieke certificaat", &mut pk);
+                    veld(ui, t("publiek certificaat (8446)"), t("Optioneel, bijv. Let's Encrypt fullchain.pem: dan werkt QR-inschrijven zonder CA vooraf"), &mut pc);
+                    veld(ui, t("publieke sleutel (8446)"), t("privkey.pem bij het publieke certificaat"), &mut pk);
                     c.ca.public_cert = (!pc.trim().is_empty()).then(|| pc.trim().into());
                     c.ca.public_key = (!pk.trim().is_empty()).then(|| pk.trim().into());
                 });
             });
             egui::CollapsingHeader::new("📨 CoT").show(ui, |ui| {
                 egui::Grid::new("cfg-cot").num_columns(2).show(ui, |ui| {
-                    ui.label("geschiedenis bewaren (dagen)");
+                    ui.label(t("geschiedenis bewaren (dagen)"));
                     ui.add(egui::DragValue::new(&mut c.cot.history_days).range(0..=3650));
                     ui.end_row();
-                    ui.label("laatste stand sturen bij verbinden");
+                    ui.label(t("laatste stand sturen bij verbinden"));
                     ui.checkbox(&mut c.cot.replay_on_connect, "");
                     ui.end_row();
-                    ui.label("TCP alleen na login");
+                    ui.label(t("TCP alleen na login"));
                     ui.checkbox(&mut c.cot.tcp_requires_auth, "");
                     ui.end_row();
-                    ui.label("TAK Protocol v1 (protobuf)").on_hover_text("ATAK schakelt na verbinden over op protobuf: kleinere berichten, minder accu en data. Uit = altijd XML.");
+                    ui.label("TAK Protocol v1 (protobuf)").on_hover_text(t("ATAK schakelt na verbinden over op protobuf: kleinere berichten, minder accu en data. Uit = altijd XML."));
                     ui.checkbox(&mut c.cot.protobuf, "");
                     ui.end_row();
                 });
             });
-            egui::CollapsingHeader::new("🗺 Web en velden").show(ui, |ui| {
-                ui.checkbox(&mut c.web.public_view, "openbaar meekijken (kaart, zonder login)");
+            egui::CollapsingHeader::new(t("🗺 Web en velden")).show(ui, |ui| {
+                ui.checkbox(&mut c.web.public_view, t("openbaar meekijken (kaart, zonder login)"));
                 ui.horizontal(|ui| {
-                    ui.label("vertraging openbaar beeld");
+                    ui.label(t("vertraging openbaar beeld"));
                     ui.add(egui::DragValue::new(&mut c.web.public_delay_s).range(0..=3600).suffix(" s"));
                 });
-                ui.checkbox(&mut c.web.marti_anonymous, "data packages zonder login op de webpoort (voor TCP-telefoons)");
+                ui.checkbox(&mut c.web.marti_anonymous, t("data packages zonder login op de webpoort (voor TCP-telefoons)"));
                 ui.horizontal(|ui| {
-                    ui.label("login-proxyheader");
-                    ui.add(egui::TextEdit::singleline(&mut c.web.proxy_user_header).hint_text("bijv. X-Forwarded-User").desired_width(200.0));
+                    ui.label(t("login-proxyheader"));
+                    ui.add(egui::TextEdit::singleline(&mut c.web.proxy_user_header).hint_text(t("bijv. X-Forwarded-User")).desired_width(200.0));
                 });
-                ui.label(RichText::new("Velden (snelknoppen op de kaart):").strong());
+                ui.label(RichText::new(t("Velden (snelknoppen op de kaart):")).strong());
                 let mut weg = None;
                 for (i, f) in c.web.fields.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
@@ -1937,7 +1947,7 @@ impl App {
                 if let Some(i) = weg {
                     c.web.fields.remove(i);
                 }
-                egui::ComboBox::from_id_salt("veld-toevoegen").selected_text("➕ veld uit de NL-lijst…").show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("veld-toevoegen").selected_text(t("➕ veld uit de NL-lijst…")).show_ui(ui, |ui| {
                     for v in self.velden.iter().filter(|v| v.actief()) {
                         if ui.button(format!("{} ({})", v.naam, v.plaats)).clicked() {
                             c.web.fields.push(v.field());
@@ -1946,52 +1956,52 @@ impl App {
                 });
             });
             egui::CollapsingHeader::new("📻 PMR446 (SDR)").show(ui, |ui| {
-                ui.checkbox(&mut c.pmr.enabled, "ontvanger aan");
+                ui.checkbox(&mut c.pmr.enabled, t("ontvanger aan"));
                 egui::Grid::new("cfg-pmr").num_columns(2).show(ui, |ui| {
-                    veld(ui, "bron", "rtl_tcp://127.0.0.1:1234 · exec:rx_sdr -f {center} -s {rate} -F CF32 - · file:/pad.cu8", &mut c.pmr.source);
-                    veld(ui, "formaat (exec/file)", "cu8, cs16 of cf32", &mut c.pmr.format);
-                    ui.label("samplefrequentie");
+                    veld(ui, t("bron"), t("rtl_tcp://127.0.0.1:1234 · exec:rx_sdr -f {center} -s {rate} -F CF32 - · file:/pad.cu8"), &mut c.pmr.source);
+                    veld(ui, t("formaat (exec/file)"), t("cu8, cs16 of cf32"), &mut c.pmr.format);
+                    ui.label(t("samplefrequentie"));
                     egui::ComboBox::from_id_salt("pmr-rate").selected_text(c.pmr.sample_rate.to_string()).show_ui(ui, |ui| {
                         for r in [256_000, 1_024_000, 2_048_000] {
                             ui.selectable_value(&mut c.pmr.sample_rate, r, r.to_string());
                         }
                     });
                     ui.end_row();
-                    ui.label("afstemfrequentie (Hz)");
+                    ui.label(t("afstemfrequentie (Hz)"));
                     ui.add(egui::DragValue::new(&mut c.pmr.center_hz).speed(1000.0));
                     ui.end_row();
-                    ui.label("ppm-correctie");
+                    ui.label(t("ppm-correctie"));
                     ui.add(egui::DragValue::new(&mut c.pmr.ppm).speed(0.1));
                     ui.end_row();
-                    ui.label("squelch (lager = gevoeliger)");
+                    ui.label(t("squelch (lager = gevoeliger)"));
                     ui.add(egui::Slider::new(&mut c.pmr.squelch, 0.05..=0.9));
                     ui.end_row();
-                    let t = self.config_tekst.entry("channels").or_default();
-                    veld(ui, "kanalen", "Komma-gescheiden 1-16, leeg = alle", t);
-                    ui.label("opnemen");
+                    let tx = self.config_tekst.entry("channels").or_default();
+                    veld(ui, t("kanalen"), t("Komma-gescheiden 1-16, leeg = alle"), tx);
+                    ui.label(t("opnemen"));
                     ui.checkbox(&mut c.pmr.record, "");
                     ui.end_row();
-                    ui.label("opnames bewaren (dagen)");
+                    ui.label(t("opnames bewaren (dagen)"));
                     ui.add(egui::DragValue::new(&mut c.pmr.keep_days).range(0..=365));
                     ui.end_row();
                 });
             });
-            egui::CollapsingHeader::new("🎧 Spraak (Mumble)").show(ui, |ui| {
-                ui.label(RichText::new("Ingebouwde Mumble-server: Mumla (Android) en Mumble (iPhone/pc) loggen in met het PewPatrol-account.").weak());
-                ui.checkbox(&mut c.mumble.enabled, "spraakserver aan");
+            egui::CollapsingHeader::new(t("🎧 Spraak (Mumble)")).show(ui, |ui| {
+                ui.label(RichText::new(t("Ingebouwde Mumble-server: Mumla (Android) en Mumble (iPhone/pc) loggen in met het PewPatrol-account.")).weak());
+                ui.checkbox(&mut c.mumble.enabled, t("spraakserver aan"));
                 egui::Grid::new("cfg-mumble").num_columns(2).show(ui, |ui| {
-                    veld(ui, "poort", "ip:poort, standaard 0.0.0.0:64738 (TCP; spraak gaat over dezelfde verbinding)", &mut c.mumble.listen);
-                    veld(ui, "welkomsttekst", "Zien spelers na het verbinden", &mut c.mumble.welcome);
-                    let t = self.config_tekst.entry("mumble_kanalen").or_default();
-                    veld(ui, "vaste kanalen", "Komma-gescheiden, voor iedereen (bijv. Algemeen, Briefing)", t);
-                    ui.label("Commandopost");
-                    ui.checkbox(&mut c.mumble.commandopost, "kanaal voor beheerders en groep *");
+                    veld(ui, t("poort"), t("ip:poort, standaard 0.0.0.0:64738 (TCP; spraak gaat over dezelfde verbinding)"), &mut c.mumble.listen);
+                    veld(ui, t("welkomsttekst"), t("Zien spelers na het verbinden"), &mut c.mumble.welcome);
+                    let tx = self.config_tekst.entry("mumble_kanalen").or_default();
+                    veld(ui, t("vaste kanalen"), t("Komma-gescheiden, voor iedereen (bijv. Algemeen, Briefing)"), tx);
+                    ui.label(t("Commandopost"));
+                    ui.checkbox(&mut c.mumble.commandopost, t("kanaal voor beheerders en groep *"));
                     ui.end_row();
-                    ui.label("teamkanalen");
-                    ui.checkbox(&mut c.mumble.groep_kanalen, "één kanaal per groep (alleen voor leden)");
+                    ui.label(t("teamkanalen"));
+                    ui.checkbox(&mut c.mumble.groep_kanalen, t("één kanaal per groep (alleen voor leden)"));
                     ui.end_row();
-                    ui.label("PMR-kanalen");
-                    ui.checkbox(&mut c.mumble.pmr_kanalen, "portofoons live meeluisteren (als de PMR-ontvanger aan staat)");
+                    ui.label(t("PMR-kanalen"));
+                    ui.checkbox(&mut c.mumble.pmr_kanalen, t("portofoons live meeluisteren (als de PMR-ontvanger aan staat)"));
                     ui.end_row();
                     ui.label("PMR-bitrate");
                     ui.add(egui::DragValue::new(&mut c.mumble.pmr_bitrate).range(6000..=64000).speed(500.0).suffix(" bit/s"));
@@ -1999,100 +2009,100 @@ impl App {
                 });
             });
             egui::CollapsingHeader::new("📶 Meshtastic (LoRa)").show(ui, |ui| {
-                ui.label(RichText::new("Eén node per gateway, via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (node met wifi, meshtasticd op Linux/Flipper One), of bron mqtt: nodes en Meshtastic-apps die via de ingebouwde MQTT-broker uplinken (telefoon met 5G als gateway). Zie docs/MESHTASTIC.md.").weak());
+                ui.label(RichText::new(t("Eén node per gateway, via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (node met wifi, meshtasticd op Linux/Flipper One), of bron mqtt: nodes en Meshtastic-apps die via de ingebouwde MQTT-broker uplinken (telefoon met 5G als gateway). Zie docs/MESHTASTIC.md.")).weak());
                 let mut weg = None;
                 while self.mesh_cfg_tekst.len() < c.meshtastic.len() {
                     let i = self.mesh_cfg_tekst.len();
                     self.mesh_cfg_tekst.push(mesh_cfg_tekst(&c.meshtastic[i]));
                 }
                 for (i, m) in c.meshtastic.iter_mut().enumerate() {
-                    let t = &mut self.mesh_cfg_tekst[i];
+                    let tx = &mut self.mesh_cfg_tekst[i];
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.checkbox(&mut m.enabled, "");
-                            ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(140.0).hint_text("naam"));
-                            if ui.small_button("🗑 weg").clicked() {
+                            ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(140.0).hint_text(t("naam")));
+                            if ui.small_button(t("🗑 weg")).clicked() {
                                 weg = Some(i);
                             }
                         });
                         egui::Grid::new(("cfg-mesh", i)).num_columns(2).show(ui, |ui| {
-                            veld(ui, "bron", "serial:/dev/ttyACM0 (USB), tcp://192.168.4.1:4403 (wifi/meshtasticd) of mqtt (nodes en Meshtastic-apps via de ingebouwde MQTT-broker)", &mut m.source);
+                            veld(ui, t("bron"), t("serial:/dev/ttyACM0 (USB), tcp://192.168.4.1:4403 (wifi/meshtasticd) of mqtt (nodes en Meshtastic-apps via de ingebouwde MQTT-broker)"), &mut m.source);
                             if m.source.trim() == "mqtt" {
-                                veld(ui, "MQTT root-topic", "Zoals in de node ingesteld, bijv. msh/EU_868", &mut m.mqtt_root);
-                                veld(ui, "MQTT-kanaal", "Kanaalnaam, bijv. LongFast", &mut m.mqtt_kanaal);
-                                veld(ui, "kanaalsleutel (PSK)", "Base64 zoals in de Meshtastic-app; AQ== = standaardsleutel", &mut m.psk);
+                                veld(ui, "MQTT root-topic", t("Zoals in de node ingesteld, bijv. msh/EU_868"), &mut m.mqtt_root);
+                                veld(ui, t("MQTT-kanaal"), t("Kanaalnaam, bijv. LongFast"), &mut m.mqtt_kanaal);
+                                veld(ui, t("kanaalsleutel (PSK)"), t("Base64 zoals in de Meshtastic-app; AQ== = standaardsleutel"), &mut m.psk);
                             }
-                            ui.label("kanaal");
+                            ui.label(t("kanaal"));
                             ui.add(egui::DragValue::new(&mut m.channel).range(0..=7));
                             ui.end_row();
-                            veld(ui, "groepen", "Wie de mesh-spelers ziet en wat naar het mesh gaat. * = iedereen. Bij Blauw/Rood: per team een eigen node + kanaal.", &mut t[0]);
-                            veld(ui, "teamkleur (zonder ATAK)", "ATAK-kleur voor trackers zonder telefoon, bijv. Cyan, Blue, Red", &mut m.team);
-                            veld(ui, "rol (zonder ATAK)", "Team Member, Team Lead, HQ, Sniper, Medic, Forward Observer, RTO, K9", &mut m.role);
-                            ui.label("van de kaart na");
+                            veld(ui, t("groepen"), t("Wie de mesh-spelers ziet en wat naar het mesh gaat. * = iedereen. Bij Blauw/Rood: per team een eigen node + kanaal."), &mut tx[0]);
+                            veld(ui, t("teamkleur (zonder ATAK)"), t("ATAK-kleur voor trackers zonder telefoon, bijv. Cyan, Blue, Red"), &mut m.team);
+                            veld(ui, t("rol (zonder ATAK)"), "Team Member, Team Lead, HQ, Sniper, Medic, Forward Observer, RTO, K9", &mut m.role);
+                            ui.label(t("van de kaart na"));
                             ui.add(egui::DragValue::new(&mut m.stale_min).range(1..=1440).suffix(" min"));
                             ui.end_row();
-                            ui.label("chat/omroep naar mesh");
+                            ui.label(t("chat/omroep naar mesh"));
                             ui.horizontal(|ui| {
-                                ui.checkbox(&mut m.chat_to_mesh, "aan");
-                                ui.checkbox(&mut m.chat_as_text, "ook als tekst (Meshtastic-app)");
+                                ui.checkbox(&mut m.chat_to_mesh, t("aan"));
+                                ui.checkbox(&mut m.chat_as_text, t("ook als tekst (Meshtastic-app)"));
                             });
                             ui.end_row();
-                            ui.label("posities naar mesh").on_hover_text("TAK-spelers (4G/wifi) zichtbaar voor wie alleen LoRa heeft. Kost zendtijd: 0 = uit.");
-                            ui.add(egui::DragValue::new(&mut m.positions_to_mesh_s).range(0..=3600).suffix(" s per speler"));
+                            ui.label(t("posities naar mesh")).on_hover_text(t("TAK-spelers (4G/wifi) zichtbaar voor wie alleen LoRa heeft. Kost zendtijd: 0 = uit."));
+                            ui.add(egui::DragValue::new(&mut m.positions_to_mesh_s).range(0..=3600).suffix(t(" s per speler")));
                             ui.end_row();
-                            ui.label("min. pauze tussen uitzendingen").on_hover_text("Zendtijd op 868 MHz is beperkt (duty cycle).");
+                            ui.label(t("min. pauze tussen uitzendingen")).on_hover_text(t("Zendtijd op 868 MHz is beperkt (duty cycle)."));
                             ui.add(egui::DragValue::new(&mut m.min_gap_ms).range(500..=60000).suffix(" ms"));
                             ui.end_row();
                             ui.label("hop limit");
                             ui.add(egui::DragValue::new(&mut m.hop_limit).range(1..=7));
                             ui.end_row();
-                            ui.label("TAK-formaat naar mesh").on_hover_text("v2 = Meshtastic-app 2.8 (lokale TAK-server), v1 = oude ATAK-plugin. Auto kiest op firmware en wat er gehoord wordt.");
-                            egui::ComboBox::from_id_salt(("takf", i)).selected_text(m.tak_formaat.clone()).show_ui(ui, |ui| {
+                            ui.label(t("TAK-formaat naar mesh")).on_hover_text(t("v2 = Meshtastic-app 2.8 (lokale TAK-server), v1 = oude ATAK-plugin. Auto kiest op firmware en wat er gehoord wordt."));
+                            egui::ComboBox::from_id_salt(("takf", i)).selected_text(crate::i18n::t_dyn(&m.tak_formaat)).show_ui(ui, |ui| {
                                 for f in ["auto", "v2", "v1", "beide"] {
-                                    ui.selectable_value(&mut m.tak_formaat, f.to_string(), f);
+                                    ui.selectable_value(&mut m.tak_formaat, f.to_string(), t(f));
                                 }
                             });
                             ui.end_row();
-                            ui.label("5G én LoRa").on_hover_text("Een positie via de server (5G) maakt de LoRa-kopie zo lang overbodig. Valt 5G weg, dan neemt LoRa het over.");
+                            ui.label(t("5G én LoRa")).on_hover_text(t("Een positie via de server (5G) maakt de LoRa-kopie zo lang overbodig. Valt 5G weg, dan neemt LoRa het over."));
                             ui.add(egui::DragValue::new(&mut m.dubbel_s).range(10..=900).suffix(" s"));
                             ui.end_row();
-                            ui.label("privéchat naar mesh");
-                            ui.checkbox(&mut m.prive_to_mesh, "naar spelers die alleen via LoRa bereikbaar zijn");
+                            ui.label(t("privéchat naar mesh"));
+                            ui.checkbox(&mut m.prive_to_mesh, t("naar spelers die alleen via LoRa bereikbaar zijn"));
                             ui.end_row();
                         });
-                        ui.label("Namen voor nodes, één per regel:  !a1b2c3d4 = viper, Blauw");
-                        ui.add(egui::TextEdit::multiline(&mut t[1]).desired_rows(3).desired_width(480.0).font(egui::TextStyle::Monospace));
+                        ui.label(t("Namen voor nodes, één per regel:  !a1b2c3d4 = viper, Blauw"));
+                        ui.add(egui::TextEdit::multiline(&mut tx[1]).desired_rows(3).desired_width(480.0).font(egui::TextStyle::Monospace));
                     });
                 }
                 if let Some(i) = weg {
                     c.meshtastic.remove(i);
                     self.mesh_cfg_tekst.remove(i);
                 }
-                if ui.button("➕ gateway toevoegen").clicked() {
+                if ui.button(t("➕ gateway toevoegen")).clicked() {
                     let m = Meshtastic { name: format!("mesh{}", c.meshtastic.len() + 1), ..Default::default() };
                     self.mesh_cfg_tekst.push(mesh_cfg_tekst(&m));
                     c.meshtastic.push(m);
                 }
             });
-            egui::CollapsingHeader::new("🔗 Koppelingen (MQTT, webhooks)").show(ui, |ui| {
-                ui.label(RichText::new("Voor Node-RED, Home Assistant, props en bots. Uitleg en voorbeelden: docs/API.md. Live meelezen kan ook zonder iets in te stellen: GET /api/events (SSE) met een API-token.").weak());
+            egui::CollapsingHeader::new(t("🔗 Koppelingen (MQTT, webhooks)")).show(ui, |ui| {
+                ui.label(RichText::new(t("Voor Node-RED, Home Assistant, props en bots. Uitleg en voorbeelden: docs/API.md. Live meelezen kan ook zonder iets in te stellen: GET /api/events (SSE) met een API-token.")).weak());
                 ui.label(RichText::new("MQTT-broker").strong());
                 egui::Grid::new("cfg-mqtt").num_columns(2).show(ui, |ui| {
-                    veld(ui, "zonder TLS", "bijv. 0.0.0.0:1883 (alleen LAN/VPN); leeg = uit", &mut c.mqtt.listen);
-                    veld(ui, "met TLS", "bijv. 0.0.0.0:8883; leeg = uit", &mut c.mqtt.listen_tls);
-                    veld(ui, "topic-prefix", "standaard pewpatrol", &mut c.mqtt.prefix);
+                    veld(ui, t("zonder TLS"), t("bijv. 0.0.0.0:1883 (alleen LAN/VPN); leeg = uit"), &mut c.mqtt.listen);
+                    veld(ui, t("met TLS"), t("bijv. 0.0.0.0:8883; leeg = uit"), &mut c.mqtt.listen_tls);
+                    veld(ui, t("topic-prefix"), t("standaard pewpatrol"), &mut c.mqtt.prefix);
                     ui.label("retained");
-                    ui.checkbox(&mut c.mqtt.retain, "posities en markers bewaren (nieuwe abonnee ziet meteen de stand)");
+                    ui.checkbox(&mut c.mqtt.retain, t("posities en markers bewaren (nieuwe abonnee ziet meteen de stand)"));
                     ui.end_row();
-                    veld(ui, "Meshtastic-gebruiker", "Voor nodes en de Meshtastic-app (alleen msh/…)", &mut c.mqtt.meshtastic_user);
-                    ui.label("Meshtastic-wachtwoord");
-                    ui.add(egui::TextEdit::singleline(&mut c.mqtt.meshtastic_password).password(true).desired_width(320.0).hint_text("leeg = uit"));
+                    veld(ui, t("Meshtastic-gebruiker"), t("Voor nodes en de Meshtastic-app (alleen msh/…)"), &mut c.mqtt.meshtastic_user);
+                    ui.label(t("Meshtastic-wachtwoord"));
+                    ui.add(egui::TextEdit::singleline(&mut c.mqtt.meshtastic_password).password(true).desired_width(320.0).hint_text(t("leeg = uit")));
                     ui.end_row();
-                    ui.label("anoniem");
-                    ui.checkbox(&mut c.mqtt.anonymous, "zonder inloggen alleen openbare posities lezen");
+                    ui.label(t("anoniem"));
+                    ui.checkbox(&mut c.mqtt.anonymous, t("zonder inloggen alleen openbare posities lezen"));
                     ui.end_row();
                 });
-                ui.label(RichText::new("Inloggen: pewpatrol-account, of een API-token als wachtwoord. Opdrachten: pewpatrol/cmd/chat, …/marker, …/emergency, …/delete, …/mesh, …/cot.").weak());
+                ui.label(RichText::new(t("Inloggen: pewpatrol-account, of een API-token als wachtwoord. Opdrachten: pewpatrol/cmd/chat, …/marker, …/emergency, …/delete, …/mesh, …/cot.")).weak());
                 ui.add_space(6.0);
                 ui.label(RichText::new("Webhooks").strong());
                 while self.webhook_tekst.len() < c.webhooks.len() {
@@ -2101,24 +2111,24 @@ impl App {
                 }
                 let mut weg = None;
                 for (i, w) in c.webhooks.iter_mut().enumerate() {
-                    let t = &mut self.webhook_tekst[i];
+                    let tx = &mut self.webhook_tekst[i];
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.checkbox(&mut w.enabled, "");
-                            ui.add(egui::TextEdit::singleline(&mut w.name).desired_width(140.0).hint_text("naam"));
-                            if ui.small_button("🗑 weg").clicked() {
+                            ui.add(egui::TextEdit::singleline(&mut w.name).desired_width(140.0).hint_text(t("naam")));
+                            if ui.small_button(t("🗑 weg")).clicked() {
                                 weg = Some(i);
                             }
                         });
                         egui::Grid::new(("cfg-wh", i)).num_columns(2).show(ui, |ui| {
-                            veld(ui, "URL", "https://… of http://node-red:1880/pewpatrol", &mut w.url);
-                            ui.label("geheim (HMAC)").on_hover_text("Handtekening in X-Pewpatrol-Signature: sha256=<hex>");
+                            veld(ui, "URL", t("https://… of http://node-red:1880/pewpatrol"), &mut w.url);
+                            ui.label(t("geheim (HMAC)")).on_hover_text(t("Handtekening in X-Pewpatrol-Signature: sha256=<hex>"));
                             ui.add(egui::TextEdit::singleline(&mut w.secret).password(true).desired_width(320.0));
                             ui.end_row();
-                            veld(ui, "events", "chat, emergency, position, marker, drawing, delete, connected, disconnected, pmr, cot; leeg = alles", &mut t[0]);
-                            veld(ui, "groepen", "Alleen events uit deze groepen; * = alles (ook privé)", &mut t[1]);
-                            ui.label("posities");
-                            ui.add(egui::DragValue::new(&mut w.position_interval_s).range(0..=3600).prefix("max. 1 per speler per ").suffix(" s"));
+                            veld(ui, "events", t("chat, emergency, position, marker, drawing, delete, connected, disconnected, pmr, cot; leeg = alles"), &mut tx[0]);
+                            veld(ui, t("groepen"), t("Alleen events uit deze groepen; * = alles (ook privé)"), &mut tx[1]);
+                            ui.label(t("posities"));
+                            ui.add(egui::DragValue::new(&mut w.position_interval_s).range(0..=3600).prefix(t("max. 1 per speler per ")).suffix(" s"));
                             ui.end_row();
                         });
                     });
@@ -2127,14 +2137,14 @@ impl App {
                     c.webhooks.remove(i);
                     self.webhook_tekst.remove(i);
                 }
-                if ui.button("➕ webhook toevoegen").clicked() {
+                if ui.button(t("➕ webhook toevoegen")).clicked() {
                     let w = Webhook { name: format!("webhook{}", c.webhooks.len() + 1), ..Default::default() };
                     self.webhook_tekst.push([String::new(), w.groups.join(", ")]);
                     c.webhooks.push(w);
                 }
             });
             ui.add_space(8.0);
-            opslaan = ui.button(RichText::new("💾 Opslaan").strong()).clicked();
+            opslaan = ui.button(RichText::new(t("💾 Opslaan")).strong()).clicked();
         });
         c.extra_names = groepen(self.config_tekst.get("extra_names").map(String::as_str).unwrap_or(""));
         if let Some(t) = self.config_tekst.get("welkom") {
@@ -2166,8 +2176,8 @@ impl App {
     }
 
     fn api_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading("API-tokens");
-        ui.label(RichText::new("Voor koppelingen (Node-RED, scripts, FreeTAKServer-compatibele REST-API): header Authorization: Bearer <token>.").small().weak());
+        ui.heading(t("API-tokens"));
+        ui.label(RichText::new(t("Voor koppelingen (Node-RED, scripts, FreeTAKServer-compatibele REST-API): header Authorization: Bearer <token>.")).small().weak());
         let mut weg = None;
         for t in &self.tokens {
             ui.horizontal(|ui| {
@@ -2179,26 +2189,26 @@ impl App {
             });
         }
         if let Some(n) = weg {
-            self.actie("DELETE", &format!("/api/tokens/{n}"), None, "token verwijderd", Some(Tab::Api));
+            self.actie("DELETE", &format!("/api/tokens/{n}"), None, t("token verwijderd"), Some(Tab::Api));
         }
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.nieuw_token.0).hint_text("naam, bijv. node-red").desired_width(200.0));
-            if ui.add_enabled(!self.nieuw_token.0.trim().is_empty(), egui::Button::new("➕ Token maken")).clicked() {
+            ui.add(egui::TextEdit::singleline(&mut self.nieuw_token.0).hint_text(t("naam, bijv. node-red")).desired_width(200.0));
+            if ui.add_enabled(!self.nieuw_token.0.trim().is_empty(), egui::Button::new(t("➕ Token maken"))).clicked() {
                 self.net.post("/api/tokens", serde_json::json!({"name": self.nieuw_token.0.trim()}), Msg::NewToken);
                 self.nieuw_token.0.clear();
             }
         });
-        if let Some(t) = self.nieuw_token.1.clone() {
-            ui.label(RichText::new("Nieuw token (alleen nu zichtbaar):").color(Color32::from_rgb(240, 180, 60)));
+        if let Some(tok) = self.nieuw_token.1.clone() {
+            ui.label(RichText::new(t("Nieuw token (alleen nu zichtbaar):")).color(Color32::from_rgb(240, 180, 60)));
             ui.horizontal(|ui| {
-                ui.label(RichText::new(&t).monospace());
+                ui.label(RichText::new(&tok).monospace());
                 if ui.button("📋").clicked() {
-                    ui.ctx().copy_text(t.clone());
+                    ui.ctx().copy_text(tok.clone());
                 }
             });
         }
         ui.add_space(10.0);
-        ui.label(RichText::new("Voorbeelden").strong());
+        ui.label(RichText::new(t("Voorbeelden")).strong());
         let b = &self.net.basis;
         ui.label(RichText::new(format!(
             "curl -H 'Authorization: Bearer …' -d '{{\"message\":\"cease fire\"}}' {b}/ManageChat/postChatToAll\n\
@@ -2210,35 +2220,35 @@ impl App {
     fn account_tab(&mut self, ui: &mut egui::Ui) {
         let Some(me) = self.me().cloned() else { return };
         ui.heading(format!("👤 {}", me.username));
-        ui.label(format!("rol {} · groepen {}", me.role, if me.groups.is_empty() { "__ANON__".into() } else { me.groups.join(", ") }));
+        ui.label(tf("rol {} · groepen {}", &[&me.role, &if me.groups.is_empty() { "__ANON__".into() } else { me.groups.join(", ") }]));
         ui.add_space(8.0);
         if !me.is_viewer() {
             if ui
-                .button(RichText::new("📱 Telefoon koppelen (QR / link)").strong())
-                .on_hover_text("QR-codes voor ATAK en iTAK, of een link om naar je telefoon te sturen")
+                .button(RichText::new(t("📱 Telefoon koppelen (QR / link)")).strong())
+                .on_hover_text(t("QR-codes voor ATAK en iTAK, of een link om naar je telefoon te sturen"))
                 .clicked()
             {
                 self.net.post("/api/koppel", serde_json::json!({}), Msg::Koppel);
             }
             ui.horizontal(|ui| {
-                if ui.button("📦 ATAK-pakket").on_hover_text("Openen op je Android-telefoon in ATAK: Import → het zipbestand. Daarna ben je verbonden.").clicked() {
+                if ui.button(t("📦 ATAK-pakket")).on_hover_text(t("Openen op je Android-telefoon in ATAK: Import → het zipbestand. Daarna ben je verbonden.")).clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/package")));
                 }
-                if ui.button("📦 iTAK-pakket").on_hover_text("Voor iPhone/iPad: delen naar iTAK, of iTAK → Settings → Network → Servers → + → Upload Server Package").clicked() {
+                if ui.button(t("📦 iTAK-pakket")).on_hover_text(t("Voor iPhone/iPad: delen naar iTAK, of iTAK → Settings → Network → Servers → + → Upload Server Package")).clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/itak")));
                 }
             });
         }
         ui.add_space(8.0);
-        ui.label(RichText::new("Wachtwoord wijzigen").strong());
-        ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.0).password(true).hint_text("huidig wachtwoord"));
-        ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.1).password(true).hint_text("nieuw (min. 8 tekens)"));
-        if ui.add_enabled(self.wachtwoord.1.len() >= 8, egui::Button::new("Wijzigen")).clicked() {
-            self.actie("POST", "/api/me/password", Some(serde_json::json!({"old": self.wachtwoord.0, "new": self.wachtwoord.1})), "wachtwoord gewijzigd", None);
+        ui.label(RichText::new(t("Wachtwoord wijzigen")).strong());
+        ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.0).password(true).hint_text(t("huidig wachtwoord")));
+        ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.1).password(true).hint_text(t("nieuw (min. 8 tekens)")));
+        if ui.add_enabled(self.wachtwoord.1.len() >= 8, egui::Button::new(t("Wijzigen"))).clicked() {
+            self.actie("POST", "/api/me/password", Some(serde_json::json!({"old": self.wachtwoord.0, "new": self.wachtwoord.1})), t("wachtwoord gewijzigd"), None);
             self.wachtwoord = Default::default();
         }
         ui.add_space(12.0);
-        if ui.button("Uitloggen").clicked() {
+        if ui.button(t("Uitloggen")).clicked() {
             self.uitloggen();
         }
     }
@@ -2252,8 +2262,8 @@ impl App {
         let mut sluit = false;
         let basis = self.net.basis.clone();
         let token = self.net.token.clone();
-        egui::Window::new(format!("🪪 Inloggegevens ({})", self.credentials.len())).open(&mut open).default_width(520.0).show(ctx, |ui| {
-            ui.label(RichText::new("Stuur dit via Signal/WhatsApp. Wachtwoorden zie je maar één keer.").color(Color32::from_rgb(240, 180, 60)));
+        egui::Window::new(tf("🪪 Inloggegevens ({})", &[&self.credentials.len()])).open(&mut open).default_width(520.0).show(ctx, |ui| {
+            ui.label(RichText::new(t("Stuur dit via Signal/WhatsApp. Wachtwoorden zie je maar één keer.")).color(Color32::from_rgb(240, 180, 60)));
             egui::ScrollArea::vertical().max_height(560.0).show(ui, |ui| {
                 for c in &self.credentials {
                     ui.separator();
@@ -2261,19 +2271,19 @@ impl App {
                         crate::qr::show(ui, &c.quick_connect, 150.0);
                         ui.vertical(|ui| {
                             ui.strong(&c.username);
-                            ui.label(RichText::new(format!("wachtwoord: {}", c.password)).monospace());
+                            ui.label(RichText::new(tf("wachtwoord: {}", &[&c.password])).monospace());
                             ui.label(RichText::new("QR: ATAK → Network Preferences → Quick Connect").small().weak());
-                            if ui.button("📋 Welkomstbericht kopiëren").clicked() {
+                            if ui.button(t("📋 Welkomstbericht kopiëren")).clicked() {
                                 ui.ctx().copy_text(c.welcome.clone());
                             }
-                            if ui.button("📦 iTAK-pakket").clicked() {
+                            if ui.button(t("📦 iTAK-pakket")).clicked() {
                                 let url = match &token {
                                     Some(t) => format!("{basis}/api/users/{}/itak?token={t}", c.username),
                                     None => format!("{basis}/api/users/{}/itak", c.username),
                                 };
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(url));
                             }
-                            if ui.button("📦 ATAK-pakket").clicked() {
+                            if ui.button(t("📦 ATAK-pakket")).clicked() {
                                 let url = match &token {
                                     Some(t) => format!("{basis}/api/users/{}/package?token={t}", c.username),
                                     None => format!("{basis}/api/users/{}/package", c.username),
@@ -2284,7 +2294,7 @@ impl App {
                     });
                 }
             });
-            sluit = ui.button("Sluiten").clicked();
+            sluit = ui.button(t("Sluiten")).clicked();
         });
         if !open || sluit {
             self.credentials.clear();
@@ -2298,17 +2308,17 @@ impl App {
         let enc = |s: &str| -> String {
             s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
         };
-        egui::Window::new(format!("📱 Telefoon koppelen: {}", k.username)).open(&mut open).default_width(440.0).collapsible(false).show(ctx, |ui| {
+        egui::Window::new(tf("📱 Telefoon koppelen: {}", &[&k.username])).open(&mut open).default_width(440.0).collapsible(false).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.selectable_value(tab, 0, "🤖 ATAK (Android)");
                 ui.selectable_value(tab, 1, "🍏 iTAK (iPhone)");
-                ui.selectable_value(tab, 2, "🔗 Doorsturen");
+                ui.selectable_value(tab, 2, t("🔗 Doorsturen"));
             });
             ui.separator();
             let waarschuwing = |ui: &mut egui::Ui| {
                 if !k.publiek_cert {
                     ui.label(
-                        RichText::new("Geeft de telefoon een certificaatfout bij inschrijven via QR? Gebruik dan het pakket: dat werkt altijd.")
+                        RichText::new(t("Geeft de telefoon een certificaatfout bij inschrijven via QR? Gebruik dan het pakket: dat werkt altijd."))
                             .small()
                             .color(Color32::from_rgb(240, 190, 60)),
                     );
@@ -2320,9 +2330,9 @@ impl App {
                         crate::qr::show(ui, &k.atak_qr, 220.0);
                         ui.vertical(|ui| {
                             ui.label("ATAK → Settings → Network Preferences → Quick Connect (Scan QR).");
-                            ui.label(RichText::new("ATAK schrijft zich dan zelf in met deze koppelcode.").small().weak());
+                            ui.label(RichText::new(t("ATAK schrijft zich dan zelf in met deze koppelcode.")).small().weak());
                             ui.add_space(6.0);
-                            if ui.button("📦 ATAK-pakket").on_hover_text("Op de telefoon openen met ATAK: verbindt direct").clicked() {
+                            if ui.button(t("📦 ATAK-pakket")).on_hover_text(t("Op de telefoon openen met ATAK: verbindt direct")).clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/atak.zip", k.link)));
                             }
                         });
@@ -2334,20 +2344,20 @@ impl App {
                         crate::qr::show(ui, &k.itak_qr, 220.0);
                         ui.vertical(|ui| {
                             ui.label("iTAK → Settings → Network → Servers → + → Scan QR.");
-                            ui.label("Daarna vraagt iTAK om inloggegevens:");
+                            ui.label(t("Daarna vraagt iTAK om inloggegevens:"));
                             egui::Grid::new("itak_login").show(ui, |ui| {
-                                ui.label("gebruiker");
+                                ui.label(t("gebruiker"));
                                 ui.label(RichText::new(&k.username).monospace().strong());
                                 ui.end_row();
-                                ui.label("wachtwoord");
-                                ui.label(RichText::new(&k.code).monospace().strong()).on_hover_text("koppelcode; je gewone wachtwoord werkt ook");
+                                ui.label(t("wachtwoord"));
+                                ui.label(RichText::new(&k.code).monospace().strong()).on_hover_text(t("koppelcode; je gewone wachtwoord werkt ook"));
                                 if ui.small_button("📋").clicked() {
                                     ui.ctx().copy_text(k.code.clone());
                                 }
                                 ui.end_row();
                             });
                             ui.add_space(6.0);
-                            if ui.button("📦 iTAK-pakket").on_hover_text("Bestanden → delen → iTAK, of Servers → + → Upload Server Package").clicked() {
+                            if ui.button(t("📦 iTAK-pakket")).on_hover_text(t("Bestanden → delen → iTAK, of Servers → + → Upload Server Package")).clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/itak.zip", k.link)));
                             }
                         });
@@ -2358,26 +2368,26 @@ impl App {
                     ui.horizontal(|ui| {
                         crate::qr::show(ui, &k.link, 220.0);
                         ui.vertical(|ui| {
-                            ui.label("Scan met de camera van de telefoon, of stuur de link door.");
-                            ui.label(RichText::new("Op die pagina staan de pakketten en QR-codes voor ATAK en iTAK.").small().weak());
+                            ui.label(t("Scan met de camera van de telefoon, of stuur de link door."));
+                            ui.label(RichText::new(t("Op die pagina staan de pakketten en QR-codes voor ATAK en iTAK.")).small().weak());
                             ui.add_space(6.0);
-                            if ui.button("📋 Link kopiëren").clicked() {
+                            if ui.button(t("📋 Link kopiëren")).clicked() {
                                 ui.ctx().copy_text(k.link.clone());
                             }
-                            let tekst = format!("PewPatrol: koppel je telefoon via {} (geldig tot {}, niet doorsturen).", k.link, k.verloopt.get(..16).unwrap_or(&k.verloopt).replace('T', " "));
+                            let tekst = tf("PewPatrol: koppel je telefoon via {} (geldig tot {}, niet doorsturen).", &[&k.link, &k.verloopt.get(..16).unwrap_or(&k.verloopt).replace('T', " ")]);
                             if ui.button("💬 WhatsApp").clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://wa.me/?text={}", enc(&tekst))));
                             }
                             if ui.button("✉ Mail").clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("mailto:?subject={}&body={}", enc("PewPatrol koppelen"), enc(&tekst))));
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("mailto:?subject={}&body={}", enc(t("PewPatrol koppelen")), enc(&tekst))));
                             }
-                            if ui.button("🔗 Openen").clicked() {
+                            if ui.button(t("🔗 Openen")).clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(k.link.clone()));
                             }
                             if let Some(m) = &k.mumble {
                                 ui.add_space(6.0);
-                                ui.label(RichText::new("Spraak: op de koppelpagina staat ook een knop voor Mumla/Mumble.").small().weak());
-                                if ui.small_button("🎧 mumble-link kopiëren").clicked() {
+                                ui.label(RichText::new(t("Spraak: op de koppelpagina staat ook een knop voor Mumla/Mumble.")).small().weak());
+                                if ui.small_button(t("🎧 mumble-link kopiëren")).clicked() {
                                     ui.ctx().copy_text(m.clone());
                                 }
                             }
@@ -2387,14 +2397,9 @@ impl App {
             }
             ui.separator();
             ui.label(
-                RichText::new(format!(
+                RichText::new(tf(
                     "Server {}:{} (SSL). Koppelcode {} · geldig tot {} · nog {}× te gebruiken. Alleen voor {}.",
-                    k.server,
-                    k.poort,
-                    k.code,
-                    k.verloopt.get(..16).unwrap_or(&k.verloopt).replace('T', " "),
-                    k.keer,
-                    k.username
+                    &[&k.server, &k.poort, &k.code, &k.verloopt.get(..16).unwrap_or(&k.verloopt).replace('T', " "), &k.keer, &k.username],
                 ))
                 .small()
                 .weak(),
@@ -2409,7 +2414,7 @@ impl App {
         let Some(b) = &mut self.bulk else { return };
         let mut open = true;
         let mut verstuur = None;
-        egui::Window::new("➕ Meerdere spelers toevoegen").open(&mut open).default_width(480.0).show(ctx, |ui| {
+        egui::Window::new(t("➕ Meerdere spelers toevoegen")).open(&mut open).default_width(480.0).show(ctx, |ui| {
             if let Some(list) = b.ui(ui, true) {
                 verstuur = Some(list);
             }
@@ -2426,18 +2431,18 @@ impl App {
         let Some((oud, nieuw)) = self.hernoem.as_mut() else { return };
         let mut open = true;
         let mut doen = false;
-        egui::Window::new(format!("{oud}: naam wijzigen")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
-            ui.label("Nieuwe gebruikersnaam (kleine letters, cijfers, - of _). Wachtwoord, telefoons en teamgegevens gaan mee; de speler logt daarna in met de nieuwe naam.");
+        egui::Window::new(tf("{}: naam wijzigen", &[&oud])).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.label(t("Nieuwe gebruikersnaam (kleine letters, cijfers, - of _). Wachtwoord, telefoons en teamgegevens gaan mee; de speler logt daarna in met de nieuwe naam."));
             let r = ui.add(egui::TextEdit::singleline(nieuw).desired_width(200.0));
             let n = nieuw.trim().to_lowercase();
             let geldig = !n.is_empty() && n != *oud && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
-            ui.label(RichText::new("De callsign in ATAK/iTAK stelt de speler zelf in op de telefoon.").small().weak());
-            doen = ui.add_enabled(geldig, egui::Button::new("✏ Wijzigen")).clicked() || (geldig && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            ui.label(RichText::new(t("De callsign in ATAK/iTAK stelt de speler zelf in op de telefoon.")).small().weak());
+            doen = ui.add_enabled(geldig, egui::Button::new(t("✏ Wijzigen"))).clicked() || (geldig && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
         });
         if doen {
             if let Some((oud, nieuw)) = self.hernoem.take() {
                 let n = nieuw.trim().to_lowercase();
-                self.actie("POST", &format!("/api/users/{oud}/rename"), Some(serde_json::json!({"nieuw": n})), &format!("{oud} heet nu {n}"), Some(Tab::Spelers));
+                self.actie("POST", &format!("/api/users/{oud}/rename"), Some(serde_json::json!({"nieuw": n})), &tf("{} heet nu {}", &[&oud, &n]), Some(Tab::Spelers));
             }
         } else if !open {
             self.hernoem = None;
@@ -2451,7 +2456,7 @@ impl App {
         let mut ja = false;
         egui::Window::new(titel).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
             ui.label(tekst);
-            ja = ui.button(RichText::new("Ja, doen").color(rood())).clicked();
+            ja = ui.button(RichText::new(t("Ja, doen")).color(rood())).clicked();
         });
         if ja {
             if let Some((_, _, f)) = self.vraag.take() {
@@ -2498,11 +2503,11 @@ impl eframe::App for App {
                     if let Some(s) = &self.status {
                         let live = matches!(self.live, Live::Open(..));
                         ui.label(RichText::new(if live { "● live" } else { "○ offline" }).color(if live { Color32::LIGHT_GREEN } else { Color32::GRAY }));
-                        ui.label(RichText::new(format!("{} verbonden", self.clients_live.len().max(s.clients))).weak())
+                        ui.label(RichText::new(tf("{} verbonden", &[&self.clients_live.len().max(s.clients)])).weak())
                             .on_hover_text(format!("{} · PewPatrol v{}", s.hostname, s.version));
                         if s.me.as_ref().is_some_and(|u| u.is_viewer()) {
-                            ui.label(RichText::new("👁 kijken").color(Color32::from_rgb(240, 190, 60)))
-                                .on_hover_text("Je kunt alles bekijken, maar niets wijzigen.");
+                            ui.label(RichText::new(t("👁 kijken")).color(Color32::from_rgb(240, 190, 60)))
+                                .on_hover_text(t("Je kunt alles bekijken, maar niets wijzigen."));
                         }
                     }
                 });
