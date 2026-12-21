@@ -27,6 +27,12 @@ pub struct Pmr {
     pub audio: broadcast::Sender<Audio>,
     pub status: RwLock<PmrStatus>,
     pub dir: PathBuf,
+    /// Tijdens (en vlak na) het zenden: ontvangst dicht (unix-ms), zodat we onszelf niet terughoren.
+    pub rx_dicht_tot: std::sync::atomic::AtomicU64,
+}
+
+fn nu_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 impl Pmr {
@@ -36,6 +42,7 @@ impl Pmr {
             audio,
             status: RwLock::new(PmrStatus { enabled: app_cfg.pmr.enabled, source: app_cfg.pmr.source.clone(), ..Default::default() }),
             dir: app_cfg.data_dir.join("pmr"),
+            rx_dicht_tot: Default::default(),
         })
     }
 
@@ -472,7 +479,10 @@ fn run_audio(app: &App, cfg: &pewpatrol_api::Pmr, src: &str) -> anyhow::Result<(
         if file {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        let blok: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        let mut blok: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        if nu_ms() < pmr.rx_dicht_tot.load(std::sync::atomic::Ordering::Relaxed) {
+            blok.iter_mut().for_each(|s| *s = 0); // we zenden zelf
+        }
         let out = poort.verwerk(&blok);
         if out.opened {
             let t = now();
@@ -526,6 +536,269 @@ fn run_audio(app: &App, cfg: &pewpatrol_api::Pmr, src: &str) -> anyhow::Result<(
             pmr.status.write().unwrap().channels = vec![(ch, poort.is_open(), 0.0)];
         }
     }
+}
+
+// ---------------- zenden: spraak uit Mumble → de portofoon ----------------
+
+const TX_FRAME: usize = 160; // 20 ms bij 8 kHz
+
+/// Opus-decoder (8 kHz mono).
+struct OpusDec(*mut unsafe_libopus::OpusDecoder);
+unsafe impl Send for OpusDec {}
+
+impl OpusDec {
+    fn new() -> OpusDec {
+        unsafe {
+            let mut e = 0;
+            let p = unsafe_libopus::opus_decoder_create(8000, 1, &mut e);
+            assert!(!p.is_null() && e == 0, "opus_decoder_create: {e}");
+            OpusDec(p)
+        }
+    }
+    fn decode(&mut self, d: &[u8]) -> Vec<i16> {
+        let mut pcm = vec![0i16; 1920];
+        let n = unsafe { unsafe_libopus::opus_decode(self.0, d.as_ptr(), d.len() as i32, pcm.as_mut_ptr(), 1920, 0) };
+        pcm.truncate(n.max(0) as usize);
+        pcm
+    }
+}
+
+impl Drop for OpusDec {
+    fn drop(&mut self) {
+        unsafe { unsafe_libopus::opus_decoder_destroy(self.0) }
+    }
+}
+
+/// Wie er zendt en wat er de portofoon in gaat; los van IO, zodat het te testen is.
+/// Eén spreker tegelijk; 300 ms voorloop (PTT/VOX komt op en buffert tegen haperend 4G), einde na de
+/// terminator of 0,5 s zonder spraak, en na `max` zendtijd dicht tot de spreker loslaat.
+pub struct Zendtoestand {
+    pub spreker: Option<(u32, String)>,
+    dec: Option<OpusDec>,
+    buf: std::collections::VecDeque<i16>,
+    einde: bool,
+    laatst: std::time::Instant,
+    begin: std::time::Instant,
+    geblokkeerd: Option<(u32, std::time::Instant)>,
+    voorloop: u32,
+    max: std::time::Duration,
+    houdtoon: f32,
+    versterking: f32,
+    fase: f32,
+    pub max_bereikt: bool,
+}
+
+impl Zendtoestand {
+    pub fn new(cfg: &pewpatrol_api::Pmr) -> Zendtoestand {
+        let nu = std::time::Instant::now();
+        Zendtoestand {
+            spreker: None,
+            dec: None,
+            buf: Default::default(),
+            einde: false,
+            laatst: nu,
+            begin: nu,
+            geblokkeerd: None,
+            voorloop: 0,
+            max: std::time::Duration::from_secs(cfg.tx_max_s.max(5) as u64),
+            houdtoon: cfg.tx_houdtoon as f32,
+            versterking: cfg.tx_versterking,
+            fase: 0.0,
+            max_bereikt: false,
+        }
+    }
+
+    /// Een spraakpakket uit Mumble. `true` = er begint een uitzending.
+    pub fn pakket(&mut self, p: crate::mumble::ZendPakket, nu: std::time::Instant) -> bool {
+        if let Some((s, t)) = self.geblokkeerd {
+            if s == p.sessie && nu.duration_since(t).as_millis() < 1000 && !p.einde {
+                self.geblokkeerd = Some((s, nu));
+                return false;
+            }
+            self.geblokkeerd = None;
+            if s == p.sessie {
+                return false; // terminator van de geblokkeerde spreker
+            }
+        }
+        if self.spreker.as_ref().is_some_and(|(s, _)| *s != p.sessie) {
+            return false; // iemand anders zendt al
+        }
+        let start = self.spreker.is_none();
+        if start {
+            if p.einde {
+                return false;
+            }
+            self.spreker = Some((p.sessie, p.naam.clone()));
+            self.dec = Some(OpusDec::new());
+            self.buf.clear();
+            self.einde = false;
+            self.begin = nu;
+            self.voorloop = 15;
+            self.max_bereikt = false;
+        }
+        let v = self.versterking;
+        let pcm = self.dec.as_mut().map(|d| d.decode(&p.opus)).unwrap_or_default();
+        self.buf.extend(pcm.iter().map(|&s| (s as f32 * v).clamp(-32000.0, 32000.0) as i16));
+        self.laatst = nu;
+        self.einde |= p.einde;
+        start
+    }
+
+    /// Uitzending afbreken; de spreker zendt pas weer na loslaten.
+    pub fn afbreken(&mut self, nu: std::time::Instant) {
+        if let Some((s, _)) = self.spreker.take() {
+            if !self.einde {
+                self.geblokkeerd = Some((s, nu));
+            }
+        }
+        self.dec = None;
+        self.buf.clear();
+    }
+
+    /// Elke 20 ms: het volgende blok voor de portofoon, of `None` (niet of niet meer zenden).
+    pub fn tik(&mut self, nu: std::time::Instant) -> Option<Vec<i16>> {
+        self.spreker.as_ref()?;
+        if nu.duration_since(self.begin) > self.max {
+            self.max_bereikt = true;
+            self.afbreken(nu);
+            return None;
+        }
+        if (self.einde || nu.duration_since(self.laatst).as_millis() > 500) && self.buf.is_empty() && self.voorloop == 0 {
+            self.afbreken(nu);
+            return None;
+        }
+        let mut f: Vec<i16> = if self.voorloop > 0 {
+            self.voorloop -= 1;
+            vec![0; TX_FRAME]
+        } else {
+            (0..TX_FRAME).map(|_| self.buf.pop_front().unwrap_or(0)).collect()
+        };
+        if self.houdtoon > 0.0 {
+            for s in f.iter_mut() {
+                self.fase = (self.fase + 100.0 / 8000.0).fract();
+                let t = (self.fase * std::f32::consts::TAU).sin() * self.houdtoon;
+                *s = (*s as f32 + t).clamp(-32000.0, 32000.0) as i16;
+            }
+        }
+        Some(f)
+    }
+}
+
+/// De zender: spraak uit het Mumble-zendkanaal in echte tijd naar de portofoon (`[pmr] tx`), met opname
+/// en meldingen op de commandopost.
+pub fn spawn_zender(app: Arc<App>, rx: std::sync::mpsc::Receiver<crate::mumble::ZendPakket>) {
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
+    let cfg = app.cfg.pmr.clone();
+    let Some(&ch) = cfg.channels.first() else { return };
+    let addr = cfg.tx.trim().trim_start_matches("tcp://").to_string();
+    tracing::warn!("PMR: zenden aan op kanaal {ch} via {addr} (Mumble-kanaal PMR {ch})");
+    std::thread::Builder::new()
+        .name("pmr-tx".into())
+        .spawn(move || {
+            let pmr = &app.pmr;
+            let mut z = Zendtoestand::new(&cfg);
+            let mut uit: Option<(std::net::TcpStream, Option<Wav>, chrono::DateTime<chrono::Utc>)> = None;
+            let mut volgende = Instant::now();
+            let melding = |active: bool, duration_s: Option<f32>, recording: Option<String>| {
+                app.hub.notify(Notice::Pmr(PmrActivity {
+                    channel: ch,
+                    active,
+                    ctcss: None,
+                    level_db: 0.0,
+                    time: now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                    duration_s,
+                    recording,
+                }));
+            };
+            loop {
+                if uit.is_none() {
+                    match rx.recv() {
+                        Ok(p) => {
+                            if !z.pakket(p, Instant::now()) {
+                                continue;
+                            }
+                        }
+                        Err(_) => return,
+                    }
+                    let naam = z.spreker.as_ref().map(|s| s.1.clone()).unwrap_or_default();
+                    let verbinding = addr.parse::<std::net::SocketAddr>().map_err(anyhow::Error::from).and_then(|a| {
+                        let s = std::net::TcpStream::connect_timeout(&a, Duration::from_secs(3))?;
+                        s.set_write_timeout(Some(Duration::from_secs(2)))?;
+                        s.set_nodelay(true)?;
+                        Ok(s)
+                    });
+                    match verbinding {
+                        Ok(s) => {
+                            let t = now();
+                            tracing::info!("PMR kanaal {ch}: {naam} zendt (vanuit Mumble)");
+                            let wav = cfg.record.then(|| Wav::create(pmr.dir.join(format!("{}-ch{ch:02}-tx.wav", t.format("%Y%m%d-%H%M%S")))).ok()).flatten();
+                            uit = Some((s, wav, t));
+                            pmr.status.write().unwrap().zender = Some(naam);
+                            melding(true, None, None);
+                            volgende = Instant::now();
+                        }
+                        Err(e) => {
+                            tracing::warn!("PMR-zender: geen verbinding met {addr}: {e:#}");
+                            z.afbreken(Instant::now());
+                            continue;
+                        }
+                    }
+                }
+                volgende += Duration::from_millis(20);
+                loop {
+                    let nu = Instant::now();
+                    if nu >= volgende {
+                        if nu > volgende + Duration::from_millis(200) {
+                            volgende = nu; // achter geraakt (trage verbinding): niet inhalen
+                        }
+                        break;
+                    }
+                    match rx.recv_timeout(volgende - nu) {
+                        Ok(p) => {
+                            z.pakket(p, Instant::now());
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
+                        Err(_) => return,
+                    }
+                }
+                pmr.rx_dicht_tot.store(nu_ms() + 700, Ordering::Relaxed);
+                let blok = z.tik(Instant::now());
+                let mut stop = blok.is_none();
+                if let (Some(f), Some((s, wav, _))) = (&blok, uit.as_mut()) {
+                    let b: Vec<u8> = f.iter().flat_map(|x| x.to_le_bytes()).collect();
+                    if let Err(e) = s.write_all(&b) {
+                        tracing::warn!("PMR-zender: {e}");
+                        z.afbreken(Instant::now());
+                        stop = true;
+                    }
+                    if let Some(w) = wav.as_mut() {
+                        w.write(f);
+                    }
+                }
+                if stop {
+                    if let Some((s, wav, t0)) = uit.take() {
+                        let _ = s.shutdown(std::net::Shutdown::Both);
+                        let (mut duur, mut opname) = (None, None);
+                        if let Some(w) = wav {
+                            let (path, n) = w.finish();
+                            let secs = n as f32 / 8000.0;
+                            duur = Some(secs);
+                            let name = format!("{}-ch{ch:02}-tx-{secs:.1}s.wav", t0.format("%Y%m%d-%H%M%S"));
+                            let _ = std::fs::rename(&path, path.with_file_name(&name));
+                            opname = Some(name);
+                        }
+                        if z.max_bereikt {
+                            tracing::warn!("PMR kanaal {ch}: maximale zendtijd ({} s) bereikt, gestopt", cfg.tx_max_s);
+                        }
+                        tracing::info!("PMR kanaal {ch}: zenden klaar ({duur:?} s)");
+                        pmr.status.write().unwrap().zender = None;
+                        melding(false, duur, opname);
+                    }
+                }
+            }
+        })
+        .expect("pmr-tx-thread");
 }
 
 /// Oude opnames opruimen.
@@ -628,6 +901,48 @@ mod tests {
         // 20 blokken toon + 4 voorloop + 16 natijd
         assert_eq!(audio, 40 * 400);
         assert!(!p.is_open());
+    }
+
+    /// Zenden: toon → Opus → Zendtoestand: voorloop, geluid, einde na de terminator; tweede spreker
+    /// wordt genegeerd; na de maximale zendtijd dicht tot loslaten.
+    #[test]
+    fn zendtoestand() {
+        use crate::mumble::ZendPakket;
+        use std::time::{Duration, Instant};
+        let enc = unsafe {
+            let mut e = 0;
+            unsafe_libopus::opus_encoder_create(8000, 1, unsafe_libopus::OPUS_APPLICATION_VOIP, &mut e)
+        };
+        let pak = |sessie: u32, i: usize, einde: bool| {
+            let f: Vec<i16> = (0..160).map(|k| ((((i * 160 + k) as f32) * std::f32::consts::TAU * 800.0 / 8000.0).sin() * 10000.0) as i16).collect();
+            let mut out = [0u8; 400];
+            let n = unsafe { unsafe_libopus::opus_encode(enc, f.as_ptr(), 160, out.as_mut_ptr(), 400) };
+            ZendPakket { sessie, naam: format!("s{sessie}"), opus: out[..n as usize].to_vec(), einde }
+        };
+        let cfg = pewpatrol_api::Pmr { tx_max_s: 5, tx_houdtoon: 0, ..Default::default() };
+        let mut z = Zendtoestand::new(&cfg);
+        let t0 = Instant::now();
+        assert!(z.tik(t0).is_none());
+        assert!(z.pakket(pak(1, 0, false), t0));
+        for i in 1..50 {
+            assert!(!z.pakket(pak(1, i, i == 49), t0));
+            assert!(!z.pakket(pak(2, i, false), t0), "tweede spreker mag niet");
+        }
+        let (mut blokken, mut energie) = (0, 0f64);
+        while let Some(f) = z.tik(t0 + Duration::from_millis(20 * blokken)) {
+            energie += f.iter().map(|s| (*s as f64).powi(2)).sum::<f64>();
+            blokken += 1;
+        }
+        assert_eq!(blokken, 15 + 50, "voorloop + 1 s spraak");
+        assert!(energie > 1e9, "geen geluid ({energie})");
+        assert_eq!(z.spreker, None);
+        // max zendtijd
+        assert!(z.pakket(pak(3, 0, false), t0));
+        assert!(z.tik(t0 + Duration::from_secs(6)).is_none() && z.max_bereikt);
+        assert!(!z.pakket(pak(3, 1, false), t0 + Duration::from_secs(6)), "geblokkeerd tot loslaten");
+        assert!(!z.pakket(pak(3, 2, true), t0 + Duration::from_secs(6)));
+        assert!(z.pakket(pak(3, 3, false), t0 + Duration::from_secs(7)), "na loslaten weer zenden");
+        unsafe { unsafe_libopus::opus_encoder_destroy(enc) };
     }
 
     #[test]

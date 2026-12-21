@@ -274,7 +274,11 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         (true, false) => cfg.pmr.channels.clone(),
     };
     let mumble = (cfg.mumble.enabled && enabled(&cfg.mumble.listen).is_some())
-        .then(|| mumble::Mumble::new(cfg.mumble.clone(), db.clone(), &pmr_kanalen));
+        .then(|| {
+            // zenden: wie in Mumble in het PMR-kanaal praat, gaat de portofoon in
+            let zend = (cfg.pmr.enabled && !cfg.pmr.tx.trim().is_empty() && cfg.pmr.channels.len() == 1).then(|| cfg.pmr.channels[0]);
+            mumble::Mumble::met_zender(cfg.mumble.clone(), db.clone(), &pmr_kanalen, zend)
+        });
     db.met(|c| c.execute_batch(team::SCHEMA))?;
     db.met(|c| c.execute_batch(prik::SCHEMA))?;
     Ok(Arc::new(App {
@@ -352,6 +356,9 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             let tls = tls::mumble_config(&app.ca, &app.cfg)?;
             tasks.spawn(m.clone().serve(app.cfg.mumble.listen.clone(), tls));
             tokio::spawn(m.clone().pmr_brug(app.pmr.audio.subscribe()));
+            if let Some(rx) = m.zend_ontvanger() {
+                pmr::spawn_zender(app.clone(), rx);
+            }
         }
         tasks.spawn(housekeeping(app.clone()));
         tokio::spawn(team::achtergrond(app.clone()));

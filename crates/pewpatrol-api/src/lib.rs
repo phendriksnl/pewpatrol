@@ -397,6 +397,17 @@ pub struct Pmr {
     pub audio_drempel: u16,
     /// Audiobron: versterking van het signaal van de portofoon.
     pub audio_versterking: f32,
+    /// Zenden: wie in Mumble in het PMR-kanaal praat, gaat de portofoon in (s16le, mono, 8 kHz).
+    /// `tcp://host:7356` (aplay op de machine met de portofoon); leeg = alleen ontvangen.
+    /// Alleen met één kanaal in `channels`. Let op: zenden op PMR446 mag alleen met een goedgekeurde PMR-portofoon.
+    pub tx: String,
+    /// Maximale zendtijd per keer (s); daarna stopt het zenden tot de spreker loslaat.
+    pub tx_max_s: u32,
+    /// Lage toon (100 Hz, valt weg in het spraakfilter van de portofoon) die de VOX/PTT van de kabel vasthoudt
+    /// tijdens pauzes; amplitude (0 = uit).
+    pub tx_houdtoon: u16,
+    /// Versterking van de spraak naar de portofoon.
+    pub tx_versterking: f32,
 }
 
 impl Default for Pmr {
@@ -415,6 +426,10 @@ impl Default for Pmr {
             keep_days: 14,
             audio_drempel: 150,
             audio_versterking: 3.0,
+            tx: String::new(),
+            tx_max_s: 45,
+            tx_houdtoon: 2500,
+            tx_versterking: 1.0,
         }
     }
 }
@@ -804,6 +819,9 @@ pub struct PmrStatus {
     pub error: Option<String>,
     /// (kanaal, open, niveau dB)
     pub channels: Vec<(u8, bool, f32)>,
+    /// Wie er nu vanuit Mumble uitzendt op de portofoon.
+    #[serde(default)]
+    pub zender: Option<String>,
 }
 
 // ======================= team: skirmkalender, datumprikker, carpool =======================

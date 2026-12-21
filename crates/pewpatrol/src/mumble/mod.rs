@@ -40,6 +40,16 @@ struct Kanaal {
     beschrijving: String,
     toegang: Toegang,
     positie: i32,
+    /// PMR-kanaal waarin praten = uitzenden op de portofoon.
+    zend: bool,
+}
+
+/// Spraak uit het zendkanaal, voor de PMR-zender (Opus, zoals de client hem stuurde).
+pub struct ZendPakket {
+    pub sessie: u32,
+    pub naam: String,
+    pub opus: Vec<u8>,
+    pub einde: bool,
 }
 
 struct Sessie {
@@ -55,6 +65,10 @@ struct Sessie {
     /// `None` = bot (PMR).
     tx: Option<mpsc::Sender<Arc<[u8]>>>,
     praat: Option<Instant>,
+    /// Spraakpakketten: ontvangen, doorgestuurd (naar ≥1 luisteraar), en waarom de rest niet (voor het logboek).
+    spraak_in: u32,
+    spraak_door: u32,
+    spraak_weg: std::collections::BTreeMap<&'static str, u32>,
 }
 
 #[derive(Default)]
@@ -70,6 +84,8 @@ pub struct Mumble {
     pub cfg: pewpatrol_api::Mumble,
     db: Db,
     state: Mutex<State>,
+    zend: Option<std::sync::mpsc::Sender<ZendPakket>>,
+    zend_rx: Mutex<Option<std::sync::mpsc::Receiver<ZendPakket>>>,
 }
 
 fn mag_in(s: &Sessie, k: &Kanaal) -> bool {
@@ -84,7 +100,7 @@ fn rechten(s: &Sessie, k: &Kanaal) -> u32 {
     use perm::*;
     if !mag_in(s, k) {
         TRAVERSE
-    } else if s.kijker || matches!(k.toegang, Toegang::Pmr(_)) {
+    } else if s.kijker || (matches!(k.toegang, Toegang::Pmr(_)) && !k.zend) {
         TRAVERSE | ENTER | TEXT_MESSAGE | LISTEN
     } else {
         TRAVERSE | ENTER | SPEAK | WHISPER | TEXT_MESSAGE | LISTEN
@@ -98,10 +114,16 @@ fn pmr_mhz(ch: u8) -> f64 {
 impl Mumble {
     /// `pmr_kanalen`: de PMR-kanalen die de ontvanger aanbiedt (leeg = geen PMR in Mumble).
     pub fn new(cfg: pewpatrol_api::Mumble, db: Db, pmr_kanalen: &[u8]) -> Arc<Mumble> {
+        Self::met_zender(cfg, db, pmr_kanalen, None)
+    }
+
+    /// Zoals `new`, en in PMR-kanaal `zend` gaat wat je zegt de portofoon in (zie `zend_ontvanger`).
+    pub fn met_zender(cfg: pewpatrol_api::Mumble, db: Db, pmr_kanalen: &[u8], zend: Option<u8>) -> Arc<Mumble> {
         let mut st = State { volgende: 1, ..Default::default() };
         let mut id = 0;
         let mut nieuw = |st: &mut State, parent: Option<u32>, naam: &str, beschrijving: String, toegang: Toegang, positie: i32| {
-            st.kanalen.push(Kanaal { id, parent, naam: naam.to_string(), beschrijving, toegang, positie });
+            let z = matches!(toegang, Toegang::Pmr(c) if Some(c) == zend);
+            st.kanalen.push(Kanaal { id, parent, naam: naam.to_string(), beschrijving, toegang, positie, zend: z });
             id += 1;
             id - 1
         };
@@ -126,7 +148,11 @@ impl Mumble {
                     &mut st,
                     Some(ouder),
                     &format!("PMR {ch}"),
-                    format!("PMR446 kanaal {ch} ({:.5} MHz), live van de SDR. Alleen luisteren.", pmr_mhz(ch)),
+                    if Some(ch) == zend {
+                        format!("PMR446 kanaal {ch} ({:.5} MHz), live van de portofoon. Praten (push-to-talk) = uitzenden op de portofoon.", pmr_mhz(ch))
+                    } else {
+                        format!("PMR446 kanaal {ch} ({:.5} MHz), live van de SDR. Alleen luisteren.", pmr_mhz(ch))
+                    },
                     Toegang::Pmr(ch),
                     ch as i32,
                 );
@@ -145,12 +171,27 @@ impl Mumble {
                         luistert: BTreeSet::new(),
                         tx: None,
                         praat: None,
+                        spraak_in: 0,
+                        spraak_door: 0,
+                        spraak_weg: Default::default(),
                     },
                 );
                 st.pmr.insert(ch, (k, sessie));
             }
         }
-        Arc::new(Mumble { cfg, db, state: Mutex::new(st) })
+        let (ztx, zrx) = match zend.filter(|c| st.pmr.contains_key(c)) {
+            Some(_) => {
+                let (a, b) = std::sync::mpsc::channel();
+                (Some(a), Some(b))
+            }
+            None => (None, None),
+        };
+        Arc::new(Mumble { cfg, db, state: Mutex::new(st), zend: ztx, zend_rx: Mutex::new(zrx) })
+    }
+
+    /// Spraak uit het zendkanaal (één keer op te halen, door de PMR-zender).
+    pub fn zend_ontvanger(&self) -> Option<std::sync::mpsc::Receiver<ZendPakket>> {
+        self.zend_rx.lock().unwrap().take()
     }
 
     pub fn status(&self) -> MumbleStatus {
@@ -199,7 +240,7 @@ impl Mumble {
 
     fn user_state(st: &State, id: u32) -> Option<UserState> {
         let s = st.sessies.get(&id)?;
-        let pmr = st.kanalen.iter().find(|k| k.id == s.kanaal).is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)));
+        let pmr = st.kanalen.iter().find(|k| k.id == s.kanaal).is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)) && !k.zend);
         Some(UserState {
             session: Some(id),
             name: Some(s.naam.clone()),
@@ -324,7 +365,7 @@ impl Mumble {
             for g in user.groups.iter().filter(|g| *g != "*" && *g != "__ANON__") {
                 if !st.kanalen.iter().any(|k| k.toegang == Toegang::Groep(g.clone())) {
                     let id = st.kanalen.iter().map(|k| k.id).max().unwrap_or(0) + 1;
-                    let k = Kanaal { id, parent: Some(0), naam: format!("Team {g}"), beschrijving: format!("Alleen groep {g} (en *)"), toegang: Toegang::Groep(g.clone()), positie: 100 };
+                    let k = Kanaal { id, parent: Some(0), naam: format!("Team {g}"), beschrijving: format!("Alleen groep {g} (en *)"), toegang: Toegang::Groep(g.clone()), positie: 100, zend: false };
                     let m: Arc<[u8]> = Arc::from(msg(t::CHANNEL_STATE, &Self::channel_state(&k)));
                     Self::naar_iedereen(&st, &m);
                     st.kanalen.push(k);
@@ -358,6 +399,9 @@ impl Mumble {
                 luistert: BTreeSet::new(),
                 tx: Some(tx.clone()),
                 praat: None,
+                spraak_in: 0,
+                spraak_door: 0,
+                spraak_weg: Default::default(),
             },
         );
         if let Some(u) = Self::user_state(&st, id) {
@@ -387,7 +431,8 @@ impl Mumble {
 
     fn afmelden(&self, id: u32) {
         let mut st = self.state.lock().unwrap();
-        if st.sessies.remove(&id).is_some() {
+        if let Some(s) = st.sessies.remove(&id) {
+            tracing::info!("Mumble: {} spraak: {} pakketten ontvangen, {} doorgestuurd, niet: {:?}", s.naam, s.spraak_in, s.spraak_door, s.spraak_weg);
             let m: Arc<[u8]> = Arc::from(msg(t::USER_REMOVE, &UserRemove { session: id, actor: None, reason: None }));
             Self::naar_iedereen(&st, &m);
         }
@@ -432,15 +477,35 @@ impl Mumble {
             let _ = tx.try_send(Arc::from(frame(t::UDP_TUNNEL, p)));
             return;
         }
+        let mut st = self.state.lock().unwrap();
+        let weg = |st: &mut State, r: &'static str| {
+            if let Some(s) = st.sessies.get_mut(&id) {
+                s.spraak_in += 1;
+                let n = s.spraak_weg.entry(r).or_insert(0);
+                *n += 1;
+                if *n == 1 {
+                    tracing::info!("Mumble: spraak van {} niet doorgestuurd: {r}", s.naam);
+                }
+            }
+        };
         if codec != VOICE_OPUS {
+            weg(&mut st, if codec == 0 { "codec 0 (CELT of protobuf-spraak van Mumble 1.5)" } else { "codec niet opus" });
             return;
         }
-        let mut st = self.state.lock().unwrap();
         let Some(me) = st.sessies.get(&id) else { return };
         let kanaal = me.kanaal;
-        let pmr = st.kanalen.iter().find(|k| k.id == kanaal).is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)));
+        let kan = st.kanalen.iter().find(|k| k.id == kanaal);
+        let pmr = kan.is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)) && !k.zend);
+        let zend = kan.is_some_and(|k| k.zend);
         if me.self_mute || me.kijker || pmr {
+            let r = if me.self_mute { "zelf gedempt" } else if me.kijker { "kijker" } else { "PMR-kanaal (alleen luisteren)" };
+            weg(&mut st, r);
             return;
+        }
+        if zend && doel == 0 {
+            if let (Some(z), Some((opus, einde))) = (&self.zend, opus_data(rest)) {
+                let _ = z.send(ZendPakket { sessie: id, naam: me.naam.clone(), opus: opus.to_vec(), einde });
+            }
         }
         let uit: Arc<[u8]> = Arc::from(frame(t::UDP_TUNNEL, &voice_out(codec, 0, id, rest)));
         if doel == 31 {
@@ -448,16 +513,25 @@ impl Mumble {
             return;
         }
         if doel != 0 {
+            weg(&mut st, "fluisteren (doel ≠ 0)");
             return; // fluisteren naar doelen: (nog) niet
         }
-        if let Some(me) = st.sessies.get_mut(&id) {
+        let n = Self::naar_kanaal(&st, kanaal, Some(id), &uit);
+        if n == 0 {
+            weg(&mut st, "niemand anders in het kanaal");
+        } else if let Some(me) = st.sessies.get_mut(&id) {
             me.praat = Some(Instant::now());
+            me.spraak_in += 1;
+            me.spraak_door += 1;
+            if me.spraak_door == 1 {
+                tracing::info!("Mumble: {} praat, naar {n} luisteraar(s)", me.naam);
+            }
         }
-        Self::naar_kanaal(&st, kanaal, Some(id), &uit);
     }
 
     /// Naar iedereen in `kanaal` of die meeluistert, behalve `behalve` en wie zichzelf doof heeft gezet.
-    fn naar_kanaal(st: &State, kanaal: u32, behalve: Option<u32>, data: &Arc<[u8]>) {
+    fn naar_kanaal(st: &State, kanaal: u32, behalve: Option<u32>, data: &Arc<[u8]>) -> usize {
+        let mut n = 0;
         for (sid, s) in &st.sessies {
             if Some(*sid) == behalve || s.self_deaf {
                 continue;
@@ -465,9 +539,11 @@ impl Mumble {
             if s.kanaal == kanaal || s.luistert.contains(&kanaal) {
                 if let Some(t) = &s.tx {
                     let _ = t.try_send(data.clone()); // vol = pakket laten vallen (spraak)
+                    n += 1;
                 }
             }
         }
+        n
     }
 
     fn weiger(st: &State, id: u32, kanaal: u32, perm: u32, reden: &str) {
@@ -490,7 +566,9 @@ impl Mumble {
                 _ => false,
             };
             if mag {
+                let kn = st.kanalen.iter().find(|c| c.id == k).map(|c| c.naam.clone()).unwrap_or_default();
                 if let Some(s) = st.sessies.get_mut(&id) {
+                    tracing::info!("Mumble: {} → kanaal {kn}", s.naam);
                     s.kanaal = k;
                     gewijzigd = true;
                 }
@@ -661,6 +739,15 @@ impl Drop for Opus {
     fn drop(&mut self) {
         unsafe { unsafe_libopus::opus_encoder_destroy(self.0) }
     }
+}
+
+/// Opus-audio uit een clientpakket (volgnummer, lengte met terminatorbit, data).
+fn opus_data(rest: &[u8]) -> Option<(&[u8], bool)> {
+    let (_, n) = get_varint(rest)?;
+    let (len, n2) = get_varint(&rest[n..])?;
+    let l = (len & 0x1fff) as usize;
+    let data = rest.get(n + n2..n + n2 + l)?;
+    Some((data, len & OPUS_TERMINATOR != 0))
 }
 
 async fn lees<R: AsyncRead + Unpin>(r: &mut R) -> anyhow::Result<(u16, Vec<u8>)> {
