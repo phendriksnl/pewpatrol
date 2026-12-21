@@ -6,12 +6,13 @@ use crate::cot::{self, Event};
 use crate::hub::{shares, Envelope, ALL};
 use crate::App;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{FromRequestParts, Multipart, Path, Query, State};
+use axum::extract::{FromRequestParts, Multipart, Path, Query, RawQuery, State};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use pewpatrol_api::i18n::{vertaal, vertaalf};
 use pewpatrol_api::*;
 use serde_json::json;
 use std::collections::HashMap;
@@ -479,16 +480,33 @@ async fn koppel_nieuw(State(app): State<Arc<App>>, headers: HeaderMap, Auth(u): 
     }
 }
 
-fn koppel_fout() -> Response {
-    let html = pagina(
-        "Link verlopen",
-        "<h1>Deze koppellink werkt niet meer</h1><p>Hij is verlopen of al te vaak gebruikt. Vraag een nieuwe aan de beheerder, of maak er zelf een in de webapp: <b>Mijn account → 📱 Telefoon koppelen</b>.</p>",
+/// Taal van een pagina voor de browser: `?lang=en|nl` gaat voor, anders `Accept-Language`.
+pub(crate) fn taal_engels(headers: &HeaderMap, query: Option<&str>) -> bool {
+    for (k, v) in query.unwrap_or("").split('&').filter_map(|d| d.split_once('=')) {
+        if k == "lang" {
+            if v.starts_with("en") {
+                return true;
+            }
+            if v.starts_with("nl") {
+                return false;
+            }
+        }
+    }
+    pewpatrol_api::i18n::accept_engels(headers.get(header::ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()).unwrap_or(""))
+}
+
+fn koppel_fout(en: bool) -> Response {
+    let inhoud = format!(
+        "<h1>{}</h1><p>{}</p>",
+        vertaal(en, "Deze koppellink werkt niet meer"),
+        vertaal(en, "Hij is verlopen of al te vaak gebruikt. Vraag een nieuwe aan de beheerder, of maak er zelf een in de webapp: <b>Mijn account → 📱 Telefoon koppelen</b>.")
     );
+    let html = pagina(en, vertaal(en, "Link verlopen"), &inhoud);
     (StatusCode::NOT_FOUND, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
 }
 
-async fn koppel_pakket(app: Arc<App>, code: String, itak: bool) -> Response {
-    let Some(u) = app.db.koppelcode_user(&code) else { return koppel_fout() };
+async fn koppel_pakket(app: Arc<App>, en: bool, code: String, itak: bool) -> Response {
+    let Some(u) = app.db.koppelcode_user(&code) else { return koppel_fout(en) };
     let r = if itak { crate::package::itak_package(&app, &u.username) } else { crate::package::connection_package(&app, &u.username) };
     match r {
         Ok(z) => {
@@ -503,12 +521,12 @@ async fn koppel_pakket(app: Arc<App>, code: String, itak: bool) -> Response {
     }
 }
 
-async fn koppel_atak(State(app): State<Arc<App>>, Path(code): Path<String>) -> Response {
-    koppel_pakket(app, code, false).await
+async fn koppel_atak(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(code): Path<String>) -> Response {
+    koppel_pakket(app, taal_engels(&headers, q.as_deref()), code, false).await
 }
 
-async fn koppel_itak(State(app): State<Arc<App>>, Path(code): Path<String>) -> Response {
-    koppel_pakket(app, code, true).await
+async fn koppel_itak(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(code): Path<String>) -> Response {
+    koppel_pakket(app, taal_engels(&headers, q.as_deref()), code, true).await
 }
 
 /// QR-code als inline SVG.
@@ -528,9 +546,9 @@ fn qr_svg(tekst: &str) -> String {
     format!(r##"<svg class="qr" viewBox="0 0 {n} {n}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="{n}" height="{n}" fill="#fff"/><path d="{pad}" fill="#000"/></svg>"##)
 }
 
-fn pagina(titel: &str, inhoud: &str) -> String {
+fn pagina(en: bool, titel: &str, inhoud: &str) -> String {
     format!(
-        r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{titel} · PewPatrol</title><style>
+        r#"<!doctype html><html lang="{taal}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{titel} · PewPatrol</title><style>
 body{{font-family:system-ui,-apple-system,sans-serif;background:#16181c;color:#e6e6e6;margin:0;padding:16px;max-width:760px;margin:auto;line-height:1.45}}
 h1{{font-size:1.4em}} h2{{font-size:1.15em;margin-top:0}} a{{color:#7fb4ff}}
 .kaart{{background:#22252b;border-radius:10px;padding:14px 16px;margin:14px 0}}
@@ -539,80 +557,127 @@ h1{{font-size:1.4em}} h2{{font-size:1.15em;margin-top:0}} a{{color:#7fb4ff}}
 code{{background:#30343b;padding:2px 6px;border-radius:4px;font-size:1.05em;user-select:all}} small,.zwak{{color:#9aa0a8}} .let{{color:#f0be3c}}
 ol{{padding-left:20px}} li{{margin:4px 0}}
 </style></head><body>{inhoud}</body></html>"#,
+        taal = if en { "en" } else { "nl" },
         titel = crate::cot::esc(titel)
     )
 }
 
-async fn koppel_pagina(State(app): State<Arc<App>>, headers: HeaderMap, Path(code): Path<String>) -> Response {
-    let Some(u) = app.db.koppelcode_user(&code) else { return koppel_fout() };
+async fn koppel_pagina(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(code): Path<String>) -> Response {
+    let en = taal_engels(&headers, q.as_deref());
+    let Some(u) = app.db.koppelcode_user(&code) else { return koppel_fout(en) };
     let (_, exp, keer) = app.db.koppelcode_info(&code).unwrap_or_default();
     let k = koppeling(&app, &headers, &u.username, &code.trim().to_lowercase(), exp, keer);
+    let mut r = ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], koppel_html(&app, &k, en, exp)).into_response();
+    r.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    r.headers_mut().insert("referrer-policy", "no-referrer".parse().unwrap());
+    r
+}
+
+/// De koppelpagina (Nederlands of Engels).
+fn koppel_html(app: &App, k: &Koppeling, en: bool, exp: i64) -> String {
     let e = crate::cot::esc;
     let verloopt = chrono::DateTime::from_timestamp(exp, 0)
         .map(|d| d.with_timezone(&chrono::Local).format("%d-%m-%Y %H:%M").to_string())
         .unwrap_or_default();
+    let user = e(&k.username);
+    let server = e(&k.server);
+    let code = e(&k.code);
+    let c = |s: &str| format!("<code>{s}</code>");
     let qr_waarschuwing = if k.publiek_cert {
         String::new()
     } else {
-        "<p class=let>Lukt inschrijven via QR niet (certificaatfout)? Gebruik dan het pakket hierboven: dat werkt altijd.</p>".to_string()
+        format!("<p class=let>{}</p>", vertaal(en, "Lukt inschrijven via QR niet (certificaatfout)? Gebruik dan het pakket hierboven: dat werkt altijd."))
+    };
+    let spraak = match &k.mumble {
+        Some(m) => format!(
+            r#"<div class=kaart><h2>{kop}</h2>
+<p>{installeer}</p>
+<p><a class=knop href="{m}">{openen}</a></p>
+<p class=zwak>{hand}
+{accepteer}</p></div>"#,
+            kop = vertaal(en, "🎧 Spraak (Mumble)"),
+            installeer = vertaal(en, "Installeer <b>Mumla</b> (Android, F-Droid/Play Store) of <b>Mumble</b> (iPhone, App Store) en tik op:"),
+            m = e(m),
+            openen = vertaal(en, "🎧 Openen in Mumla/Mumble"),
+            hand = vertaalf(
+                en,
+                "Of met de hand: server {}, poort {}, gebruikersnaam {}, wachtwoord: je PewPatrol-wachtwoord.",
+                &[&c(&server), &c(&e(app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738"))), &c(&user)]
+            ),
+            accepteer = vertaal(en, "Accepteer het certificaat als de app erom vraagt. Kanalen per team; onder <b>PMR446</b> hoor je de portofoons live mee. Zet push-to-talk aan."),
+        ),
+        None => String::new(),
     };
     let inhoud = format!(
-        r#"<h1>📱 Telefoon koppelen</h1>
-<p>Voor <b>{user}</b> op <b>{server}</b>. Deze link werkt tot {verloopt} en nog {keer}×. Stuur hem alleen naar {user} zelf.</p>
+        r#"<h1>{titel}</h1>
+<p>{voor}</p>
 
 <div class=kaart><h2>🤖 Android – ATAK</h2>
-<p><a class=knop href="atak.zip">📦 Verbindingspakket downloaden</a></p>
-<ol><li>Tik op de download en kies <b>Openen met ATAK</b> (of ATAK → ☰ → Import Manager → Local SD → het bestand).</li>
-<li>ATAK verbindt meteen; het groene bolletje rechtsonder betekent verbonden.</li></ol>
-<p class=zwak>Of laat ATAK zichzelf inschrijven: <a class="knop grijs" href="{atak_qr}">Openen in ATAK</a> of scan de QR in ATAK → Settings → Network → Quick Connect / Scan QR.</p>
+<p><a class=knop href="atak.zip">{atak_pakket}</a></p>
+<ol><li>{atak_1}</li>
+<li>{atak_2}</li></ol>
+<p class=zwak>{atak_zelf}</p>
 <div class=rij>{atak_svg}</div>{qr_waarschuwing}</div>
 
 <div class=kaart><h2>🍏 iPhone/iPad – iTAK</h2>
-<p><a class=knop href="itak.zip">📦 iTAK-pakket downloaden</a></p>
-<ol><li>Tik op de download; Safari zet hem in <b>Bestanden → Downloads</b>.</li>
-<li>Houd het bestand ingedrukt → <b>Deel</b> → <b>iTAK</b>. Of in iTAK: Settings → Network → Servers → <b>+</b> → <b>Upload Server Package</b> → kies het bestand.</li>
-<li>Wachtwoord van de certificaten (als iTAK erom vraagt): <code>{p12pw}</code></li></ol>
-<p class=zwak>Of met QR: iTAK → Settings → Network → Servers → <b>+</b> → <b>Scan QR</b>, scan deze code en vul bij de vraag om inloggegevens gebruikersnaam <code>{user}</code> en als wachtwoord de koppelcode <code>{code}</code> in.</p>
+<p><a class=knop href="itak.zip">{itak_pakket}</a></p>
+<ol><li>{itak_1}</li>
+<li>{itak_2}</li>
+<li>{itak_3}</li></ol>
+<p class=zwak>{itak_qr}</p>
 <div class=rij>{itak_svg}</div>{qr_waarschuwing}</div>
 
 {spraak}
-<div class=kaart><h2>⌨ Met de hand (ATAK, iTAK, WinTAK)</h2>
-<p>Server <code>{server}</code> · poort <code>{poort}</code> · protocol <b>SSL/TLS</b> · <i>Enroll for client certificate</i> / <i>Use authentication</i> aan<br>
-Gebruikersnaam <code>{user}</code> · wachtwoord: je PewPatrol-wachtwoord of koppelcode <code>{code}</code></p></div>
+<div class=kaart><h2>{hand_kop}</h2>
+<p>{hand_1}<br>
+{hand_2}</p></div>
 
-<div class=kaart><h2>🔗 Doorsturen naar je telefoon</h2>
-<p>Open deze pagina op de telefoon: scan deze code met de camera.</p><div class=rij>{link_svg}</div>
+<div class=kaart><h2>{door_kop}</h2>
+<p>{door}</p><div class=rij>{link_svg}</div>
 <p><small>{link}</small></p></div>
-<p class=zwak><small>PewPatrol · na gebruik kan de beheerder de link intrekken door het certificaat in te trekken.</small></p>"#,
-        user = e(&k.username),
-        server = e(&k.server),
-        poort = e(&k.poort),
-        code = e(&k.code),
-        p12pw = e(&app.cfg.ca.p12_password),
-        atak_qr = e(&k.atak_qr),
+<p class=zwak><small>{voet}</small></p>"#,
+        titel = vertaal(en, "📱 Telefoon koppelen"),
+        voor = vertaalf(
+            en,
+            "Voor <b>{}</b> op <b>{}</b>. Deze link werkt tot {} en nog {}×. Stuur hem alleen naar {} zelf.",
+            &[&user, &server, &verloopt, &k.keer, &user]
+        ),
+        atak_pakket = vertaal(en, "📦 Verbindingspakket downloaden"),
+        atak_1 = vertaal(en, "Tik op de download en kies <b>Openen met ATAK</b> (of ATAK → ☰ → Import Manager → Local SD → het bestand)."),
+        atak_2 = vertaal(en, "ATAK verbindt meteen; het groene bolletje rechtsonder betekent verbonden."),
+        atak_zelf = vertaalf(
+            en,
+            "Of laat ATAK zichzelf inschrijven: {} of scan de QR in ATAK → Settings → Network → Quick Connect / Scan QR.",
+            &[&format!(r#"<a class="knop grijs" href="{}">{}</a>"#, e(&k.atak_qr), vertaal(en, "Openen in ATAK"))]
+        ),
         atak_svg = qr_svg(&k.atak_qr),
+        itak_pakket = vertaal(en, "📦 iTAK-pakket downloaden"),
+        itak_1 = vertaal(en, "Tik op de download; Safari zet hem in <b>Bestanden → Downloads</b>."),
+        itak_2 = vertaal(
+            en,
+            "Houd het bestand ingedrukt → <b>Deel</b> → <b>iTAK</b>. Of in iTAK: Settings → Network → Servers → <b>+</b> → <b>Upload Server Package</b> → kies het bestand."
+        ),
+        itak_3 = vertaalf(en, "Wachtwoord van de certificaten (als iTAK erom vraagt): {}", &[&c(&e(&app.cfg.ca.p12_password))]),
+        itak_qr = vertaalf(
+            en,
+            "Of met QR: iTAK → Settings → Network → Servers → <b>+</b> → <b>Scan QR</b>, scan deze code en vul bij de vraag om inloggegevens gebruikersnaam {} en als wachtwoord de koppelcode {} in.",
+            &[&c(&user), &c(&code)]
+        ),
         itak_svg = qr_svg(&k.itak_qr),
+        hand_kop = vertaal(en, "⌨ Met de hand (ATAK, iTAK, WinTAK)"),
+        hand_1 = vertaalf(
+            en,
+            "Server {} · poort {} · protocol <b>SSL/TLS</b> · <i>Enroll for client certificate</i> / <i>Use authentication</i> aan",
+            &[&c(&server), &c(&e(&k.poort))]
+        ),
+        hand_2 = vertaalf(en, "Gebruikersnaam {} · wachtwoord: je PewPatrol-wachtwoord of koppelcode {}", &[&c(&user), &c(&code)]),
+        door_kop = vertaal(en, "🔗 Doorsturen naar je telefoon"),
+        door = vertaal(en, "Open deze pagina op de telefoon: scan deze code met de camera."),
         link_svg = qr_svg(&k.link),
         link = e(&k.link),
-        spraak = match &k.mumble {
-            Some(m) => format!(
-                r#"<div class=kaart><h2>🎧 Spraak (Mumble)</h2>
-<p>Installeer <b>Mumla</b> (Android, F-Droid/Play Store) of <b>Mumble</b> (iPhone, App Store) en tik op:</p>
-<p><a class=knop href="{m}">🎧 Openen in Mumla/Mumble</a></p>
-<p class=zwak>Of met de hand: server <code>{server}</code>, poort <code>{mp}</code>, gebruikersnaam <code>{user}</code>, wachtwoord: je PewPatrol-wachtwoord.
-Accepteer het certificaat als de app erom vraagt. Kanalen per team; onder <b>PMR446</b> hoor je de portofoons live mee. Zet push-to-talk aan.</p></div>"#,
-                m = e(m),
-                server = e(&k.server),
-                user = e(&k.username),
-                mp = e(app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738")),
-            ),
-            None => String::new(),
-        },
+        voet = vertaal(en, "PewPatrol · na gebruik kan de beheerder de link intrekken door het certificaat in te trekken."),
     );
-    let mut r = ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], pagina("Telefoon koppelen", &inhoud)).into_response();
-    r.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
-    r.headers_mut().insert("referrer-policy", "no-referrer".parse().unwrap());
-    r
+    pagina(en, vertaal(en, "Telefoon koppelen"), &inhoud)
 }
 
 async fn enrollment_package(State(app): State<Arc<App>>, Auth(_): Auth) -> Response {
@@ -1326,4 +1391,22 @@ async fn kaart_publiceer(State(app): State<Arc<App>>, Admin(a): Admin, Path(slug
         tracing::info!("{} stuurt {naam} naar alle telefoons", a.username);
     }
     Json(json!({"ok": true, "hash": hash, "size": zip.len()})).into_response()
+}
+
+#[cfg(test)]
+mod taal_tests {
+    use super::*;
+
+    #[test]
+    fn taal_kiezen_en_koppelfout() {
+        let mut h = HeaderMap::new();
+        assert!(!taal_engels(&h, None));
+        h.insert(header::ACCEPT_LANGUAGE, "en-GB,en;q=0.9".parse().unwrap());
+        assert!(taal_engels(&h, None));
+        assert!(!taal_engels(&h, Some("x=1&lang=nl")));
+        assert!(taal_engels(&HeaderMap::new(), Some("lang=en")));
+        let p = pagina(true, vertaal(true, "Link verlopen"), "");
+        assert!(p.contains(r#"<html lang="en">"#) && p.contains("<title>Link expired · PewPatrol</title>"));
+        assert!(pagina(false, "x", "").contains(r#"<html lang="nl">"#));
+    }
 }

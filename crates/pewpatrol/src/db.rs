@@ -136,6 +136,9 @@ impl Db {
         if !matches!(role, "user" | "admin" | "kijker") {
             bail!("rol moet user, admin of kijker zijn");
         }
+        if self.user(username).is_some() {
+            bail!("die gebruikersnaam bestaat al");
+        }
         let h = hash_password(password)?;
         self.c()
             .execute(
@@ -150,7 +153,7 @@ impl Db {
         let h = hash_password(password)?;
         let n = self.c().execute("UPDATE users SET password=?2 WHERE username=?1", params![username, h])?;
         if n == 0 {
-            bail!("gebruiker {username} bestaat niet");
+            bail!("onbekende gebruiker");
         }
         Ok(())
     }
@@ -182,10 +185,10 @@ impl Db {
         let mut g = self.c();
         let tx = g.transaction()?;
         if tx.query_row("SELECT 1 FROM users WHERE username=?1", params![nieuw], |_| Ok(())).optional()?.is_some() {
-            bail!("gebruiker {nieuw} bestaat al");
+            bail!("die gebruikersnaam bestaat al");
         }
         if tx.execute("UPDATE users SET username=?2 WHERE username=?1", params![oud, nieuw])? == 0 {
-            bail!("gebruiker {oud} bestaat niet");
+            bail!("onbekende gebruiker");
         }
         let kolommen = [
             ("certs", "username"),
