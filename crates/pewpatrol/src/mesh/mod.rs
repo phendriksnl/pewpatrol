@@ -14,6 +14,7 @@
 //!   nog eens uit (bespaart zendtijd).
 
 pub mod proto;
+pub mod mqttbron;
 pub mod takv2;
 
 use crate::cot::{self, esc, Event};
@@ -34,12 +35,24 @@ pub struct Mesh {
 
 impl Mesh {
     pub fn new(cfgs: &[Meshtastic], data_dir: &std::path::Path) -> Arc<Mesh> {
-        Arc::new(Mesh { gateways: cfgs.iter().filter(|c| c.enabled).map(|c| Arc::new(Gateway::new(c.clone(), data_dir.to_path_buf()))).collect() })
+        // één geheugen voor alle gateways: hetzelfde pakket via USB-node én via MQTT telt één keer
+        let gezien: Gezien = Arc::default();
+        Arc::new(Mesh {
+            gateways: cfgs
+                .iter()
+                .filter(|c| c.enabled)
+                .map(|c| {
+                    let mut g = Gateway::new(c.clone(), data_dir.to_path_buf());
+                    g.gezien = gezien.clone();
+                    Arc::new(g)
+                })
+                .collect(),
+        })
     }
 
-    pub fn spawn(&self, hub: Arc<Hub>) {
+    pub fn spawn(&self, hub: Arc<Hub>, broker: Arc<crate::mqtt::Broker>) {
         for g in &self.gateways {
-            tokio::spawn(g.clone().run(hub.clone()));
+            tokio::spawn(g.clone().run(hub.clone(), broker.clone()));
             tokio::spawn(g.clone().forward(hub.clone()));
         }
     }
@@ -48,6 +61,9 @@ impl Mesh {
         self.gateways.iter().map(|g| g.status()).collect()
     }
 }
+
+/// (afzender, pakket-id) → wanneer: hetzelfde LoRa-pakket via meerdere nodes/gateways maar één keer verwerken.
+type Gezien = Arc<Mutex<HashMap<(u32, u32), Instant>>>;
 
 /// Wie waar gezien is (dubbel pad 5G + LoRa).
 #[derive(Default)]
@@ -128,6 +144,7 @@ pub struct Gateway {
     sporen: Mutex<Sporen>,
     woordenboeken: RwLock<Arc<takv2::Woordenboeken>>,
     data_dir: std::path::PathBuf,
+    gezien: Gezien,
 }
 
 impl Gateway {
@@ -142,6 +159,7 @@ impl Gateway {
             sporen: Mutex::default(),
             woordenboeken: RwLock::new(Arc::new(takv2::Woordenboeken::leeg())),
             data_dir,
+            gezien: Gezien::default(),
         }
     }
 
@@ -262,7 +280,7 @@ impl Gateway {
 
     // ---------------- verbinding ----------------
 
-    async fn run(self: Arc<Self>, hub: Arc<Hub>) {
+    async fn run(self: Arc<Self>, hub: Arc<Hub>, broker: Arc<crate::mqtt::Broker>) {
         {
             let (map, url) = (self.data_dir.join("meshtastic"), self.cfg.woordenboek_url.clone());
             if let Ok(w) = tokio::task::spawn_blocking(move || takv2::Woordenboeken::laden(&map, &url)).await {
@@ -274,9 +292,13 @@ impl Gateway {
         }
         loop {
             tracing::info!("Meshtastic {}: verbinden met {}", self.cfg.name, self.cfg.source);
-            let r = match connect(&self.cfg.source).await {
-                Ok(link) => self.session(&hub, link).await,
-                Err(e) => Err(e),
+            let r = if self.cfg.source.trim() == "mqtt" {
+                self.session_mqtt(&hub, &broker).await
+            } else {
+                match connect(&self.cfg.source).await {
+                    Ok(link) => self.session(&hub, link).await,
+                    Err(e) => Err(e),
+                }
             };
             {
                 let mut st = self.state.write().unwrap();
@@ -363,6 +385,72 @@ impl Gateway {
         }
     }
 
+    /// Via de ingebouwde MQTT-broker: luisteren naar wat nodes uplinken, terugsturen als downlink.
+    async fn session_mqtt(&self, hub: &Hub, broker: &crate::mqtt::Broker) -> anyhow::Result<()> {
+        anyhow::ensure!(broker.enabled(), "source = \"mqtt\", maar de MQTT-broker staat uit (zet [mqtt] listen)");
+        let key = mqttbron::sleutel(&self.cfg.psk)?;
+        let hash = mqttbron::kanaal_hash(&self.cfg.mqtt_kanaal, &key);
+        let my = mqttbron::eigen_num(&self.cfg.name);
+        let gw = node_id(my);
+        let root = self.cfg.mqtt_root.trim_matches('/').to_string();
+        let filter = format!("{root}/2/e/{}/+", self.cfg.mqtt_kanaal);
+        let uit = format!("{root}/2/e/{}/{gw}", self.cfg.mqtt_kanaal);
+        let mut rx = broker.mesh_subscribe();
+        {
+            let mut st = self.state.write().unwrap();
+            st.my_num = Some(my);
+            st.connected = true;
+            st.error = None;
+        }
+        tracing::info!("Meshtastic {}: via MQTT, luistert op {filter} (kanaalhash {hash}), zendt als {gw}", self.cfg.name);
+        let gap = Duration::from_millis(self.cfg.min_gap_ms as u64);
+        let mut last_tx = Instant::now() - Duration::from_secs(3600);
+        let mut nodeinfo = tokio::time::interval(Duration::from_secs(1800));
+        loop {
+            let wait = gap.saturating_sub(last_tx.elapsed());
+            let has_queue = !self.queue.lock().unwrap().is_empty();
+            let mut zend: Option<Data> = None;
+            tokio::select! {
+                m = rx.recv() => match m {
+                    Ok((topic, payload)) => {
+                        if crate::mqtt::matches(&filter, &topic) && !topic.ends_with(&format!("/{gw}")) {
+                            match mqttbron::uitpakken(&payload, &key, hash) {
+                                Some(p) => self.handle(hub, FromRadio { packet: Some(p), ..Default::default() }),
+                                None => tracing::debug!("Meshtastic {}: MQTT-pakket op {topic} niet te lezen (ander kanaal/sleutel?)", self.cfg.name),
+                            }
+                        }
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => tracing::warn!("Meshtastic {}: {k} MQTT-pakketten gemist", self.cfg.name),
+                    Err(_) => anyhow::bail!("MQTT-broker gestopt"),
+                },
+                _ = nodeinfo.tick() => {
+                    // zodat de gateway in de Meshtastic-apps een naam heeft
+                    let u = User { id: gw.clone(), long_name: format!("pewpatrol {}", self.cfg.name), short_name: "PEW".into(), hw_model: 0 };
+                    zend = Some(Data { portnum: port::NODEINFO, payload: u.encode_to_vec() });
+                }
+                _ = self.queued.notified(), if !has_queue => {}
+                _ = tokio::time::sleep(wait), if has_queue => {
+                    zend = self.queue.lock().unwrap().pop_front().map(|o| o.data);
+                }
+            }
+            if let Some(d) = zend {
+                let p = MeshPacket {
+                    from: my,
+                    to: BROADCAST,
+                    channel: hash,
+                    decoded: Some(d),
+                    id: rand::random::<u32>() | 1,
+                    hop_limit: self.cfg.hop_limit,
+                    hop_start: self.cfg.hop_limit,
+                    ..Default::default()
+                };
+                broker.publish_mesh(&uit, mqttbron::inpakken(p, &key, &self.cfg.mqtt_kanaal, &gw).into());
+                last_tx = Instant::now();
+                self.state.write().unwrap().sent += 1;
+            }
+        }
+    }
+
     // ---------------- mesh → server ----------------
 
     fn handle(&self, hub: &Hub, m: FromRadio) {
@@ -405,6 +493,16 @@ impl Gateway {
         let Some(d) = p.decoded else { return }; // versleuteld voor een ander kanaal
         if Some(p.from) == self.state.read().unwrap().my_num {
             return;
+        }
+        if p.id != 0 {
+            let mut g = self.gezien.lock().unwrap();
+            if g.len() > 20_000 {
+                g.retain(|_, t| t.elapsed() < Duration::from_secs(900));
+            }
+            if g.get(&(p.from, p.id)).is_some_and(|t| t.elapsed() < Duration::from_secs(900)) {
+                return; // al via een andere node of gateway binnen
+            }
+            g.insert((p.from, p.id), Instant::now());
         }
         self.state.write().unwrap().received += 1;
         let node = {
@@ -960,7 +1058,7 @@ mod tests {
         let mut cfg = Meshtastic { source: format!("tcp://{addr}"), min_gap_ms: 50, woordenboek_url: String::new(), ..Default::default() };
         cfg.names.insert("!00000022".into(), "viper, Blauw".into());
         let mesh = Mesh::new(&[cfg], &std::env::temp_dir());
-        mesh.spawn(hub.clone());
+        mesh.spawn(hub.clone(), crate::mqtt::Broker::new(&Default::default()));
 
         let (mut s, _) = l.accept().await.unwrap();
         // want_config_id lezen
@@ -1148,6 +1246,63 @@ mod tests {
             }
         }
         assert_eq!(n, 1);
+    }
+
+    /// Node (of Meshtastic-app als MQTT-proxy) uplinkt via de ingebouwde broker; pewpatrol stuurt terug.
+    #[tokio::test]
+    async fn via_mqtt() {
+        let hub = Hub::new(crate::db::Db::memory(), None, true);
+        let broker = crate::mqtt::Broker::new(&pewpatrol_api::Mqtt { listen: "127.0.0.1:0".into(), ..Default::default() });
+        let mut downlink = broker.test_abonnee("msh/#", crate::mqtt::Role::Mesh);
+        let cfg = Meshtastic { source: "mqtt".into(), min_gap_ms: 10, woordenboek_url: String::new(), tak_formaat: "v2".into(), chat_as_text: false, ..Default::default() };
+        let mesh = Mesh::new(&[cfg], &std::env::temp_dir());
+        mesh.spawn(hub.clone(), broker.clone());
+        let g = mesh.gateways[0].clone();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(g.status().connected);
+        // nodeinfo van de gateway zelf komt als eerste langs
+        let eerste = tokio::time::timeout(Duration::from_secs(2), downlink.recv()).await.unwrap().unwrap();
+        assert!(!eerste.is_empty());
+
+        // een speler (Meshtastic-app 2.8 met lokale TAK-server) uplinkt zijn positie, versleuteld met LongFast
+        let key = mqttbron::sleutel("AQ==").unwrap();
+        let hash = mqttbron::kanaal_hash("LongFast", &key);
+        let t = takv2::TakPacketV2 { cot_type_id: 1, callsign: "hawk".into(), uid: "ANDROID-hawk".into(), latitude_i: 521_000_000, longitude_i: 55_000_000, team: 9, ..Default::default() };
+        let mut b = vec![0xFF];
+        b.extend(t.encode_to_vec());
+        let p = MeshPacket { from: 0x0a0b0c0d, to: BROADCAST, channel: hash, id: 777, decoded: Some(Data { portnum: port::ATAK_PLUGIN_V2, payload: b }), hop_start: 3, hop_limit: 3, ..Default::default() };
+        let env = mqttbron::inpakken(p, &key, "LongFast", "!0a0b0c0d");
+        let mesh_rol = crate::mqtt::Role::Mesh;
+        crate::mqtt::inbound(&broker, &mesh_rol, "meshtastic", "msh/EU_868/2/e/LongFast/!0a0b0c0d", env.clone().into(), false);
+        // dezelfde via een tweede node: één keer verwerkt
+        crate::mqtt::inbound(&broker, &mesh_rol, "meshtastic", "msh/EU_868/2/e/LongFast/!99999999", env.into(), false);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let snap = hub.snapshot(&["*".into()]);
+        let hawk = snap.iter().find(|c| c.uid == "ANDROID-hawk").expect("hawk op de kaart");
+        assert!((hawk.lat - 52.1).abs() < 1e-6);
+        assert_eq!(g.status().received, 1, "tweede kopie overgeslagen");
+        while downlink.try_recv().is_ok() {}
+
+        // chat van HQ → versleuteld terug naar het mesh als downlink
+        let hq = cot::chat_met_id("PEWPATROL-HQ", "HQ", "All Chat Rooms", "All Chat Rooms", "verzamelen", "m9");
+        let ev = Event::parse(&hq).unwrap();
+        hub.publish(Envelope { from: None, sender: Some("baas".into()), groups: vec!["*".into()], event: ev, xml: hq.into() });
+        let pkt = tokio::time::timeout(Duration::from_secs(2), downlink.recv()).await.unwrap().unwrap();
+        // MQTT-PUBLISH uitpakken: topic en payload
+        let mut b = bytes::Bytes::from(pkt);
+        let mut i = 1;
+        while b[i] & 0x80 != 0 {
+            i += 1;
+        }
+        let _ = b.split_to(i + 1);
+        let tl = u16::from_be_bytes([b[0], b[1]]) as usize;
+        let topic = String::from_utf8(b[2..2 + tl].to_vec()).unwrap();
+        assert_eq!(topic, format!("msh/EU_868/2/e/LongFast/{}", node_id(mqttbron::eigen_num("mesh"))));
+        let p = mqttbron::uitpakken(&b[2 + tl..], &key, hash).unwrap();
+        let d = p.decoded.unwrap();
+        assert_eq!(d.portnum, port::ATAK_PLUGIN_V2);
+        let t = takv2::Woordenboeken::leeg().uitpakken(&d.payload).unwrap();
+        assert_eq!(t.chat.unwrap().message, "verzamelen");
     }
 
     #[test]

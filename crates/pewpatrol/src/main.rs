@@ -348,7 +348,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
         federatie::spawn(app.clone());
         events::spawn(app.clone());
         mqtt::spawn(app.clone());
-        app.mesh.spawn(app.hub.clone());
+        app.mesh.spawn(app.hub.clone(), app.mqtt.clone());
         let mut tasks = tokio::task::JoinSet::new();
         let l = app.cfg.listen.clone();
         if let Some(a) = enabled(&l.cot_tcp) {

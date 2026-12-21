@@ -248,6 +248,16 @@ impl Broker {
         self.route(&topic, Bytes::copy_from_slice(ev.json.as_bytes()), vis, retain);
     }
 
+    /// Voor tests: een abonnee zonder netwerk.
+    #[cfg(test)]
+    pub fn test_abonnee(&self, filter: &str, role: Role) -> mpsc::Receiver<Bytes> {
+        let (tx, rx) = mpsc::channel(QUEUE);
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let s = Sess { client_id: format!("test{id}"), user: "test".into(), role, filters: vec![filter.into()], tx, kick: Arc::default(), since: String::new() };
+        self.sessions.write().unwrap().insert(id, s);
+        rx
+    }
+
     pub fn clients(&self) -> Vec<ClientStatus> {
         self.sessions
             .read()
@@ -524,7 +534,7 @@ async fn connection<S: AsyncRead + AsyncWrite + Unpin + Send + 'static>(app: Arc
 }
 
 /// Bericht van een client.
-fn inbound(broker: &Broker, role: &Role, user: &str, topic: &str, payload: Bytes, retain: bool) {
+pub(crate) fn inbound(broker: &Broker, role: &Role, user: &str, topic: &str, payload: Bytes, retain: bool) {
     let Some(vis) = broker.may_publish(role, topic) else {
         tracing::debug!("MQTT: {user} mag niet publiceren op {topic}");
         return;

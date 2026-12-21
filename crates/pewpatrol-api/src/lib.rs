@@ -402,8 +402,9 @@ pub struct Meshtastic {
     /// Naam in de webapp en het log.
     pub name: String,
     pub enabled: bool,
-    /// `serial:/dev/ttyACM0` (USB: RAK4631, T1000-E, Heltec, T-Beam) of `tcp://host:4403`
-    /// (node met wifi/ethernet, of `meshtasticd` op Linux/Flipper One).
+    /// `serial:/dev/ttyACM0` (USB: RAK4631, T1000-E, Heltec, T-Beam), `tcp://host:4403`
+    /// (node met wifi/ethernet, of `meshtasticd` op Linux/Flipper One) of `mqtt` (nodes en Meshtastic-apps die
+    /// via de ingebouwde MQTT-broker uplinken; zie `mqtt_root`, `mqtt_kanaal`, `psk`).
     pub source: String,
     /// Kanaalindex van de node (0 = primair kanaal).
     pub channel: u32,
@@ -433,7 +434,9 @@ pub struct Meshtastic {
     pub dubbel_s: u32,
     /// Privéchat van de server naar spelers die alleen via LoRa bereikbaar zijn.
     pub prive_to_mesh: bool,
-    /// Alleen bij `source = "mqtt://…"`: kanaalnaam en sleutel (base64, `AQ==` = standaardsleutel).
+    /// Alleen bij `source = "mqtt"` (via de ingebouwde MQTT-broker): root-topic zoals in de node ingesteld,
+    /// kanaalnaam en sleutel (base64 zoals in de app, `AQ==` = standaardsleutel).
+    pub mqtt_root: String,
     pub mqtt_kanaal: String,
     pub psk: String,
     /// Waar de TAK-V2-woordenboeken vandaan komen (leeg = niet downloaden, zelf in `<data>/meshtastic/` zetten).
@@ -460,6 +463,7 @@ impl Default for Meshtastic {
             tak_formaat: "auto".into(),
             dubbel_s: 90,
             prive_to_mesh: true,
+            mqtt_root: "msh/EU_868".into(),
             mqtt_kanaal: "LongFast".into(),
             psk: "AQ==".into(),
             woordenboek_url: "https://raw.githubusercontent.com/meshtastic/TAKPacket-SDK/main/dictionaries".into(),
