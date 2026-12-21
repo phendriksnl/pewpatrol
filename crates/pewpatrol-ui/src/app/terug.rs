@@ -2,6 +2,7 @@
 //! en de sporen als GPX downloaden.
 
 use super::{App, Msg};
+use crate::i18n::tf;
 use egui::{Color32, RichText};
 use pewpatrol_api::{CotNotice, TerugDag, TerugRij};
 use std::collections::HashMap;
@@ -152,11 +153,11 @@ impl App {
             egui::Frame::popup(ui.style()).inner_margin(8).show(ui, |ui| {
                 ui.set_width(breed);
                 ui.horizontal(|ui| {
-                    ui.strong("⏪ Terugkijken");
-                    let tekst = t.dag.and_then(|i| t.dagen.get(i)).map(|d| format!("{} ({} spelers/markers)", d.dag, d.uids)).unwrap_or_else(|| "kies een dag…".into());
+                    ui.strong(crate::i18n::t("⏪ Terugkijken"));
+                    let tekst = t.dag.and_then(|i| t.dagen.get(i)).map(|d| tf("{} ({} spelers/markers)", &[&d.dag, &d.uids])).unwrap_or_else(|| crate::i18n::t("kies een dag…").into());
                     egui::ComboBox::from_id_salt("terugdag").selected_text(tekst).width(240.0).show_ui(ui, |ui| {
                         for (i, d) in t.dagen.iter().enumerate() {
-                            if ui.selectable_label(t.dag == Some(i), format!("{}  ·  {} berichten  ·  {}–{}", d.dag, d.berichten, &d.van.get(11..16).unwrap_or(""), &d.tot.get(11..16).unwrap_or(""))).clicked() {
+                            if ui.selectable_label(t.dag == Some(i), tf("{}  ·  {} berichten  ·  {}–{}", &[&d.dag, &d.berichten, &d.van.get(11..16).unwrap_or(""), &d.tot.get(11..16).unwrap_or("")])).clicked() {
                                 dag = Some(i);
                             }
                         }
@@ -165,7 +166,7 @@ impl App {
                         ui.spinner();
                     }
                     if let Some(d) = t.dag.and_then(|i| t.dagen.get(i)) {
-                        if ui.small_button("⬇ GPX").on_hover_text("Sporen van alle spelers (Google Earth, QGIS, Strava)").clicked() {
+                        if ui.small_button("⬇ GPX").on_hover_text(crate::i18n::t("Sporen van alle spelers (Google Earth, QGIS, Strava)")).clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(net_url(&format!("/api/terugkijken/gpx?van={}&tot={}", d.van, d.tot))));
                         }
                     }
@@ -177,7 +178,7 @@ impl App {
                 });
                 if t.rijen.is_empty() {
                     if !t.laden {
-                        ui.label(RichText::new(if t.dagen.is_empty() { "Nog geen opgeslagen geschiedenis." } else { "Kies een dag." }).weak());
+                        ui.label(RichText::new(if t.dagen.is_empty() { crate::i18n::t("Nog geen opgeslagen geschiedenis.") } else { crate::i18n::t("Kies een dag.") }).weak());
                     }
                     return;
                 }
@@ -208,7 +209,7 @@ impl App {
                 for r in t.recent(3).into_iter().rev() {
                     let (kleur, wat) = match (&r.emergency, &r.chat) {
                         (Some((s, false)), _) => (Color32::from_rgb(255, 90, 90), format!("⚠ {s} {}", r.callsign.as_deref().unwrap_or(""))),
-                        (Some((_, true)), _) => (Color32::GRAY, format!("✓ opgeheven {}", r.callsign.as_deref().unwrap_or(""))),
+                        (Some((_, true)), _) => (Color32::GRAY, tf("✓ opgeheven {}", &[&r.callsign.as_deref().unwrap_or("")])),
                         (_, Some(kamer)) => (Color32::LIGHT_GRAY, format!("{} → {kamer}: {}", r.chat_sender.as_deref().unwrap_or("?"), r.remarks)),
                         _ => continue,
                     };

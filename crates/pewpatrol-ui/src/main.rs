@@ -36,7 +36,7 @@ fn main() {
         if let Some(el) = document.get_element_by_id("laden") {
             match res {
                 Ok(()) => el.remove(),
-                Err(e) => el.set_inner_html(&format!("<p>Starten mislukt: {e:?}</p>")),
+                Err(e) => el.set_inner_html(&format!("<p>{}</p>", i18n::tf("Starten mislukt: {}", &[&format!("{e:?}")]))),
             }
         }
     });

@@ -1,6 +1,7 @@
 //! Kaart: PDOK-tegels (luchtfoto/BRT) met lagen voor velden, markers, spelers (met spoor) en noodmeldingen.
 
 use crate::velden::Veld;
+use crate::i18n::t;
 use egui::{Align2, Color32, FontId, Mesh, Pos2, Shape, Stroke};
 use pewpatrol_api::CotNotice;
 use serde::{Deserialize, Serialize};
@@ -25,7 +26,7 @@ impl TileSource for Pdok {
         }
     }
     fn attribution(&self) -> Attribution {
-        Attribution { text: "Kadaster / PDOK · velden: OSM (ODbL)", url: "https://www.pdok.nl", logo_light: None, logo_dark: None }
+        Attribution { text: t("Kadaster / PDOK · velden: OSM (ODbL)"), url: "https://www.pdok.nl", logo_light: None, logo_dark: None }
     }
     fn max_zoom(&self) -> u8 {
         match self.0 {
@@ -208,7 +209,7 @@ impl Plugin for Lagen<'_> {
             let pos = p(c.lat, c.lon);
             let f = (self.tijd * 2.0).fract() as f32;
             painter.circle_stroke(pos, 12.0 + 28.0 * f, Stroke::new(3.0, Color32::from_rgb(255, 40, 40).gamma_multiply(1.0 - f)));
-            let wat = c.emergency.as_ref().map(|e| e.0.as_str()).unwrap_or("nood");
+            let wat = c.emergency.as_ref().map(|e| e.0.as_str()).unwrap_or(t("nood"));
             label(&painter, pos + egui::vec2(14.0, 14.0), &format!("⚠ {wat} {}", c.callsign.as_deref().unwrap_or("")), Color32::from_rgb(255, 90, 90));
             ui.ctx().request_repaint();
         }
