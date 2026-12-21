@@ -7,11 +7,12 @@
 use crate::team;
 use crate::web::{bad, err};
 use crate::App;
-use axum::extract::{Path, State};
+use axum::extract::{Path, RawQuery, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use pewpatrol_api::i18n::{vertaal, vertaalf};
 use pewpatrol_api::{RijderVraag, Skirm, StemVraag, TeamOverzicht};
 use rand::Rng;
 use rusqlite::OptionalExtension;
@@ -118,12 +119,14 @@ async fn rijder(State(app): State<Arc<App>>, Path(c): Path<String>, Json(w): Jso
 }
 
 const DAGEN: [&str; 7] = ["ma", "di", "wo", "do", "vr", "za", "zo"];
+const DAGEN_EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/// "za 9-1 10:00" (voor WhatsApp-voorbeeld en berichten).
-pub fn kort_wanneer(s: &Skirm) -> String {
+/// "za 9-1 10:00" (voor WhatsApp-voorbeeld en berichten); Engels "Sat 9-1 10:00".
+pub fn kort_wanneer(s: &Skirm, en: bool) -> String {
     use chrono::Datelike;
     let Some(d) = s.start.get(..10).and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()) else { return s.start.clone() };
-    let mut t = format!("{} {}-{}", DAGEN[d.weekday().num_days_from_monday() as usize], d.day(), d.month());
+    let dagen = if en { DAGEN_EN } else { DAGEN };
+    let mut t = format!("{} {}-{}", dagen[d.weekday().num_days_from_monday() as usize], d.day(), d.month());
     if let Some(tijd) = s.start.get(11..16) {
         t += &format!(" {tijd}");
     }
@@ -134,22 +137,114 @@ pub fn veld_kort(s: &Skirm) -> &str {
     s.locatie.split(',').next().unwrap_or(&s.locatie)
 }
 
-async fn pagina(State(app): State<Arc<App>>, headers: HeaderMap, Path(c): Path<String>) -> Response {
-    toon(&app, &headers, &c, None)
+async fn pagina(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(c): Path<String>) -> Response {
+    let en = crate::web::taal_engels(&headers, q.as_deref());
+    toon(&app, &headers, en, &c, None)
 }
 
-async fn pagina_skirm(State(app): State<Arc<App>>, headers: HeaderMap, Path((c, id)): Path<(String, i64)>) -> Response {
-    toon(&app, &headers, &c, Some(id))
+async fn pagina_skirm(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path((c, id)): Path<(String, i64)>) -> Response {
+    let en = crate::web::taal_engels(&headers, q.as_deref());
+    toon(&app, &headers, en, &c, Some(id))
 }
 
-fn toon(app: &App, headers: &HeaderMap, c: &str, focus: Option<i64>) -> Response {
+/// Teksten voor het script van de pagina (als JSON-object `T`).
+fn teksten(en: bool) -> serde_json::Value {
+    let fouten: serde_json::Map<String, serde_json::Value> = [
+        ("deze link werkt niet meer", vertaal(en, "deze link werkt niet meer")),
+        ("onbekende naam", vertaal(en, "onbekende naam")),
+        ("onbekende skirm", vertaal(en, "onbekende skirm")),
+        ("onbekende keuze", vertaal(en, "onbekende keuze")),
+        ("onbekend antwoord", vertaal(en, "onbekend antwoord")),
+        ("je kunt niet met jezelf meerijden", vertaal(en, "je kunt niet met jezelf meerijden")),
+        ("maximaal 8 plekken", vertaal(en, "maximaal 8 plekken")),
+    ]
+    .into_iter()
+    .map(|(nl, vertaald)| (nl.to_string(), serde_json::Value::from(vertaald)))
+    .collect();
+    let dagen: Vec<&str> = if en { vec!["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] } else { vec!["zo", "ma", "di", "wo", "do", "vr", "za"] };
+    let mut t: serde_json::Map<String, serde_json::Value> = [
+        ("voorkeur", vertaal(en, "voorkeur")),
+        ("kan", vertaal(en, "kan")),
+        ("misschien", vertaal(en, "misschien")),
+        ("kanNiet", vertaal(en, "kan niet")),
+        ("ikGa", vertaal(en, "✅ ik ga")),
+        ("aanmMisschien", vertaal(en, "❔ misschien")),
+        ("ikGaNiet", vertaal(en, "❌ ik ga niet")),
+        ("verlopen", vertaal(en, "Deze link werkt niet meer. Vraag in de groep om de nieuwe link.")),
+        ("mislukt", vertaal(en, "mislukt")),
+        ("geenVerbinding", vertaal(en, "geen verbinding")),
+        ("wie", vertaal(en, "Wie ben jij?")),
+        ("tikNaam", vertaal(en, "Tik op je naam. Je telefoon onthoudt het.")),
+        ("hoi", vertaal(en, "Hoi ")),
+        ("nietJij", vertaal(en, "niet jij?")),
+        ("bevestigd", vertaal(en, "Bevestigd")),
+        ("wanneer", vertaal(en, "Wanneer kun jij?")),
+        ("geenDatums", vertaal(en, "Er staan nu geen datums in de prikker.")),
+        ("ookInApp", vertaal(en, "Ook in de app: ")),
+        ("naarTeam", vertaal(en, " → 📅 Team")),
+        ("opgeslagen", vertaal(en, "opgeslagen")),
+        ("website", vertaal(en, "↗ website van het veld")),
+        ("afgelast", vertaal(en, "🚫 AFGELAST")),
+        ("betaald", vertaal(en, "ingeschreven en betaald bij het veld")),
+        ("inschrijven", vertaal(en, "↗ inschrijven bij het veld")),
+        ("route", vertaal(en, "🧭 route")),
+        ("gaan", vertaal(en, "✅ gaan")),
+        ("rMisschien", vertaal(en, "❔ misschien")),
+        ("niet", vertaal(en, "❌ niet")),
+        ("nogNiet", vertaal(en, "· nog niet")),
+        ("carpool", vertaal(en, "🚗 Carpool")),
+        ("niemandRijdt", vertaal(en, "Nog niemand rijdt.")),
+        ("plek1", vertaal(en, "{} plek")),
+        ("plekN", vertaal(en, "{} plekken")),
+        ("vrijHaakjes", vertaal(en, "({} vrij)")),
+        ("mee", vertaal(en, "mee: ")),
+        ("nietMeerMee", vertaal(en, "je rijdt niet meer mee")),
+        ("uitstappen", vertaal(en, "uitstappen")),
+        ("meeMet", vertaal(en, "je rijdt mee met {}")),
+        ("meerijden", vertaal(en, "🙋 meerijden")),
+        ("nVrij", vertaal(en, "{} vrij")),
+        ("vertrek", vertaal(en, "vertrek, bijv. Hoorn 8:30")),
+        ("autoOpgeslagen", vertaal(en, "auto opgeslagen")),
+        ("opslaan", vertaal(en, "💾 opslaan")),
+        ("rijdtNietMeer", vertaal(en, "je rijdt niet meer")),
+        ("ikRijdNiet", vertaal(en, "ik rijd niet")),
+        ("annuleren", vertaal(en, "annuleren")),
+        ("autoAanpassen", vertaal(en, "✏ mijn auto aanpassen")),
+        ("ikRijd", vertaal(en, "🚗 ik rijd")),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), serde_json::Value::from(v)))
+    .collect();
+    t.insert("fouten".into(), fouten.into());
+    t.insert("dagen".into(), dagen.into());
+    t.insert("komma".into(), (if en { "." } else { "," }).into());
+    t.into()
+}
+
+/// De pagina met taal en teksten ingevuld (JSON in een script: `</` onschadelijk maken).
+fn vul_pagina(en: bool) -> String {
+    let t = teksten(en).to_string().replace("</", "<\\/");
+    PAGINA.replace("{{lang}}", if en { "en" } else { "nl" }).replace("{{teksten}}", &t)
+}
+
+fn toon(app: &App, headers: &HeaderMap, en: bool, c: &str, focus: Option<i64>) -> Response {
     if !geldig(app, c) {
+        let melding = format!(
+            "<div id=\"app\"><h1>{}</h1><p>{}</p></div>",
+            vertaal(en, "Deze link werkt niet meer"),
+            vertaal(en, "Vraag in de groep om de nieuwe link, of open de app.")
+        );
         return (
             StatusCode::NOT_FOUND,
-            Html(PAGINA.replace("{{titel}}", "Link verlopen").replace("{{beschrijving}}", "").replace("{{url}}", "").replace("{{code}}", "").replace("{{focus}}", "null").replace(
-                "<div id=\"app\"></div>",
-                "<div id=\"app\"><h1>Deze link werkt niet meer</h1><p>Vraag in de groep om de nieuwe link, of open de app.</p></div>",
-            )),
+            Html(
+                vul_pagina(en)
+                    .replace("{{titel}}", vertaal(en, "Link verlopen"))
+                    .replace("{{beschrijving}}", "")
+                    .replace("{{url}}", "")
+                    .replace("{{code}}", "")
+                    .replace("{{focus}}", "null")
+                    .replace("<div id=\"app\"></div>", &melding),
+            ),
         )
             .into_response();
     }
@@ -159,29 +254,32 @@ fn toon(app: &App, headers: &HeaderMap, c: &str, focus: Option<i64>) -> Response
             let gaan = s.stemmen.iter().filter(|x| x.aanmelding.as_deref() == Some("ja")).count();
             let kop = match s.status.as_str() {
                 "bevestigd" => "✅",
-                "afgelast" => "🚫 Afgelast:",
+                "afgelast" => vertaal(en, "🚫 Afgelast:"),
                 _ => "🗳",
             };
             (
-                format!("{kop} {} · {} @ {}", kort_wanneer(s), s.titel, veld_kort(s)),
+                format!("{kop} {} · {} @ {}", kort_wanneer(s, en), s.titel, veld_kort(s)),
                 if s.status == "kandidaat" {
-                    "Kun jij? Tik op je naam en kies.".to_string()
+                    vertaal(en, "Kun jij? Tik op je naam en kies.").to_string()
                 } else {
-                    format!("{gaan} gaan. Tik op je naam: aanmelden en carpool.")
+                    vertaalf(en, "{} gaan. Tik op je naam: aanmelden en carpool.", &[&gaan])
                 },
             )
         }
         None => {
-            let datums: Vec<String> = o.skirms.iter().filter(|s| s.status == "kandidaat").take(6).map(|s| format!("{} {}", kort_wanneer(s), veld_kort(s))).collect();
-            let vast: Vec<String> = o.skirms.iter().filter(|s| s.status == "bevestigd").take(2).map(|s| format!("✅ {} {}", kort_wanneer(s), veld_kort(s))).collect();
+            let datums: Vec<String> = o.skirms.iter().filter(|s| s.status == "kandidaat").take(6).map(|s| format!("{} {}", kort_wanneer(s, en), veld_kort(s))).collect();
+            let vast: Vec<String> = o.skirms.iter().filter(|s| s.status == "bevestigd").take(2).map(|s| format!("✅ {} {}", kort_wanneer(s, en), veld_kort(s))).collect();
             let mut b = vast.join(" · ");
             if !datums.is_empty() {
                 if !b.is_empty() {
                     b += " — ";
                 }
-                b += &format!("Wanneer kun jij? {}", datums.join(" · "));
+                b += &vertaalf(en, "Wanneer kun jij? {}", &[&datums.join(" · ")]);
             }
-            ("PewPatrol · skirms prikken".to_string(), if b.is_empty() { "Tik op je naam en kies.".into() } else { b })
+            (
+                vertaal(en, "PewPatrol · skirms prikken").to_string(),
+                if b.is_empty() { vertaal(en, "Tik op je naam en kies.").into() } else { b },
+            )
         }
     };
     let e = crate::cot::esc;
@@ -189,7 +287,7 @@ fn toon(app: &App, headers: &HeaderMap, c: &str, focus: Option<i64>) -> Response
     (
         [(header::CACHE_CONTROL, "no-store")],
         Html(
-            PAGINA
+            vul_pagina(en)
                 .replace("{{titel}}", &e(&titel))
                 .replace("{{beschrijving}}", &e(&beschrijving))
                 .replace("{{url}}", &e(&url))
@@ -200,7 +298,7 @@ fn toon(app: &App, headers: &HeaderMap, c: &str, focus: Option<i64>) -> Response
         .into_response()
 }
 
-const PAGINA: &str = r##"<!doctype html><html lang="nl"><head><meta charset="utf-8">
+const PAGINA: &str = r##"<!doctype html><html lang="{{lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>{{titel}}</title>
 <meta property="og:title" content="{{titel}}"><meta property="og:description" content="{{beschrijving}}">
@@ -227,31 +325,32 @@ label.vink{display:flex;gap:8px;align-items:center;margin:8px 0} label.vink inpu
 <div class="logo">PEW<b>PATROL</b></div>
 <div id="app"></div><div id="melding"></div>
 <script>
-const CODE="{{code}}", FOCUS={{focus}};
-const BESCH=[["voorkeur","⭐","voorkeur"],["kan","✅","kan"],["misschien","❔","misschien"],["nee","❌","kan niet"]];
-const AANM=[["ja","✅ ik ga"],["misschien","❔ misschien"],["nee","❌ ik ga niet"]];
-const DAG=["zo","ma","di","wo","do","vr","za"];
+const CODE="{{code}}", FOCUS={{focus}}, T={{teksten}};
+function fm(s,...a){let i=0;return s.replace(/\{\}/g,()=>a[i++])}
+const BESCH=[["voorkeur","⭐",T.voorkeur],["kan","✅",T.kan],["misschien","❔",T.misschien],["nee","❌",T.kanNiet]];
+const AANM=[["ja",T.ikGa],["misschien",T.aanmMisschien],["nee",T.ikGaNiet]];
+const DAG=T.dagen;
 let D=null, naam=localStorage.getItem("pp_naam"), rijdenOpen=null;
 function h(t,a,...k){const e=document.createElement(t);for(const[n,v]of Object.entries(a||{})){if(n==="on")for(const[ev,f]of Object.entries(v))e.addEventListener(ev,f);else if(n==="class")e.className=v;else if(v!==false&&v!=null)e.setAttribute(n,v===true?"":v)}for(const c of k.flat())if(c!=null&&c!==false)e.append(c instanceof Node?c:document.createTextNode(c));return e}
 function wanneer(s){const d=new Date(s.start.slice(0,10)+"T12:00");let t=DAG[d.getDay()]+" "+d.getDate()+"-"+(d.getMonth()+1);if(s.start.length>10){t+=" "+s.start.slice(11,16);if(s.eind&&s.eind.length>10)t+="–"+s.eind.slice(11,16)}return t}
-function prijs(s){return s.prijs!=null?"€"+s.prijs.toFixed(2).replace(".",","):""}
+function prijs(s){return s.prijs!=null?"€"+s.prijs.toFixed(2).replace(".",T.komma):""}
 function melding(t,fout){const m=document.getElementById("melding");m.textContent=t;m.className=fout?"fout":"";m.style.display="block";clearTimeout(m._t);m._t=setTimeout(()=>m.style.display="none",fout?5000:1800)}
-async function laad(){const r=await fetch("/prik/"+CODE+"/data");if(!r.ok){document.getElementById("app").textContent="Deze link werkt niet meer. Vraag in de groep om de nieuwe link.";return}D=await r.json();teken()}
-async function stuur(pad,body,ok){try{const r=await fetch("/prik/"+CODE+"/"+pad,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(Object.assign({naam},body))});const j=await r.json();if(!r.ok){melding(j.error||"mislukt",true);return}D=j;teken();if(ok)melding(ok)}catch(e){melding("geen verbinding",true)}}
+async function laad(){const r=await fetch("/prik/"+CODE+"/data");if(!r.ok){document.getElementById("app").textContent=T.verlopen;return}D=await r.json();teken()}
+async function stuur(pad,body,ok){try{const r=await fetch("/prik/"+CODE+"/"+pad,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(Object.assign({naam},body))});const j=await r.json();if(!r.ok){melding(T.fouten[j.error]||j.error||T.mislukt,true);return}D=j;teken();if(ok)melding(ok)}catch(e){melding(T.geenVerbinding,true)}}
 function kies(n){naam=n;localStorage.setItem("pp_naam",n);teken();window.scrollTo(0,0)}
 function teken(){
  const app=document.getElementById("app");app.textContent="";
  if(!naam||!D.leden.includes(naam)){
-  app.append(h("h1",{},"Wie ben jij?"),h("p",{class:"zwak"},"Tik op je naam. Je telefoon onthoudt het."),
+  app.append(h("h1",{},T.wie),h("p",{class:"zwak"},T.tikNaam),
    h("div",{class:"namen"},D.leden.map(l=>h("button",{on:{click:()=>kies(l)}},l))));return}
- app.append(h("div",{class:"rij"},h("span",{},"Hoi ",h("b",{},naam)),h("button",{class:"klein",on:{click:()=>{localStorage.removeItem("pp_naam");naam=null;teken()}}},"niet jij?")));
+ app.append(h("div",{class:"rij"},h("span",{},T.hoi,h("b",{},naam)),h("button",{class:"klein",on:{click:()=>{localStorage.removeItem("pp_naam");naam=null;teken()}}},T.nietJij)));
  let lijst=D.skirms.slice();if(FOCUS!=null)lijst.sort((a,b)=>(b.id===FOCUS)-(a.id===FOCUS));
  const vast=lijst.filter(s=>s.status!=="kandidaat"), prik=lijst.filter(s=>s.status==="kandidaat");
- if(vast.length){app.append(h("h2",{},"Bevestigd"));vast.forEach(s=>app.append(bevestigd(s)))}
- app.append(h("h2",{},"Wanneer kun jij?"));
- if(!prik.length)app.append(h("p",{class:"zwak"},"Er staan nu geen datums in de prikker."));
+ if(vast.length){app.append(h("h2",{},T.bevestigd));vast.forEach(s=>app.append(bevestigd(s)))}
+ app.append(h("h2",{},T.wanneer));
+ if(!prik.length)app.append(h("p",{class:"zwak"},T.geenDatums));
  prik.forEach(s=>app.append(kandidaat(s)));
- app.append(h("p",{class:"zwak",style:"margin-top:24px"},"Ook in de app: ",h("a",{href:"/"},location.host)," → 📅 Team"));
+ app.append(h("p",{class:"zwak",style:"margin-top:24px"},T.ookInApp,h("a",{href:"/"},location.host),T.naarTeam));
  if(FOCUS!=null&&!teken.gescrold){teken.gescrold=1;const f=document.getElementById("s"+FOCUS);if(f)f.scrollIntoView({block:"center"})}
 }
 function kop(s){return [h("div",{class:"wanneer"},wanneer(s)+"  ·  "+s.titel),h("div",{class:"waar"},s.locatie,prijs(s)?"  ·  "+prijs(s):"",s.plekken?h("span",{class:s.plekken==="vol"?"vol":""},"  ·  "+s.plekken):""),s.notitie?h("div",{class:"zwak"},s.notitie):""]}
@@ -259,44 +358,58 @@ function mijn(s){return s.stemmen.find(x=>x.username===naam)||{}}
 function kandidaat(s){
  const m=mijn(s);
  return h("div",{class:"kaart"+(s.id===FOCUS?" focus":""),id:"s"+s.id},kop(s),
-  h("div",{class:"knoppen"},BESCH.map(([k,i,t])=>h("button",{class:m.beschikbaar===k?"aan":"",on:{click:()=>stuur("stem",{skirm:s.id,beschikbaar:k},"opgeslagen")}},i+" "+t))),
+  h("div",{class:"knoppen"},BESCH.map(([k,i,t])=>h("button",{class:m.beschikbaar===k?"aan":"",on:{click:()=>stuur("stem",{skirm:s.id,beschikbaar:k},T.opgeslagen)}},i+" "+t))),
   h("div",{class:"chips"},s.stemmen.filter(x=>x.beschikbaar).map(x=>h("span",{class:x.username===naam?"ik":""},(BESCH.find(b=>b[0]===x.beschikbaar)||["","·"])[1]+" "+x.username)),
    D.leden.filter(l=>!s.stemmen.some(x=>x.username===l&&x.beschikbaar)).map(l=>h("span",{class:"zwak"},"· "+l))),
-  s.url?h("div",{class:"rij"},h("a",{href:s.url,target:"_blank",rel:"noopener"},"↗ website van het veld")):"")}
+  s.url?h("div",{class:"rij"},h("a",{href:s.url,target:"_blank",rel:"noopener"},T.website)):"")}
 function bevestigd(s){
  const m=mijn(s), af=s.status==="afgelast";
  const groep=(k)=>s.stemmen.filter(x=>x.aanmelding===k).map(x=>x.username+(x.ingeschreven?" ✔":""));
  const nog=D.leden.filter(l=>!s.stemmen.some(x=>x.username===l&&x.aanmelding));
- const k=h("div",{class:"kaart"+(s.id===FOCUS?" focus":""),id:"s"+s.id},af?h("div",{class:"vol"},h("b",{},"🚫 AFGELAST")):"",kop(s));
+ const k=h("div",{class:"kaart"+(s.id===FOCUS?" focus":""),id:"s"+s.id},af?h("div",{class:"vol"},h("b",{},T.afgelast)):"",kop(s));
  if(!af){
-  k.append(h("div",{class:"knoppen drie"},AANM.map(([a,t])=>h("button",{class:m.aanmelding===a?"aan":"",on:{click:()=>stuur("stem",{skirm:s.id,aanmelding:a},"opgeslagen")}},t))));
-  const v=h("input",{type:"checkbox",checked:!!m.ingeschreven,on:{change:e=>stuur("stem",{skirm:s.id,ingeschreven:e.target.checked},"opgeslagen")}});
-  k.append(h("label",{class:"vink"},v,"ingeschreven en betaald bij het veld"));
-  k.append(h("div",{class:"rij"},s.url?h("a",{href:s.url,target:"_blank",rel:"noopener"},"↗ inschrijven bij het veld"):"",s.lat!=null?h("a",{href:"https://www.google.com/maps/dir/?api=1&destination="+s.lat.toFixed(5)+","+s.lon.toFixed(5),target:"_blank",rel:"noopener"},"🧭 route"):""));
+  k.append(h("div",{class:"knoppen drie"},AANM.map(([a,t])=>h("button",{class:m.aanmelding===a?"aan":"",on:{click:()=>stuur("stem",{skirm:s.id,aanmelding:a},T.opgeslagen)}},t))));
+  const v=h("input",{type:"checkbox",checked:!!m.ingeschreven,on:{change:e=>stuur("stem",{skirm:s.id,ingeschreven:e.target.checked},T.opgeslagen)}});
+  k.append(h("label",{class:"vink"},v,T.betaald));
+  k.append(h("div",{class:"rij"},s.url?h("a",{href:s.url,target:"_blank",rel:"noopener"},T.inschrijven):"",s.lat!=null?h("a",{href:"https://www.google.com/maps/dir/?api=1&destination="+s.lat.toFixed(5)+","+s.lon.toFixed(5),target:"_blank",rel:"noopener"},T.route):""));
  }
- const regels=[["✅ gaan",groep("ja")],["❔ misschien",groep("misschien")],["❌ niet",groep("nee")],["· nog niet",nog]];
+ const regels=[[T.gaan,groep("ja")],[T.rMisschien,groep("misschien")],[T.niet,groep("nee")],[T.nogNiet,nog]];
  regels.forEach(([t,v])=>{if(v.length)k.append(h("div",{class:"zwak"},h("b",{},t+" ("+v.length+"): "),v.join(", ")))});
  if(af)return k;
- k.append(h("div",{style:"margin-top:10px;font-weight:700"},"🚗 Carpool"));
- if(!s.rijders.length)k.append(h("div",{class:"zwak"},"Nog niemand rijdt."));
+ k.append(h("div",{style:"margin-top:10px;font-weight:700"},T.carpool));
+ if(!s.rijders.length)k.append(h("div",{class:"zwak"},T.niemandRijdt));
  const ikRijd=s.rijders.some(r=>r.username===naam);
  s.rijders.forEach(r=>{
   const mee=s.stemmen.filter(x=>x.rijdt_mee===r.username).map(x=>x.username), vrij=Math.max(0,r.plekken-mee.length);
-  const rij=h("div",{class:"rij"},h("b",{},r.username),h("span",{class:"zwak"},r.plekken+" plek"+(r.plekken===1?"":"ken")+" ("+vrij+" vrij)"+(r.vertrek?" · "+r.vertrek:"")+(mee.length?" · mee: "+mee.join(", "):"")));
+  const rij=h("div",{class:"rij"},h("b",{},r.username),h("span",{class:"zwak"},fm(r.plekken===1?T.plek1:T.plekN,r.plekken)+" "+fm(T.vrijHaakjes,vrij)+(r.vertrek?" · "+r.vertrek:"")+(mee.length?" · "+T.mee+mee.join(", "):"")));
   if(r.username!==naam){
-   if(m.rijdt_mee===r.username)rij.append(h("button",{class:"klein",on:{click:()=>stuur("stem",{skirm:s.id,rijdt_mee:""},"je rijdt niet meer mee")}},"uitstappen"));
-   else if(vrij>0&&!ikRijd)rij.append(h("button",{class:"klein",on:{click:()=>stuur("stem",{skirm:s.id,rijdt_mee:r.username,aanmelding:"ja"},"je rijdt mee met "+r.username)}},"🙋 meerijden"));
+   if(m.rijdt_mee===r.username)rij.append(h("button",{class:"klein",on:{click:()=>stuur("stem",{skirm:s.id,rijdt_mee:""},T.nietMeerMee)}},T.uitstappen));
+   else if(vrij>0&&!ikRijd)rij.append(h("button",{class:"klein",on:{click:()=>stuur("stem",{skirm:s.id,rijdt_mee:r.username,aanmelding:"ja"},fm(T.meeMet,r.username))}},T.meerijden));
   }
   k.append(rij)});
  const eigen=s.rijders.find(r=>r.username===naam);
  if(rijdenOpen===s.id){
-  const p=h("select",{},[1,2,3,4,5,6,7].map(n=>h("option",{value:n,selected:(eigen?eigen.plekken:3)===n},n+" vrij")));
-  const vt=h("input",{placeholder:"vertrek, bijv. Hoorn 8:30",value:eigen?eigen.vertrek:"",style:"flex:1;min-width:160px"});
+  const p=h("select",{},[1,2,3,4,5,6,7].map(n=>h("option",{value:n,selected:(eigen?eigen.plekken:3)===n},fm(T.nVrij,n))));
+  const vt=h("input",{placeholder:T.vertrek,value:eigen?eigen.vertrek:"",style:"flex:1;min-width:160px"});
   k.append(h("div",{class:"rij"},p,vt),h("div",{class:"rij"},
-   h("button",{class:"aan",on:{click:()=>{rijdenOpen=null;stuur("rijder",{skirm:s.id,plekken:+p.value,vertrek:vt.value},"auto opgeslagen")}}},"💾 opslaan"),
-   eigen?h("button",{on:{click:()=>{rijdenOpen=null;stuur("rijder",{skirm:s.id,plekken:0,vertrek:""},"je rijdt niet meer")}}},"ik rijd niet"):"",
-   h("button",{on:{click:()=>{rijdenOpen=null;teken()}}},"annuleren")));
- } else k.append(h("div",{class:"rij"},h("button",{class:"klein",on:{click:()=>{rijdenOpen=s.id;teken()}}},eigen?"✏ mijn auto aanpassen":"🚗 ik rijd")));
+   h("button",{class:"aan",on:{click:()=>{rijdenOpen=null;stuur("rijder",{skirm:s.id,plekken:+p.value,vertrek:vt.value},T.autoOpgeslagen)}}},T.opslaan),
+   eigen?h("button",{on:{click:()=>{rijdenOpen=null;stuur("rijder",{skirm:s.id,plekken:0,vertrek:""},T.rijdtNietMeer)}}},T.ikRijdNiet):"",
+   h("button",{on:{click:()=>{rijdenOpen=null;teken()}}},T.annuleren)));
+ } else k.append(h("div",{class:"rij"},h("button",{class:"klein",on:{click:()=>{rijdenOpen=s.id;teken()}}},eigen?T.autoAanpassen:T.ikRijd)));
  return k}
 laad();
 </script></body></html>"##;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pagina_tweetalig() {
+        let en = vul_pagina(true);
+        assert!(en.contains(r#"<html lang="en">"#) && en.contains("Who are you?") && en.contains("\"komma\":\".\""));
+        assert!(en.contains("\"deze link werkt niet meer\":\"this link no longer works\""));
+        let nl = vul_pagina(false);
+        assert!(nl.contains(r#"<html lang="nl">"#) && nl.contains("Wie ben jij?"));
+    }
+}

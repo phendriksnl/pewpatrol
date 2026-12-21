@@ -10,10 +10,11 @@
 use crate::web::{bad, err, Auth};
 use crate::App;
 use axum::extract::{Path, Query, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use pewpatrol_api::i18n::vertaal;
 use pewpatrol_api::{VideoOverzicht, VideoStream};
 use rusqlite::OptionalExtension;
 use std::collections::HashMap;
@@ -346,20 +347,47 @@ async fn nieuw_token(State(app): State<Arc<App>>, Auth(u): Auth) -> Response {
 
 // ---------------- webspeler (WebRTC/WHEP via pewpatrol) ----------------
 
-async fn speler(State(app): State<Arc<App>>, Path(rest): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
+async fn speler(State(app): State<Arc<App>>, headers: HeaderMap, Path(rest): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
     let pad = rest.trim_end_matches('/');
     if !geldig_pad(pad) {
         return err(StatusCode::NOT_FOUND, "onbekende stream");
     }
     if !rest.ends_with('/') {
         // relatieve "whep" moet onder de stream vallen
-        let qs = q.get("t").map(|t| format!("?t={t}")).unwrap_or_default();
+        let mut qs = q.get("t").map(|t| format!("?t={t}")).unwrap_or_default();
+        if let Some(l) = q.get("lang").filter(|l| *l == "en" || *l == "nl") {
+            qs += &format!("{}lang={l}", if qs.is_empty() { '?' } else { '&' });
+        }
         return (StatusCode::FOUND, [(header::LOCATION, format!("/video/{pad}/{qs}"))]).into_response();
     }
     if q.get("t").map(String::as_str) != Some(token(&app).as_str()) {
         return err(StatusCode::FORBIDDEN, "kijklink ongeldig of verlopen; open de video vanuit de webapp");
     }
-    Html(SPELER.replace("{{PAD}}", &html_escape(pad))).into_response()
+    let lang = q.get("lang").map(|l| format!("lang={l}"));
+    let en = crate::web::taal_engels(&headers, lang.as_deref());
+    Html(speler_html(en, pad)).into_response()
+}
+
+/// De webspeler met taal en teksten ingevuld.
+fn speler_html(en: bool, pad: &str) -> String {
+    let t: serde_json::Map<String, serde_json::Value> = [
+        ("verbinden", vertaal(en, "verbinden…")),
+        ("live", vertaal(en, "live")),
+        ("weg", vertaal(en, "verbinding weg, opnieuw…")),
+        ("wacht", vertaal(en, "nog geen beeld: wacht op de stream…")),
+        ("fout", vertaal(en, "fout")),
+        ("ophalen", vertaal(en, "beeld ophalen…")),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), serde_json::Value::from(v)))
+    .collect();
+    let t = serde_json::Value::from(t).to_string().replace("</", "<\\/");
+    SPELER
+        .replace("{{LANG}}", if en { "en" } else { "nl" })
+        .replace("{{GELUID}}", vertaal(en, "▶ geluid aan"))
+        .replace("{{VERBINDEN}}", vertaal(en, "verbinden…"))
+        .replace("{{T}}", &t)
+        .replace("{{PAD}}", &html_escape(pad))
 }
 
 fn html_escape(s: &str) -> String {
@@ -394,7 +422,7 @@ async fn whep(State(app): State<Arc<App>>, Path(rest): Path<String>, Query(q): Q
 }
 
 const SPELER: &str = r#"<!doctype html>
-<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="{{LANG}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>🎥 {{PAD}} · PewPatrol</title>
 <style>
 html,body{margin:0;height:100%;background:#000;color:#e3e7ea;font:15px system-ui,sans-serif}
@@ -403,10 +431,11 @@ video{width:100%;height:100%;object-fit:contain;background:#000}
 #status{color:#9aa6ae;font-size:13px} b{color:#f2a541}
 #knop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px;padding:12px 20px;border-radius:10px;border:0;background:#f2a541;color:#1a1205;display:none}
 </style></head><body>
-<div id="balk"><b>🎥 {{PAD}}</b><span id="status">verbinden…</span></div>
+<div id="balk"><b>🎥 {{PAD}}</b><span id="status">{{VERBINDEN}}</span></div>
 <video id="v" autoplay muted playsinline controls></video>
-<button id="knop">▶ geluid aan</button>
+<button id="knop">{{GELUID}}</button>
 <script>
+const T = {{T}};
 const v = document.getElementById('v'), st = document.getElementById('status'), knop = document.getElementById('knop');
 let pc = null, opnieuw = null;
 function status(t) { st.textContent = t; }
@@ -419,18 +448,18 @@ async function start() {
   pc.ontrack = e => { if (v.srcObject !== e.streams[0]) v.srcObject = e.streams[0]; };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
-    if (s === 'connected') { status('live'); const geluid = v.srcObject && v.srcObject.getAudioTracks().length > 0; knop.style.display = v.muted && geluid ? 'block' : 'none'; }
-    else if (s === 'failed' || s === 'disconnected' || s === 'closed') { status('verbinding weg, opnieuw…'); later(3); }
+    if (s === 'connected') { status(T.live); const geluid = v.srcObject && v.srcObject.getAudioTracks().length > 0; knop.style.display = v.muted && geluid ? 'block' : 'none'; }
+    else if (s === 'failed' || s === 'disconnected' || s === 'closed') { status(T.weg); later(3); }
   };
   try {
     await pc.setLocalDescription(await pc.createOffer());
     await new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 1500); });
     const res = await fetch('whep' + location.search, { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: pc.localDescription.sdp });
-    if (res.status === 404 || res.status === 400) { status('nog geen beeld: wacht op de stream…'); return later(4); }
-    if (!res.ok) { status('fout ' + res.status + ': ' + (await res.text()).slice(0, 120)); return later(6); }
+    if (res.status === 404 || res.status === 400) { status(T.wacht); return later(4); }
+    if (!res.ok) { status(T.fout + ' ' + res.status + ': ' + (await res.text()).slice(0, 120)); return later(6); }
     await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
-    status('beeld ophalen…');
-  } catch (e) { status('fout: ' + e); later(5); }
+    status(T.ophalen);
+  } catch (e) { status(T.fout + ': ' + e); later(5); }
 }
 knop.onclick = () => { v.muted = false; v.play(); knop.style.display = 'none'; };
 start();
@@ -453,5 +482,13 @@ mod tests {
         assert_eq!(parse_versie("v1.18.2\n"), Some((1, 18)));
         assert_eq!(parse_versie("v1.21.1"), Some((1, 21)));
         assert_eq!(parse_versie("onzin"), None);
+    }
+
+    #[test]
+    fn speler_tweetalig() {
+        let en = speler_html(true, "drone");
+        assert!(en.contains(r#"<html lang="en">"#) && en.contains("connecting…") && en.contains("▶ sound on") && !en.contains("{{"));
+        let nl = speler_html(false, "drone");
+        assert!(nl.contains(r#"<html lang="nl">"#) && nl.contains("verbinden…") && nl.contains("▶ geluid aan"));
     }
 }
