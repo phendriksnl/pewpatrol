@@ -388,7 +388,7 @@ async function start() {
   pc.ontrack = e => { if (v.srcObject !== e.streams[0]) v.srcObject = e.streams[0]; };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
-    if (s === 'connected') { status('live'); knop.style.display = v.muted ? 'block' : 'none'; }
+    if (s === 'connected') { status('live'); const geluid = v.srcObject && v.srcObject.getAudioTracks().length > 0; knop.style.display = v.muted && geluid ? 'block' : 'none'; }
     else if (s === 'failed' || s === 'disconnected' || s === 'closed') { status('verbinding weg, opnieuw…'); later(3); }
   };
   try {
