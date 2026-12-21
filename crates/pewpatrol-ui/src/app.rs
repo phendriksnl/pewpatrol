@@ -101,6 +101,7 @@ pub enum Msg {
     SetupDone(Res<SetupDone>),
     PmrStatus(Res<PmrStatus>),
     Video(Res<VideoOverzicht>),
+    Federatie(Res<Vec<FederatieLink>>),
     Mesh(Res<Vec<MeshStatus>>),
     Mumble(Res<MumbleStatus>),
     Team(Res<TeamOverzicht>),
@@ -186,6 +187,7 @@ pub struct App {
     pmr_status: Option<PmrStatus>,
     video: Option<VideoOverzicht>,
     video_ververst: f64,
+    federatie: Vec<FederatieLink>,
     // kaartpakketten
     kaarten: Vec<KaartKit>,
     kaarten_ververs: f64,
@@ -306,6 +308,7 @@ impl App {
             pmr_status: None,
             video: None,
             video_ververst: 0.0,
+            federatie: vec![],
             mesh: None,
             kaarten: vec![],
             kaarten_ververs: 0.0,
@@ -359,6 +362,7 @@ impl App {
         let n = &self.net;
         match tab {
             Tab::Verbindingen => {
+                n.get("/api/federatie/status", Msg::Federatie);
                 n.get("/api/clients", Msg::Clients);
                 n.get("/api/euds", Msg::Euds);
             }
@@ -594,6 +598,11 @@ impl App {
                     Ok(m) => self.mesh = Some(m),
                     Err(e) => self.melden(e, true, ctx),
                 },
+                Msg::Federatie(r) => {
+                    if let Ok(f) = r {
+                        self.federatie = f;
+                    }
+                }
                 Msg::Video(r) => match r {
                     Ok(v) => self.video = Some(v),
                     Err(e) => self.melden(format!("video: {e}"), true, ctx),
@@ -833,6 +842,26 @@ impl App {
                 self.ververs(Tab::Verbindingen);
             }
         });
+        if !self.federatie.is_empty() {
+            ui.add_space(4.0);
+            ui.strong("🔗 Federatie");
+            for f in &self.federatie {
+                let wat = if f.rol == "centraal" { format!("centrale server {}", f.naam) } else { format!("veldserver {}", f.naam) };
+                let (kleur, st) = if f.verbonden { (Color32::from_rgb(90, 200, 90), "verbonden".to_string()) } else { (rood(), "niet verbonden".to_string()) };
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("●").color(kleur));
+                    ui.label(format!("{wat}: {st}"));
+                    ui.label(RichText::new(format!("{} in / {} uit", f.cot_in, f.cot_uit)).weak());
+                    if f.wachtrij > 0 {
+                        ui.label(RichText::new(format!("{} opgespaard", f.wachtrij)).color(Color32::from_rgb(230, 180, 60)));
+                    }
+                    if let (false, Some(e)) = (f.verbonden, &f.fout) {
+                        ui.label(RichText::new(e).small().color(rood()));
+                    }
+                });
+            }
+            ui.add_space(8.0);
+        }
         let mut kick = None;
         egui::Grid::new("clients").striped(true).num_columns(7).show(ui, |ui| {
             for h in ["#", "callsign", "gebruiker", "groepen", "via", "sinds", ""] {

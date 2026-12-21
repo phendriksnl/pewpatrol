@@ -12,9 +12,12 @@ use rustls::{RootCertStore, ServerConfig};
 use std::sync::Arc;
 
 fn load(ca: &Ca) -> anyhow::Result<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)> {
-    let chain = rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(ca.server_cert_path())?))
+    // veldserver in een federatie: het certificaat van de centrale CA (dat vertrouwen de telefoons al)
+    let (fc, fk) = ca.fed_server_paths();
+    let (cp, kp) = if fc.exists() && fk.exists() { (fc, fk) } else { (ca.server_cert_path(), ca.server_key_path()) };
+    let chain = rustls_pemfile::certs(&mut std::io::BufReader::new(std::fs::File::open(cp)?))
         .collect::<Result<Vec<_>, _>>()?;
-    let key = rustls_pemfile::private_key(&mut std::io::BufReader::new(std::fs::File::open(ca.server_key_path())?))?
+    let key = rustls_pemfile::private_key(&mut std::io::BufReader::new(std::fs::File::open(kp)?))?
         .context("geen sleutel in server.key")?;
     Ok((chain, key))
 }
@@ -26,6 +29,9 @@ pub fn server_config(ca: &Ca, client_auth: bool, alpn_http: bool) -> anyhow::Res
     let mut cfg = if client_auth {
         let mut roots = RootCertStore::empty();
         roots.add(CertificateDer::from(ca.ca_der.clone()))?;
+        for r in ca.extra_roots() {
+            roots.add(CertificateDer::from(r))?;
+        }
         let verifier = WebPkiClientVerifier::builder(Arc::new(roots)).build()?;
         builder.with_client_cert_verifier(verifier).with_single_cert(chain, key)?
     } else {

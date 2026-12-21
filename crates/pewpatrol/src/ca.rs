@@ -128,6 +128,36 @@ impl Ca {
         self.dir.join("server.key")
     }
 
+    /// Federatie (veldkant): servercertificaat van de centrale CA, als dat er is (telefoons vertrouwen dan ook
+    /// de veldserver).
+    pub fn fed_server_paths(&self) -> (PathBuf, PathBuf) {
+        (self.dir.join("fed-server.pem"), self.dir.join("fed-server.key"))
+    }
+
+    /// Federatie (veldkant): CA van de centrale server, voor clientcertificaten van centraal gekoppelde telefoons.
+    pub fn centraal_ca_path(&self) -> PathBuf {
+        self.dir.join("centraal-ca.pem")
+    }
+
+    pub fn extra_roots(&self) -> Vec<Vec<u8>> {
+        std::fs::read_to_string(self.centraal_ca_path()).ok().and_then(|p| pem_to_der(&p).ok()).into_iter().collect()
+    }
+
+    /// Servercertificaat voor andere namen (federatie: voor een veldserver). Geeft (keten-PEM, sleutel-PEM).
+    pub fn issue_server_for(&self, names: &[String]) -> anyhow::Result<(String, String)> {
+        let key = KeyPair::generate()?;
+        let mut p = CertificateParams::new(names.to_vec())?;
+        p.distinguished_name = dn(names.first().map(String::as_str).unwrap_or("veld"), &self.org, &self.org_unit);
+        p.key_usages = vec![KeyUsagePurpose::DigitalSignature, KeyUsagePurpose::KeyEncipherment];
+        p.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth, ExtendedKeyUsagePurpose::ClientAuth];
+        p.not_before = OffsetDateTime::now_utc() - Duration::days(1);
+        p.not_after = OffsetDateTime::now_utc() + Duration::days(800);
+        p.serial_number = Some(random_serial().0);
+        p.use_authority_key_identifier_extension = true;
+        let c = p.signed_by(&key, &self.cert, &self.key)?;
+        Ok((format!("{}{}", c.pem(), self.ca_pem), key.serialize_pem()))
+    }
+
     /// Servercertificaat maken of vernieuwen als de namen veranderd zijn of het bijna verloopt.
     fn ensure_server_cert(&self, cfg: &Config) -> anyhow::Result<()> {
         let mut names = vec![cfg.hostname.clone()];

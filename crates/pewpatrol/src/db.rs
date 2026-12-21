@@ -208,6 +208,33 @@ impl Db {
         Ok(())
     }
 
+    /// Federatie: alle accounts met wachtwoord-hash (centrale kant).
+    pub fn users_met_hash(&self) -> Vec<(String, String, String, String, bool)> {
+        let c = self.c();
+        let mut st = c.prepare("SELECT username,password,role,groups,active FROM users ORDER BY username").unwrap();
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).unwrap().flatten().collect()
+    }
+
+    /// Federatie: account van de centrale server overnemen (veldkant), met hash.
+    pub fn sync_user(&self, username: &str, hash: &str, role: &str, groups: &str, active: bool) -> anyhow::Result<()> {
+        valid_username(username)?;
+        self.c().execute(
+            "INSERT INTO users(username,password,role,groups,active) VALUES(?1,?2,?3,?4,?5)
+             ON CONFLICT(username) DO UPDATE SET password=excluded.password, role=excluded.role, groups=excluded.groups, active=excluded.active",
+            params![username, hash, role, groups, active],
+        )?;
+        Ok(())
+    }
+
+    /// Federatie: certificaat van de centrale server overnemen (veldkant).
+    pub fn sync_cert(&self, r: &CertRow) -> anyhow::Result<()> {
+        self.c().execute(
+            "INSERT OR REPLACE INTO certs(serial,username,uid,issued,expires,revoked) VALUES(?1,?2,?3,?4,?5,?6)",
+            params![r.serial, r.username, r.uid, r.issued, r.expires, r.revoked],
+        )?;
+        Ok(())
+    }
+
     pub fn delete_user(&self, username: &str) -> anyhow::Result<()> {
         let c = self.c();
         c.execute("DELETE FROM users WHERE username=?1", params![username])?;

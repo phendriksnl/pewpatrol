@@ -34,12 +34,33 @@ use tokio::sync::mpsc;
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum Bericht {
     /// Veld → centraal, als eerste: wie ben ik, en onder welke namen/IP's ben ik op het veld bereikbaar.
-    Hallo { naam: String, versie: String, #[serde(default)] namen: Vec<String> },
+    Hallo {
+        naam: String,
+        versie: String,
+        #[serde(default)]
+        namen: Vec<String>,
+        /// De veldserver heeft (voor deze namen) nog geen servercertificaat van de centrale CA.
+        #[serde(default)]
+        cert_nodig: bool,
+    },
     /// Centraal → veld.
     Welkom { naam: String },
     Cot { xml: String, groepen: Vec<String>, afzender: Option<String> },
+    /// Centraal → veld: accounts (argon2-hash), certificaten en de CA (telefoons werken dan ook op het veld).
+    Accounts { gebruikers: Vec<SyncGebruiker>, certs: Vec<pewpatrol_api::CertRow>, ca_pem: String },
+    /// Centraal → veld: servercertificaat van de centrale CA voor de namen uit `Hallo`.
+    ServerCert { namen: Vec<String>, cert_pem: String, key_pem: String },
     #[serde(other)]
     Onbekend,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SyncGebruiker {
+    pub username: String,
+    pub hash: String,
+    pub role: String,
+    pub groups: String,
+    pub active: bool,
 }
 
 /// Frames tussen de WebSocket en de koppeling (los van de WebSocket-bibliotheek: axum aan de centrale kant,
@@ -212,6 +233,21 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
                             app.hub.publish(Envelope { from: Some(id), sender, groups, event, xml: xml.into() });
                             cot_in += 1;
                         }
+                        Ok(Bericht::Accounts { gebruikers, certs, ca_pem }) if rol == "centraal" && app.cfg.federatie.accounts => {
+                            let a = app.clone();
+                            match tokio::task::spawn_blocking(move || accounts_overnemen(&a, &gebruikers, &certs, &ca_pem)).await {
+                                Ok(Ok(herstart)) => if herstart { herstarten(&app, "CA van de centrale server ontvangen") },
+                                Ok(Err(e)) => tracing::warn!("federatie: accounts overnemen: {e:#}"),
+                                Err(_) => {}
+                            }
+                        }
+                        Ok(Bericht::ServerCert { namen, cert_pem, key_pem }) if rol == "centraal" && app.cfg.federatie.accounts => {
+                            match servercert_opslaan(&app, &namen, &cert_pem, &key_pem) {
+                                Ok(true) => herstarten(&app, "servercertificaat van de centrale CA ontvangen"),
+                                Ok(false) => {}
+                                Err(e) => tracing::warn!("federatie: servercertificaat opslaan: {e:#}"),
+                            }
+                        }
                         Ok(_) => {}
                         Err(e) => tracing::debug!("federatie: {naam}: onleesbaar bericht: {e}"),
                     },
@@ -261,11 +297,11 @@ async fn centraal_ws(State(app): State<Arc<App>>, Auth(u): Auth, ws: WebSocketUp
 async fn centraal(app: Arc<App>, sock: WebSocket, wie: String) {
     let (mut w, mut r) = sock.split();
     // eerste bericht: Hallo met de naam van de veldserver
-    let naam = match tokio::time::timeout(Duration::from_secs(15), r.next()).await {
+    let (naam, namen, cert_nodig) = match tokio::time::timeout(Duration::from_secs(15), r.next()).await {
         Ok(Some(Ok(AxMsg::Text(t)))) => match serde_json::from_str::<Bericht>(&t) {
-            Ok(Bericht::Hallo { naam, versie, .. }) => {
-                tracing::info!("federatie: veldserver {naam} (pewpatrol {versie}, {wie}) meldt zich");
-                schoon(&naam)
+            Ok(Bericht::Hallo { naam, versie, namen, cert_nodig }) => {
+                tracing::info!("federatie: veldserver {naam} (pewpatrol {versie}, {wie}) meldt zich, namen {namen:?}");
+                (schoon(&naam), namen, cert_nodig)
             }
             _ => return,
         },
@@ -274,6 +310,19 @@ async fn centraal(app: Arc<App>, sock: WebSocket, wie: String) {
     let welkom = serde_json::to_string(&Bericht::Welkom { naam: app.cfg.hostname.clone() }).unwrap();
     if w.send(AxMsg::Text(welkom.into())).await.is_err() {
         return;
+    }
+    let namen: Vec<String> = namen.into_iter().filter(|n| !n.trim().is_empty()).take(16).collect();
+    if cert_nodig && !namen.is_empty() {
+        match app.ca.issue_server_for(&namen) {
+            Ok((cert_pem, key_pem)) => {
+                tracing::info!("federatie: servercertificaat voor {naam} ({namen:?})");
+                let b = serde_json::to_string(&Bericht::ServerCert { namen: namen.clone(), cert_pem, key_pem }).unwrap();
+                if w.send(AxMsg::Text(b.into())).await.is_err() {
+                    return;
+                }
+            }
+            Err(e) => tracing::warn!("federatie: servercertificaat voor {naam}: {e:#}"),
+        }
     }
     let (tx_in, rx_in) = mpsc::channel::<Frame>(1024);
     let (tx_uit, mut rx_uit) = mpsc::channel::<Frame>(4096);
@@ -303,9 +352,120 @@ async fn centraal(app: Arc<App>, sock: WebSocket, wie: String) {
         }
         let _ = w.close().await;
     });
+    // accounts: bij verbinden en daarna elke minuut als er iets veranderd is
+    let (a2, tx2) = (app.clone(), tx_uit.clone());
+    let accounts = tokio::spawn(async move {
+        let mut vorige = String::new();
+        loop {
+            let a3 = a2.clone();
+            if let Ok(Ok(b)) = tokio::task::spawn_blocking(move || accounts_bericht(&a3)).await {
+                if b != vorige {
+                    if tx2.send(Frame::Tekst(b.clone())).await.is_err() {
+                        return;
+                    }
+                    vorige = b;
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
     koppel(app, naam, "veld", rx_in, tx_uit, None).await;
+    accounts.abort();
     lezer.abort();
     schrijver.abort();
+}
+
+fn accounts_bericht(app: &App) -> anyhow::Result<String> {
+    let gebruikers = app
+        .db
+        .users_met_hash()
+        .into_iter()
+        .map(|(username, hash, role, groups, active)| SyncGebruiker { username, hash, role, groups, active })
+        .collect();
+    let certs = app.db.certs(None);
+    Ok(serde_json::to_string(&Bericht::Accounts { gebruikers, certs, ca_pem: app.ca.ca_pem.clone() })?)
+}
+
+/// Veldkant: accounts en certificaten van de centrale server overnemen. Accounts die centraal verdwenen zijn, gaan
+/// hier ook weg (eigen accounts van de veldserver blijven staan). `true` = de CA is nieuw (herstart nodig).
+fn accounts_overnemen(app: &App, gebruikers: &[SyncGebruiker], certs: &[pewpatrol_api::CertRow], ca_pem: &str) -> anyhow::Result<bool> {
+    use rusqlite::OptionalExtension;
+    let p = app.ca.centraal_ca_path();
+    let nieuw_ca = std::fs::read_to_string(&p).map(|o| o != ca_pem).unwrap_or(true);
+    if nieuw_ca {
+        std::fs::write(&p, ca_pem)?;
+    }
+    let mut namen = vec![];
+    for g in gebruikers {
+        if let Err(e) = app.db.sync_user(&g.username, &g.hash, &g.role, &g.groups, g.active) {
+            tracing::warn!("federatie: account {}: {e:#}", g.username);
+            continue;
+        }
+        namen.push(g.username.clone());
+    }
+    let vorige: Vec<String> = app
+        .db
+        .met(|c| c.query_row("SELECT v FROM team_meta WHERE k = 'fed_gebruikers'", [], |r| r.get::<_, String>(0)).optional())
+        .ok()
+        .flatten()
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default();
+    for weg in vorige.iter().filter(|u| !namen.contains(u)) {
+        tracing::info!("federatie: account {weg} is centraal verwijderd");
+        let _ = app.db.delete_user(weg);
+    }
+    let lijst = serde_json::to_string(&namen)?;
+    app.db.met(|c| c.execute("INSERT INTO team_meta (k, v) VALUES ('fed_gebruikers', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1", [&lijst]))?;
+    for c in certs {
+        app.db.sync_cert(c)?;
+    }
+    tracing::info!("federatie: {} accounts en {} certificaten van de centrale server", namen.len(), certs.len());
+    Ok(nieuw_ca)
+}
+
+/// Namen waarop de veldserver bereikbaar is (servercertificaat).
+fn eigen_namen(app: &App) -> Vec<String> {
+    let mut n = vec![app.cfg.hostname.clone()];
+    n.extend(app.cfg.extra_names.iter().cloned());
+    n
+}
+
+fn cert_nodig(app: &App) -> bool {
+    let (c, k) = app.ca.fed_server_paths();
+    let namen_ok = std::fs::read_to_string(c.with_extension("names")).map(|n| n == eigen_namen(app).join("\n")).unwrap_or(false);
+    !(c.exists() && k.exists() && namen_ok && app.ca.centraal_ca_path().exists())
+}
+
+/// `true` = nieuw certificaat opgeslagen (herstart nodig).
+fn servercert_opslaan(app: &App, namen: &[String], cert_pem: &str, key_pem: &str) -> anyhow::Result<bool> {
+    if namen != eigen_namen(app).as_slice() {
+        anyhow::bail!("certificaat voor andere namen ({namen:?})");
+    }
+    let (c, k) = app.ca.fed_server_paths();
+    // eerst de sleutel (alleen voor de eigenaar leesbaar)
+    {
+        use std::io::Write;
+        #[cfg(unix)]
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        o.mode(0o600);
+        o.open(&k)?.write_all(key_pem.as_bytes())?;
+    }
+    std::fs::write(&c, cert_pem)?;
+    std::fs::write(c.with_extension("names"), namen.join("\n"))?;
+    tracing::info!("federatie: servercertificaat van de centrale CA opgeslagen voor {namen:?}");
+    Ok(true)
+}
+
+fn herstarten(app: &Arc<App>, waarom: &str) {
+    tracing::warn!("federatie: {waarom}; server herstart over 2 s (TLS opnieuw laden)");
+    let a = app.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        a.restart.notify_one();
+    });
 }
 
 fn schoon(n: &str) -> String {
@@ -397,9 +557,9 @@ async fn veld(app: &Arc<App>, naam: &str, w: Arc<Wachtrij>) -> anyhow::Result<()
     let cfg = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default().max_message_size(Some(8 << 20));
     let (ws, _) = tokio::time::timeout(Duration::from_secs(20), tokio_tungstenite::client_async_with_config(req, io, Some(cfg))).await??;
     let (mut wr, mut rd) = ws.split();
-    let mut namen = vec![app.cfg.hostname.clone()];
-    namen.extend(app.cfg.extra_names.iter().cloned());
-    let hallo = Bericht::Hallo { naam: naam.to_string(), versie: env!("CARGO_PKG_VERSION").into(), namen };
+    let namen = eigen_namen(app);
+    let nodig = app.cfg.federatie.accounts && cert_nodig(app);
+    let hallo = Bericht::Hallo { naam: naam.to_string(), versie: env!("CARGO_PKG_VERSION").into(), namen, cert_nodig: nodig };
     wr.send(TMsg::Text(serde_json::to_string(&hallo)?.into())).await?;
     let centraal = match tokio::time::timeout(Duration::from_secs(15), rd.next()).await? {
         Some(Ok(TMsg::Text(t))) => match serde_json::from_str::<Bericht>(&t)? {
