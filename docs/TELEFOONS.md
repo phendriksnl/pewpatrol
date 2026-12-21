@@ -1,3 +1,5 @@
+*[English](en/PHONES.md) · Nederlands*
+
 # Telefoons koppelen (ATAK, iTAK, WinTAK)
 
 ## Snelst: koppellink of QR

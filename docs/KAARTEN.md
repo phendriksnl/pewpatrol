@@ -1,3 +1,5 @@
+*[English](en/MAPS.md) · Nederlands*
+
 # Kaartpakketten (ATAK-data packages per veld)
 
 Webapp → **📦 Bestanden → 🗺 Kaartpakketten**, of op de CLI:

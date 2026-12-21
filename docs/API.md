@@ -1,3 +1,5 @@
+*[English](en/API.md) · Nederlands*
+
 # API, events en koppelingen
 
 pewpatrol is één binary, maar staat open voor de rest van je speelgoed: Node-RED, Home Assistant, een
