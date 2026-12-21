@@ -1,5 +1,6 @@
 //! Hoofdscherm: login, tabbladen, live stroom en alle beheerschermen.
 
+use crate::i18n::{t, tf};
 use crate::audio::Player;
 use crate::kaart::{self, Bron, Lagen, Pdok};
 use crate::net::{Net, Res};
@@ -54,7 +55,7 @@ impl Tab {
     ];
     const USER: [Tab; 5] = [Tab::Kaart, Tab::Team, Tab::Spraak, Tab::Video, Tab::Account];
     fn naam(self) -> &'static str {
-        match self {
+        t(match self {
             Tab::Kaart => "🗺 Kaart",
             Tab::Team => "📅 Team",
             Tab::Verbindingen => "📡 Verbindingen",
@@ -69,7 +70,7 @@ impl Tab {
             Tab::Instellingen => "⚙ Instellingen",
             Tab::Api => "🔑 API",
             Tab::Account => "👤 Mijn account",
-        }
+        })
     }
 }
 
@@ -81,6 +82,8 @@ struct Voorkeur {
     sporen: bool,
     velden: bool,
     token: Option<String>,
+    /// "nl" of "en"; leeg = volgens de browser
+    taal: String,
 }
 
 pub enum Msg {
@@ -323,7 +326,11 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, basis: Option<String>) -> Self {
         let basis = basis.unwrap_or_else(web_basis).trim_end_matches('/').to_string();
         cc.egui_ctx.set_theme(egui::Theme::Dark);
-        let v: Voorkeur = cc.storage.and_then(|s| eframe::get_value(s, "voorkeur")).unwrap_or(Voorkeur { sporen: true, velden: true, ..Default::default() });
+        let mut v: Voorkeur = cc.storage.and_then(|s| eframe::get_value(s, "voorkeur")).unwrap_or(Voorkeur { sporen: true, velden: true, ..Default::default() });
+        if v.taal.is_empty() {
+            v.taal = if crate::i18n::browser_nederlands() { "nl".into() } else { "en".into() };
+        }
+        crate::i18n::zet_engels(v.taal == "en");
         let (tx, rx) = channel();
         let mut net = Net::new(basis, tx, cc.egui_ctx.clone());
         net.token = v.token.clone();
@@ -414,8 +421,10 @@ impl App {
         self.me().is_some_and(|u| u.can_view())
     }
 
-    pub fn melden(&mut self, t: impl Into<String>, fout: bool, ctx: &egui::Context) {
-        self.melding = Some((t.into(), fout, ctx.input(|i| i.time) + if fout { 10.0 } else { 4.0 }));
+    pub fn melden(&mut self, tekst: impl Into<String>, fout: bool, ctx: &egui::Context) {
+        // foutmeldingen van de server komen in het Nederlands: vertalen als ze in de tabel staan
+        let tekst = crate::i18n::t_dyn(&tekst.into());
+        self.melding = Some((tekst, fout, ctx.input(|i| i.time) + if fout { 10.0 } else { 4.0 }));
     }
 
     /// Actie met melding en daarna een tab verversen.
@@ -2481,6 +2490,11 @@ impl eframe::App for App {
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let en = self.v.taal == "en";
+                    if ui.small_button(if en { "🌐 EN" } else { "🌐 NL" }).on_hover_text(t("Taal: Nederlands / English")).clicked() {
+                        self.v.taal = if en { "nl".into() } else { "en".into() };
+                        crate::i18n::zet_engels(!en);
+                    }
                     if let Some(s) = &self.status {
                         let live = matches!(self.live, Live::Open(..));
                         ui.label(RichText::new(if live { "● live" } else { "○ offline" }).color(if live { Color32::LIGHT_GREEN } else { Color32::GRAY }));

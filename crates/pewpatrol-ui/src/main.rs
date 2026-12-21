@@ -9,6 +9,7 @@
 
 mod app;
 mod audio;
+mod i18n;
 mod kaart;
 mod net;
 mod qr;

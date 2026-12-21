@@ -1,6 +1,7 @@
 //! Gedeelde types van server (`pewpatrol`) en webapp (`pewpatrol-ui`): instellingen (`pewpatrol.toml`)
 //! en alles wat over de JSON-API en de WebSocket gaat. Zo blijven beide kanten gelijk.
 
+pub mod i18n;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
