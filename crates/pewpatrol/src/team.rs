@@ -785,7 +785,7 @@ mod tests {
         let db = crate::db::Db::memory();
         db.met(|c| c.execute_batch(SCHEMA)).unwrap();
         db.add_user("baas", "geheim123", "admin", &["*".into()]).unwrap();
-        for u in ["rick", "hennie", "ian"] {
+        for u in ["rick", "henny", "ian"] {
             db.add_user(u, "geheim123", "user", &["Blauw".into()]).unwrap();
         }
         db.add_user("demo", "geheim123", "kijker", &[]).unwrap();
@@ -812,7 +812,7 @@ mod tests {
         let (c, o) = doe("GET", "/api/team", "rick", serde_json::json!(null)).await;
         assert_eq!(c, 200);
         let o: TeamOverzicht = serde_json::from_value(o).unwrap();
-        assert_eq!(o.leden, ["baas", "hennie", "ian", "rick"]);
+        assert_eq!(o.leden, ["baas", "henny", "ian", "rick"]);
         let s = &o.skirms[0];
         assert_eq!((s.status.as_str(), s.start.as_str(), s.locatie.as_str()), ("agenda", format!("{morgen}T10:00").as_str(), "Balls & Arrows, Lelystad"));
         assert!(s.lat.is_some(), "positie uit het kaartpakket");
@@ -821,7 +821,7 @@ mod tests {
         assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/status"), "demo", serde_json::json!({"status": "kandidaat"})).await.0, 403);
         assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/status"), "rick", serde_json::json!({"status": "kandidaat"})).await.0, 200);
         assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/status"), "rick", serde_json::json!({"status": "bevestigd"})).await.0, 403);
-        for (wie, k) in [("rick", "voorkeur"), ("hennie", "kan"), ("ian", "nee")] {
+        for (wie, k) in [("rick", "voorkeur"), ("henny", "kan"), ("ian", "nee")] {
             assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/stem"), wie, serde_json::json!({"beschikbaar": k})).await.0, 200);
         }
         assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/stem"), "rick", serde_json::json!({"beschikbaar": "weetniet"})).await.0, 400);
@@ -831,18 +831,18 @@ mod tests {
         let (c, b) = doe("POST", &format!("/api/team/skirms/{id}/status"), "baas", serde_json::json!({"status": "bevestigd", "melden": true})).await;
         assert_eq!(c, 200, "{b}");
         assert_eq!(b["gemeld"]["chat"], true);
-        // carpool: hennie rijdt met 1 plek; rick rijdt mee; ian past er niet meer bij
-        assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/rijder"), "hennie", serde_json::json!({"plekken": 1, "vertrek": "Hoorn 8:30"})).await.0, 200);
-        assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/stem"), "rick", serde_json::json!({"aanmelding": "ja", "rijdt_mee": "hennie", "ingeschreven": true})).await.0, 200);
-        let (c, b) = doe("POST", &format!("/api/team/skirms/{id}/stem"), "ian", serde_json::json!({"rijdt_mee": "hennie"})).await;
-        assert_eq!((c, b["error"].as_str()), (400, Some("de auto van hennie is vol")));
+        // carpool: henny rijdt met 1 plek; rick rijdt mee; ian past er niet meer bij
+        assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/rijder"), "henny", serde_json::json!({"plekken": 1, "vertrek": "Hoorn 8:30"})).await.0, 200);
+        assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/stem"), "rick", serde_json::json!({"aanmelding": "ja", "rijdt_mee": "henny", "ingeschreven": true})).await.0, 200);
+        let (c, b) = doe("POST", &format!("/api/team/skirms/{id}/stem"), "ian", serde_json::json!({"rijdt_mee": "henny"})).await;
+        assert_eq!((c, b["error"].as_str()), (400, Some("de auto van henny is vol")));
         assert_eq!(doe("POST", &format!("/api/team/skirms/{id}/stem"), "ian", serde_json::json!({"rijdt_mee": "rick"})).await.0, 400);
         let s: Skirm = serde_json::from_value(doe("GET", &format!("/api/team/skirms/{id}"), "baas", serde_json::json!(null)).await.1).unwrap();
         let rick = s.stemmen.iter().find(|x| x.username == "rick").unwrap();
-        assert_eq!((rick.aanmelding.as_deref(), rick.rijdt_mee.as_deref(), rick.ingeschreven), (Some("ja"), Some("hennie"), true));
-        assert_eq!(s.rijders, [Rijder { username: "hennie".into(), plekken: 1, vertrek: "Hoorn 8:30".into() }]);
-        // hennie rijdt toch niet: rick moet een andere auto zoeken
-        doe("POST", &format!("/api/team/skirms/{id}/rijder"), "hennie", serde_json::json!({"plekken": 0})).await;
+        assert_eq!((rick.aanmelding.as_deref(), rick.rijdt_mee.as_deref(), rick.ingeschreven), (Some("ja"), Some("henny"), true));
+        assert_eq!(s.rijders, [Rijder { username: "henny".into(), plekken: 1, vertrek: "Hoorn 8:30".into() }]);
+        // henny rijdt toch niet: rick moet een andere auto zoeken
+        doe("POST", &format!("/api/team/skirms/{id}/rijder"), "henny", serde_json::json!({"plekken": 0})).await;
         let s = skirm(&app, id).unwrap();
         assert!(s.rijders.is_empty() && s.stemmen.iter().all(|x| x.rijdt_mee.is_none()));
         // herinnering: één keer, pas vanaf 19:00 de dag ervoor
