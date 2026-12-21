@@ -5,3 +5,8 @@
 pewpatrol.toml
 pewpatrol.toml.vorig
 *.zip
+
+# Van anderen (auteursrecht): lokaal gebruiken, niet publiceren
+/kaarten/velden/*/veldkaart.png
+/crates/pewpatrol/tests/skirm/
+__pycache__/

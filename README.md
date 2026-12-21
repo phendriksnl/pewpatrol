@@ -119,4 +119,17 @@ cargo run -p pewpatrol-ui -- http://127.0.0.1:8080               # webapp native
 | `deploy/` | systemd-unit en voorbeeldconfig |
 | `scripts/` | `build.sh`, `rooktest.sh`, `demo.py` (gesimuleerde spelers en PMR-testsignaal) |
 
-Licentie: nog te kiezen.
+## Licentie / License
+
+PewPatrol mag je gebruiken onder **MIT** of **Apache-2.0**, naar keuze ([LICENSE-MIT](LICENSE-MIT),
+[LICENSE-APACHE](LICENSE-APACHE)). Bijdragen vallen onder dezelfde twee licenties, tenzij anders vermeld.
+
+Licensed under either of MIT or Apache-2.0 at your option. Unless you explicitly state otherwise, any contribution
+you submit is dual licensed as above, without additional terms.
+
+Gegevens van anderen: veldgrenzen uit OpenStreetMap (ODbL); luchtfoto's en kaarten van Kadaster/PDOK worden pas
+tijdens gebruik opgehaald. De geprinte veldkaarten van de velden en de Meshtastic-woordenboeken (GPL-3.0) staan
+niet in deze repo: de veldkaarten zijn van de velden zelf (zie [docs/KAARTEN.md](docs/KAARTEN.md)), de
+woordenboeken downloadt pewpatrol zelf.
+
+English: see <https://pewpatrol.nl/en/> for the background of this project.

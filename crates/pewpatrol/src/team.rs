@@ -734,9 +734,20 @@ pub fn rijder_opslaan(app: &App, id: i64, wie: &str, v: &RijderVraag) -> Result<
 mod tests {
     use super::*;
 
+    /// Opgeslagen pagina's van veldwebsites (niet in git: auteursrecht van die sites). Zonder bestand: test overslaan.
+    fn voorbeeld(naam: &str) -> Option<String> {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skirm").join(naam);
+        let s = std::fs::read_to_string(&p).ok();
+        if s.is_none() {
+            eprintln!("{} ontbreekt, test overgeslagen", p.display());
+        }
+        s
+    }
+
     #[test]
     fn skirmincontrol() {
-        let v = parse_skirmincontrol(include_str!("../tests/skirm/skirmincontrol.html"));
+        let Some(html) = voorbeeld("skirmincontrol.html") else { return };
+        let v = parse_skirmincontrol(&html);
         assert!(v.len() >= 5, "{v:?}");
         let a = &v[0];
         assert_eq!(a.start, "2027-01-03");
@@ -750,7 +761,8 @@ mod tests {
 
     #[test]
     fn onecheckin() {
-        let v = parse_onecheckin(include_str!("../tests/skirm/onecheckin.html"));
+        let Some(html) = voorbeeld("onecheckin.html") else { return };
+        let v = parse_onecheckin(&html);
         assert!(v.len() >= 10, "{}", v.len());
         let a = v.iter().find(|g| g.start == "2026-12-20T10:00").unwrap();
         assert_eq!(a.eind.as_deref(), Some("2026-12-20T14:00"));
@@ -763,7 +775,8 @@ mod tests {
 
     #[test]
     fn woocommerce() {
-        let v = parse_woocommerce(include_str!("../tests/skirm/woocommerce.json"));
+        let Some(html) = voorbeeld("woocommerce.json") else { return };
+        let v = parse_woocommerce(&html);
         let a = v.iter().find(|g| g.start == "2026-12-30").unwrap();
         assert_eq!(a.titel, "Clubavond");
         assert_eq!(a.prijs, Some(15.0));

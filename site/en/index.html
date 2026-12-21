@@ -84,7 +84,8 @@
     <div class="knoppen">
       <a class="knop hoofd" href="#features">What's inside</a>
       <a class="knop" href="#why">The story</a>
-      <a class="knop" href="#status">Source code &amp; status</a>
+      <a class="knop" href="https://github.com/phendriksnl/pewpatrol">Source on GitHub</a>
+      <a class="knop" href="#status">Status</a>
     </div>
     <div class="cijfers">
       <div class="cijfer"><b>1 file</b><span>static Linux binary, no runtime, no Docker, no database server</span></div>
@@ -129,14 +130,14 @@
         embedded in the binary. Server and web app share the same types, so the API can't drift apart.</p></div>
       <div class="kaart"><h3>🔋 Batteries included</h3><p>Things that are usually separate services are built in as modules: certificate
         authority, MQTT broker, Mumble voice server, Meshtastic gateway, SDR radio receiver. Turn on what you need.</p></div>
-      <div class="kaart"><h3>🌍 Runs where you are</h3><p>Rust cross-compiles easily, so the same code can run on an x86_64 server and on ARM boards
-        (Raspberry Pi, small field computers). We build our server binary with <code>cargo zigbuild</code> in one command.</p></div>
+      <div class="kaart"><h3>🌍 Runs where you are</h3><p>One build script produces static binaries for x86_64 servers and for aarch64 boards
+        (Raspberry Pi, small field computers), using <code>cargo zigbuild</code>.</p></div>
     </div>
-    <pre><code># the whole installation
-curl -LO https://…/pewpatrol-x86_64-linux   # (download link follows with the source release)
-chmod +x pewpatrol-x86_64-linux
-./pewpatrol-x86_64-linux init --hostname tak.example.org
-./pewpatrol-x86_64-linux serve
+    <pre><code># build: tests, the WebAssembly web app, and static binaries for x86_64 and aarch64
+scripts/build.sh            # needs Rust, wasm-bindgen and cargo-zigbuild (see the README)
+# the whole installation is this one file
+./dist/pewpatrol-x86_64 init --hostname tak.example.org
+./dist/pewpatrol-x86_64 serve
 # → open http://tak.example.org:8080 and follow the setup wizard</code></pre>
   </section>
 
@@ -280,8 +281,10 @@ chmod +x pewpatrol-x86_64-linux
         no time in a real game yet. That includes the protobuf stream protocol, device profiles, the Meshtastic gateway
         (with TAKPacketV2), federation with a field server, and the radio receiver. Expect rough edges, and Dutch in
         the web app for now.</div>
-      <p><strong>Source code:</strong> we plan to publish the source. We are still choosing the licence, and the web app
-        needs an English translation first. When it's out, the link will be here.</p>
+      <p><strong>Source code:</strong> <a href="https://github.com/phendriksnl/pewpatrol">github.com/phendriksnl/pewpatrol</a>,
+        dual licensed under <strong>MIT or Apache-2.0</strong>, so you can use it, fork it, or lift parts into your own
+        project. Docs and the web app are in Dutch for now; English is on the list. There are no release binaries yet:
+        build with <code>scripts/build.sh</code> (see the README).</p>
       <p><strong>Clean-room:</strong> PewPatrol is an independent implementation of the publicly documented TAK protocols
         (CoT XML, the TAK protocol description and its <code>.proto</code> messages, the Marti REST paths that ATAK uses).
         We studied other servers for ideas and behaviour but did not copy their code.</p>
@@ -305,7 +308,8 @@ chmod +x pewpatrol-x86_64-linux
         <li>Map data: aerial imagery and topography from <strong>Kadaster / PDOK</strong> (open data); airsoft field
           boundaries from <strong>OpenStreetMap</strong> contributors (ODbL).</li>
       </ul>
-      <p>Questions, ideas, or want to try it with your own team? We'd love to hear from you.</p>
+      <p>Questions, ideas, or want to try it with your own team? Open an issue or start a discussion on
+        <a href="https://github.com/phendriksnl/pewpatrol">GitHub</a>. We'd love to hear from you.</p>
     </div>
   </section>
 </main>

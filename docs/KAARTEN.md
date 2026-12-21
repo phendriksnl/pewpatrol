@@ -50,7 +50,9 @@ dan naar `atak/imagery/mobile/` op de telefoon en herstart ATAK.
   Bij een nieuwe foto moeten de vier hoeken (`quad` in `veld.toml`) opnieuw bepaald worden.
 
 **Auteursrecht:** de veldkaart is van Balls & Arrows. Gebruik binnen de groep; vraag B&A om toestemming voor
-verdere verspreiding. In de publieke demo kunnen kijkers het pakket niet downloaden.
+verdere verspreiding. In de publieke demo kunnen kijkers het pakket niet downloaden. Daarom staan de
+`veldkaart.png`-bestanden **niet in git** (`.gitignore`): wie de broncode bouwt, krijgt de kits zonder overlay
+(grens, objecten en luchtfoto werken wel). Zet je eigen overlay in `kaarten/velden/<slug>/` en bouw opnieuw.
 
 ## Een veld toevoegen
 
