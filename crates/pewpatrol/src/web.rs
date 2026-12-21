@@ -50,8 +50,8 @@ fn user_from_headers(app: &App, headers: &HeaderMap) -> Option<User> {
         if let Some(u) = app.db.session_user(b) {
             return Some(u);
         }
-        if let Some(name) = app.db.api_token_name(b) {
-            return Some(User { username: format!("api:{name}"), role: "admin".into(), groups: vec![ALL.into()], active: true, created: String::new() });
+        if let Some(u) = api_user(app, b) {
+            return Some(u);
         }
     }
     let h = &app.cfg.web.proxy_user_header;
@@ -66,7 +66,13 @@ fn user_from_headers(app: &App, headers: &HeaderMap) -> Option<User> {
 /// `?token=` (sessie) voor WebSockets en downloadlinks, waar geen header mee kan.
 fn user_from_query(app: &App, query: Option<&str>) -> Option<User> {
     let t = query?.split('&').find_map(|kv| kv.strip_prefix("token="))?;
-    app.db.session_user(t)
+    app.db.session_user(t).or_else(|| api_user(app, t))
+}
+
+/// Gebruiker achter een API-token: beheerder, ziet alles.
+pub fn api_user(app: &App, token: &str) -> Option<User> {
+    let name = app.db.api_token_name(token)?;
+    Some(User { username: format!("api:{name}"), role: "admin".into(), groups: vec![ALL.into()], active: true, created: String::new() })
 }
 
 impl FromRequestParts<Arc<App>> for Auth {
@@ -186,6 +192,9 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::federatie::routes())
         .merge(crate::plugins::routes())
         .merge(crate::ideeen::routes())
+        .merge(crate::events::routes())
+        .merge(crate::mqtt::routes())
+        .route("/api/cot", post(raw_cot))
         .fallback(get(asset))
         .with_state(app.clone());
     if app.cfg.web.marti_anonymous {
@@ -705,22 +714,62 @@ async fn chat(State(app): State<Arc<App>>, Admin(a): Admin, Json(req): Json<Chat
 }
 
 async fn marker(State(app): State<Arc<App>>, Admin(a): Admin, Json(m): Json<MarkerRequest>) -> Response {
-    let uid = m.uid.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-    let xml = cot::marker(&uid, &m.cot_type, &m.name, m.lat, m.lon, &m.remarks, m.stale_s.unwrap_or(86400));
-    send(&app, xml, &m.target, &a.username);
+    let uid = do_marker(&app, &m, &a.username);
     Json(json!({"uid": uid})).into_response()
 }
 
 async fn emergency(State(app): State<Arc<App>>, Admin(a): Admin, Json(e): Json<EmergencyRequest>) -> Response {
     tracing::info!("{} omroep {} {}: {}", a.username, e.kind, if e.cancel { "uit" } else { "aan" }, e.text);
-    let xml = cot::emergency(HQ_UID, "HQ", &e.kind, e.lat, e.lon, &e.text, e.cancel);
-    send(&app, xml, &Target::All, &a.username);
+    do_emergency(&app, &e, &a.username);
     ok()
 }
 
+/// `POST /api/cot`: ruw CoT-XML de bus op (naar iedereen, of `?group=`/`?callsign=`).
+async fn raw_cot(State(app): State<Arc<App>>, Admin(a): Admin, Query(q): Query<HashMap<String, String>>, body: String) -> Response {
+    if a.is_viewer() {
+        return err(StatusCode::FORBIDDEN, "kijkmodus");
+    }
+    match publish_cot(&app, &body, q.get("group").map(String::as_str), q.get("callsign").map(String::as_str), &a.username) {
+        Ok(uid) => Json(json!({ "uid": uid })).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
+/// Ruw CoT van een koppeling (REST of MQTT) publiceren.
+pub fn publish_cot(app: &App, xml: &str, group: Option<&str>, callsign: Option<&str>, by: &str) -> Result<String, String> {
+    let xml = xml.trim();
+    let e = Event::parse(xml).ok_or("geen geldig CoT-event")?;
+    if e.uid.is_empty() || e.cot_type.is_empty() {
+        return Err("uid en type zijn verplicht".into());
+    }
+    let target = match (group, callsign) {
+        (_, Some(c)) if !c.is_empty() => Target::Callsign { callsign: c.to_string() },
+        (Some(g), _) if !g.is_empty() => Target::Group { group: g.to_string() },
+        _ => Target::All,
+    };
+    send(app, xml.to_string(), &target, by);
+    Ok(e.uid)
+}
+
+pub fn do_marker(app: &App, m: &MarkerRequest, by: &str) -> String {
+    let uid = m.uid.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let xml = cot::marker(&uid, &m.cot_type, &m.name, m.lat, m.lon, &m.remarks, m.stale_s.unwrap_or(86400));
+    send(app, xml, &m.target, by);
+    uid
+}
+
+pub fn do_emergency(app: &App, e: &EmergencyRequest, by: &str) {
+    let xml = cot::emergency(HQ_UID, "HQ", &e.kind, e.lat, e.lon, &e.text, e.cancel);
+    send(app, xml, &Target::All, by);
+}
+
+pub fn do_delete(app: &App, uid: &str, by: &str) {
+    send(app, cot::delete(HQ_UID, uid), &Target::All, by);
+    app.hub.forget(uid);
+}
+
 async fn delete_item(State(app): State<Arc<App>>, Admin(a): Admin, Json(d): Json<DeleteRequest>) -> Response {
-    send(&app, cot::delete(HQ_UID, &d.uid), &Target::All, &a.username);
-    app.hub.forget(&d.uid);
+    do_delete(&app, &d.uid, &a.username);
     ok()
 }
 

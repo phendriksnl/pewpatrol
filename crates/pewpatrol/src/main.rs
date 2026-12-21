@@ -9,11 +9,13 @@ mod ca;
 mod config;
 mod cot;
 mod db;
+mod events;
 mod federatie;
 mod hub;
 mod ideeen;
 mod marti;
 mod mesh;
+mod mqtt;
 mod mumble;
 mod package;
 mod plugins;
@@ -55,6 +57,10 @@ pub struct App {
     pub mumble: Option<Arc<mumble::Mumble>>,
     /// Eenmalige code voor de installatiewizard (alleen zolang er geen beheerder is).
     pub setup_code: String,
+    /// Events voor koppelingen (SSE, webhooks, MQTT).
+    pub events: Arc<events::Events>,
+    /// Ingebouwde MQTT-broker.
+    pub mqtt: Arc<mqtt::Broker>,
 }
 
 #[derive(Parser)]
@@ -305,6 +311,8 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         kaarten: veldkit::Kaarten::new(&cfg_clone.data_dir),
         mumble,
         setup_code,
+        events: events::Events::new(&cfg_clone.hostname),
+        mqtt: mqtt::Broker::new(&cfg_clone.mqtt),
     }))
 }
 
@@ -338,6 +346,8 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
         pmr::spawn(app.clone());
         video::spawn(app.clone());
         federatie::spawn(app.clone());
+        events::spawn(app.clone());
+        mqtt::spawn(app.clone());
         app.mesh.spawn(app.hub.clone());
         let mut tasks = tokio::task::JoinSet::new();
         let l = app.cfg.listen.clone();

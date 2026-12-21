@@ -30,6 +30,83 @@ pub struct Config {
     pub video: Video,
     /// Federatie: deze server (veldserver, bijv. Flipper One) koppelen aan een centrale server.
     pub federatie: Federatie,
+    /// Webhooks: events (chat, noodmelding, posities …) als HTTP-POST naar Node-RED, Home Assistant, Discord-bot ….
+    /// `[[webhooks]]`, zie docs/API.md.
+    pub webhooks: Vec<Webhook>,
+    /// Ingebouwde MQTT-broker: events als topics, opdrachten terug, en Meshtastic-nodes die via MQTT meedoen.
+    pub mqtt: Mqtt,
+}
+
+/// Eén webhook. Elk event gaat als JSON in een POST; met `secret` staat er een HMAC-SHA256-handtekening in
+/// `X-Pewpatrol-Signature: sha256=<hex>` (over de ruwe body).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Webhook {
+    pub name: String,
+    pub enabled: bool,
+    pub url: String,
+    pub secret: String,
+    /// Welke events (`chat`, `emergency`, `position`, `marker`, `drawing`, `delete`, `connected`, `disconnected`,
+    /// `pmr`, `mesh_node`, `cot`); leeg = alles. Met `*` aan het eind als voorvoegsel: `client*`.
+    pub events: Vec<String>,
+    /// Alleen events uit deze TAK-groepen (`*` = alles, ook privéberichten).
+    pub groups: Vec<String>,
+    /// Posities: hoogstens één per speler per zoveel seconden (0 = alles).
+    pub position_interval_s: u32,
+    /// Extra headers, bijv. `{ Authorization = "Bearer …" }`.
+    pub headers: std::collections::BTreeMap<String, String>,
+}
+
+impl Default for Webhook {
+    fn default() -> Self {
+        Self {
+            name: "webhook".into(),
+            enabled: true,
+            url: String::new(),
+            secret: String::new(),
+            events: vec![],
+            groups: vec!["*".into()],
+            position_interval_s: 10,
+            headers: Default::default(),
+        }
+    }
+}
+
+/// Ingebouwde MQTT-broker (3.1.1). Inloggen met een pewpatrol-gebruiker (wachtwoord) of met een API-token
+/// als wachtwoord (gebruikersnaam vrij). Beheerders en tokens zien alles en mogen opdrachten geven
+/// (`<prefix>/cmd/…`); spelers zien alleen hun eigen groepen. Een externe broker (Mosquitto, Home Assistant)
+/// koppel je met een bridge, zie docs/API.md.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mqtt {
+    /// Zonder TLS, bijv. `0.0.0.0:1883` (leeg = uit).
+    pub listen: String,
+    /// Met TLS (servercertificaat van pewpatrol), bijv. `0.0.0.0:8883` (leeg = uit).
+    pub listen_tls: String,
+    /// Begin van alle pewpatrol-topics.
+    pub prefix: String,
+    /// Posities en markers als retained bericht (een nieuwe abonnee ziet meteen de laatste stand).
+    pub retain: bool,
+    /// Meshtastic-nodes en de Meshtastic-app (MQTT-proxy) laten inloggen met deze gebruikersnaam/dit wachtwoord;
+    /// zij mogen alleen `msh/…` gebruiken. Leeg wachtwoord = uit.
+    pub meshtastic_user: String,
+    pub meshtastic_password: String,
+    /// Zonder inloggen alleen lezen wat ook openbaar is (posities, geen chat). Standaard uit.
+    pub anonymous: bool,
+}
+
+impl Default for Mqtt {
+    fn default() -> Self {
+        Self {
+            listen: String::new(),
+            listen_tls: String::new(),
+            prefix: "pewpatrol".into(),
+            retain: true,
+            meshtastic_user: "meshtastic".into(),
+            meshtastic_password: String::new(),
+            anonymous: false,
+        }
+    }
 }
 
 /// Federatie: een veldserver verbindt met één WebSocket (`wss://…/api/federatie`, API-token van de centrale server)
@@ -265,6 +342,8 @@ impl Default for Config {
             mumble: Mumble::default(),
             video: Video::default(),
             federatie: Federatie::default(),
+            webhooks: vec![],
+            mqtt: Mqtt::default(),
         }
     }
 }
