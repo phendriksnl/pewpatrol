@@ -372,7 +372,9 @@ pub struct Pmr {
     /// Bron van IQ-samples:
     /// - `rtl_tcp://host:1234` (rtl_tcp, ook op de Flipper zelf),
     /// - `exec:rx_sdr -f {center} -s {rate} -F CF32 -` (commando met IQ op stdout; `{center}`/`{rate}` worden ingevuld),
-    /// - `file:/pad/opname.cu8` (om te testen).
+    /// - `file:/pad/opname.cu8` (om te testen),
+    /// - `audio:tcp://host:7355`, `audio:exec:arecord …` of `audio:file:…`: audio van een gewone portofoon
+    ///   (s16le, mono, 8 kHz) op één kanaal; zet dat kanaal in `channels`, bijv. `[3]`.
     pub source: String,
     /// Formaat bij `exec:`/`file:`: `cu8` (rtl_sdr), `cs16` of `cf32`.
     pub format: String,
@@ -391,6 +393,10 @@ pub struct Pmr {
     pub record: bool,
     /// Opnames bewaren (dagen).
     pub keep_days: u32,
+    /// Audiobron: geluidsniveau (rms, 16 bit) waarboven een uitzending begint.
+    pub audio_drempel: u16,
+    /// Audiobron: versterking van het signaal van de portofoon.
+    pub audio_versterking: f32,
 }
 
 impl Default for Pmr {
@@ -407,6 +413,8 @@ impl Default for Pmr {
             squelch: 0.35,
             record: true,
             keep_days: 14,
+            audio_drempel: 150,
+            audio_versterking: 3.0,
         }
     }
 }

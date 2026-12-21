@@ -268,6 +268,9 @@ pub fn spawn(app: Arc<App>) {
 }
 
 fn run(app: &App, cfg: &pewpatrol_api::Pmr) -> anyhow::Result<()> {
+    if let Some(a) = cfg.source.trim().strip_prefix("audio:") {
+        return run_audio(app, cfg, a);
+    }
     let (mut src, center, format) = open_source(cfg)?;
     let mut rx = Receiver::new(cfg.sample_rate, center, &cfg.channels, cfg.squelch)?;
     let pmr = &app.pmr;
@@ -363,6 +366,168 @@ fn run(app: &App, cfg: &pewpatrol_api::Pmr) -> anyhow::Result<()> {
     }
 }
 
+// ---------------- audiobron: een gewone portofoon (bijv. Baofeng) via een geluidskaart ----------------
+
+/// Lezer voor de audiobron: `tcp://host:poort`, `exec:commando` of `file:pad` (s16le, mono, 8 kHz).
+fn open_audio(src: &str) -> anyhow::Result<Box<dyn Read + Send>> {
+    if let Some(addr) = src.strip_prefix("tcp://") {
+        let s = std::net::TcpStream::connect(addr)?;
+        s.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+        return Ok(Box::new(s));
+    }
+    if let Some(cmd) = src.strip_prefix("exec:") {
+        let child = std::process::Command::new("sh").arg("-c").arg(cmd).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn()?;
+        return Ok(Box::new(child.stdout.unwrap()));
+    }
+    if let Some(p) = src.strip_prefix("file:") {
+        return Ok(Box::new(std::fs::File::open(p)?));
+    }
+    anyhow::bail!("onbekende audiobron {src} (audio:tcp://, audio:exec: of audio:file:)")
+}
+
+/// Uitzendingen herkennen in audio die al gedemoduleerd is (squelch van de portofoon zelf):
+/// open boven de drempel, dicht na 0,8 s stilte; 200 ms voorloop zodat het eerste woord er niet af valt.
+pub struct AudioPoort {
+    drempel: f32,
+    versterking: f32,
+    open: bool,
+    stil: u32,
+    voorloop: std::collections::VecDeque<Vec<i16>>,
+}
+
+pub struct AudioUit {
+    pub opened: bool,
+    pub closed: bool,
+    pub audio: Vec<i16>,
+    pub level_db: f32,
+}
+
+impl AudioPoort {
+    pub fn new(drempel: u16, versterking: f32) -> AudioPoort {
+        AudioPoort { drempel: drempel as f32, versterking, open: false, stil: 0, voorloop: Default::default() }
+    }
+
+    /// Blok van 50 ms (400 samples).
+    pub fn verwerk(&mut self, blok: &[i16]) -> AudioUit {
+        let rms = (blok.iter().map(|&s| (s as f32) * (s as f32)).sum::<f32>() / blok.len().max(1) as f32).sqrt();
+        let level_db = 20.0 * (rms.max(1.0) / 32768.0).log10();
+        let luid: Vec<i16> = blok.iter().map(|&s| (s as f32 * self.versterking).clamp(-32000.0, 32000.0) as i16).collect();
+        let mut uit = AudioUit { opened: false, closed: false, audio: vec![], level_db };
+        if rms >= self.drempel {
+            self.stil = 0;
+            if !self.open {
+                self.open = true;
+                uit.opened = true;
+                uit.audio = self.voorloop.drain(..).flatten().collect();
+            }
+        } else if self.open {
+            self.stil += 1;
+        }
+        if self.open {
+            uit.audio.extend_from_slice(&luid);
+            if self.stil >= 16 {
+                self.open = false;
+                uit.closed = true;
+            }
+        } else {
+            self.voorloop.push_back(luid);
+            if self.voorloop.len() > 4 {
+                self.voorloop.pop_front();
+            }
+        }
+        uit
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+}
+
+fn run_audio(app: &App, cfg: &pewpatrol_api::Pmr, src: &str) -> anyhow::Result<()> {
+    let ch = match cfg.channels.as_slice() {
+        [c] => *c,
+        _ => anyhow::bail!("audiobron: zet in channels precies één kanaal (het kanaal van de portofoon), bijv. [3]"),
+    };
+    let mut lezer = open_audio(src)?;
+    let file = src.starts_with("file:");
+    let pmr = &app.pmr;
+    std::fs::create_dir_all(&pmr.dir)?;
+    tracing::info!("PMR-audiobron actief: {src} (kanaal {ch})");
+    {
+        let mut s = pmr.status.write().unwrap();
+        s.running = true;
+        s.error = None;
+    }
+    let mut poort = AudioPoort::new(cfg.audio_drempel, cfg.audio_versterking);
+    let mut bytes = vec![0u8; 800];
+    let mut rec: Option<(Wav, chrono::DateTime<chrono::Utc>)> = None;
+    let mut last_status = std::time::Instant::now();
+    loop {
+        if let Err(e) = lezer.read_exact(&mut bytes) {
+            if file && e.kind() == std::io::ErrorKind::UnexpectedEof {
+                return Ok(());
+            }
+            return Err(e.into());
+        }
+        if file {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let blok: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        let out = poort.verwerk(&blok);
+        if out.opened {
+            let t = now();
+            tracing::info!("PMR kanaal {ch} actief ({:.0} dB, audiobron)", out.level_db);
+            if cfg.record {
+                rec = Wav::create(pmr.dir.join(format!("{}-ch{ch:02}.wav", t.format("%Y%m%d-%H%M%S")))).ok().map(|w| (w, t));
+            }
+            app.hub.notify(Notice::Pmr(PmrActivity {
+                channel: ch,
+                active: true,
+                ctcss: None,
+                level_db: out.level_db,
+                time: t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                duration_s: None,
+                recording: None,
+            }));
+        }
+        if !out.audio.is_empty() {
+            if let Some((w, _)) = rec.as_mut() {
+                w.write(&out.audio);
+            }
+            let _ = pmr.audio.send((ch, Arc::new(out.audio)));
+        }
+        if out.closed {
+            let (mut recording, mut duration) = (None, None);
+            if let Some((w, t0)) = rec.take() {
+                let (path, samples) = w.finish();
+                let secs = samples as f32 / 8000.0;
+                duration = Some(secs);
+                if secs < 1.2 {
+                    let _ = std::fs::remove_file(&path); // klik of squelchstaart
+                } else {
+                    let name = format!("{}-ch{ch:02}-{secs:.1}s.wav", t0.format("%Y%m%d-%H%M%S"));
+                    let _ = std::fs::rename(&path, path.with_file_name(&name));
+                    recording = Some(name);
+                }
+            }
+            tracing::info!("PMR kanaal {ch} stil ({duration:?} s, audiobron)");
+            app.hub.notify(Notice::Pmr(PmrActivity {
+                channel: ch,
+                active: false,
+                ctcss: None,
+                level_db: out.level_db,
+                time: now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                duration_s: duration,
+                recording,
+            }));
+        }
+        if last_status.elapsed().as_millis() > 500 {
+            last_status = std::time::Instant::now();
+            pmr.status.write().unwrap().channels = vec![(ch, poort.is_open(), 0.0)];
+        }
+    }
+}
+
 /// Oude opnames opruimen.
 pub fn prune(dir: &Path, days: u32) -> usize {
     let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
@@ -444,6 +609,25 @@ mod tests {
         assert!(t1k > 20.0 * dsp::goertzel(mid, 1700.0, 8000.0), "1 kHz-toon niet terug");
         assert!(t1k > 10.0 * dsp::goertzel(mid, 88.5, 8000.0), "CTCSS hoort weggefilterd te zijn");
         assert_eq!(ctcss, Some(8), "CTCSS 88,5 Hz = code 8");
+    }
+
+    /// Audiobron: stilte, uitzending (toon), stilte → één keer open en dicht, met voorloop en natijd.
+    #[test]
+    fn audiopoort() {
+        let mut p = AudioPoort::new(150, 3.0);
+        let stil = vec![10i16; 400];
+        let toon: Vec<i16> = (0..400).map(|i| (2000.0 * (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / 8000.0).sin()) as i16).collect();
+        let (mut open, mut dicht, mut audio) = (0, 0, 0);
+        for i in 0..80 {
+            let o = p.verwerk(if (20..40).contains(&i) { &toon } else { &stil });
+            open += o.opened as u32;
+            dicht += o.closed as u32;
+            audio += o.audio.len();
+        }
+        assert_eq!((open, dicht), (1, 1));
+        // 20 blokken toon + 4 voorloop + 16 natijd
+        assert_eq!(audio, 40 * 400);
+        assert!(!p.is_open());
     }
 
     #[test]

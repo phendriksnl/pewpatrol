@@ -267,6 +267,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
     let hub = hub::Hub::new(db.clone(), store, cfg.cot.replay_on_connect);
     let cfg_clone = cfg.clone();
     let setup_code = setup_code(&cfg, &db);
+    // bij een audiobron (één portofoon) staat het kanaal in `channels`
     let pmr_kanalen: Vec<u8> = match (&cfg.pmr.enabled, cfg.pmr.channels.is_empty()) {
         (false, _) => vec![],
         (true, true) => (1..=16).collect(),
