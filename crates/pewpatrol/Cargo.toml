@@ -51,6 +51,7 @@ unsafe-libopus = "0.2"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 # USB-serieel naar Meshtastic-nodes; zonder libudev (statisch, musl)
 serialport = { version = "4", default-features = false }
+ruzstd = "0.9.1"
 
 [dev-dependencies]
 tempfile = "3"

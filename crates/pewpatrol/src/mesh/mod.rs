@@ -1,11 +1,20 @@
 //! Meshtastic-gateway: koppelt een LoRa-mesh aan de TAK-server via één node (USB-serieel of TCP).
 //!
-//! mesh → server: posities (ook van trackers zonder telefoon), ATAK-plugin-berichten (TAKPacket: positie,
-//! team, rol, GeoChat) en tekstberichten worden CoT.
-//! server → mesh: chat, omroep en noodmeldingen (als ATAK-plugin-chat en als tekst), posities alleen als
-//! dat aan staat. Er is weinig zendtijd: een wachtrij met voorrang voor chat en een minimale pauze.
+//! mesh → server: posities (ook van trackers zonder telefoon), TAK-berichten (V1: oude ATAK-plugin, poort 72;
+//! V2: Meshtastic-app 2.8 met lokale TAK-server, poort 78: positie, chat, noodmelding, markers) en
+//! tekstberichten worden CoT.
+//! server → mesh: chat, omroep en noodmeldingen (als TAK-chat en als tekst), privéchat naar spelers die alleen
+//! via LoRa bereikbaar zijn, posities alleen als dat aan staat. Er is weinig zendtijd: een wachtrij met
+//! voorrang voor chat en een minimale pauze.
+//!
+//! Spelers met 5G én LoRa (ATAK verbonden met pewpatrol én met de lokale TAK-server van de Meshtastic-app):
+//! - posities: zolang de server-kopie vers is (`dubbel_s`), valt de LoRa-kopie weg; daarna neemt LoRa het over;
+//! - chat en noodmeldingen: dezelfde bericht-uid via twee wegen wordt één keer doorgegeven;
+//! - naar het mesh: wat zo'n speler stuurt, zet zijn eigen telefoon al op LoRa, dus de gateway zendt het niet
+//!   nog eens uit (bespaart zendtijd).
 
 pub mod proto;
+pub mod takv2;
 
 use crate::cot::{self, esc, Event};
 use crate::hub::{effective_groups, shares, Envelope, Hub};
@@ -24,8 +33,8 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    pub fn new(cfgs: &[Meshtastic]) -> Arc<Mesh> {
-        Arc::new(Mesh { gateways: cfgs.iter().filter(|c| c.enabled).map(|c| Arc::new(Gateway::new(c.clone()))).collect() })
+    pub fn new(cfgs: &[Meshtastic], data_dir: &std::path::Path) -> Arc<Mesh> {
+        Arc::new(Mesh { gateways: cfgs.iter().filter(|c| c.enabled).map(|c| Arc::new(Gateway::new(c.clone(), data_dir.to_path_buf()))).collect() })
     }
 
     pub fn spawn(&self, hub: Arc<Hub>) {
@@ -40,6 +49,40 @@ impl Mesh {
     }
 }
 
+/// Wie waar gezien is (dubbel pad 5G + LoRa).
+#[derive(Default)]
+struct Sporen {
+    /// uid → laatst via de server (4G/5G, wifi) gezien
+    server: HashMap<String, Instant>,
+    /// TAK-uid → laatst op het mesh gehoord
+    mesh: HashMap<String, Instant>,
+    /// chat- en noodmelding-sleutels die al zijn doorgegeven
+    berichten: HashMap<String, Instant>,
+    v2_gehoord: Option<Instant>,
+    opgeruimd: Option<Instant>,
+}
+
+impl Sporen {
+    fn opruimen(&mut self) {
+        if self.opgeruimd.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+            return;
+        }
+        self.opgeruimd = Some(Instant::now());
+        let oud = Duration::from_secs(1800);
+        self.server.retain(|_, t| t.elapsed() < oud);
+        self.mesh.retain(|_, t| t.elapsed() < oud);
+        self.berichten.retain(|_, t| t.elapsed() < Duration::from_secs(600));
+    }
+    fn recent(m: &HashMap<String, Instant>, k: &str, s: u64) -> bool {
+        m.get(k).is_some_and(|t| t.elapsed() < Duration::from_secs(s))
+    }
+}
+
+/// Sleutel voor chat zonder bericht-uid (V1, tekst): afzender + tekst.
+fn chat_sleutel(afzender: &str, tekst: &str) -> String {
+    format!("t:{afzender}:{}", tekst.trim())
+}
+
 #[derive(Default, Clone)]
 struct Node {
     user: Option<User>,
@@ -49,8 +92,10 @@ struct Node {
     snr: Option<f32>,
     hops: Option<u32>,
     battery: Option<u32>,
-    /// ATAK-plugin: uid en callsign van de telefoon.
+    /// TAK: uid en callsign van de telefoon.
     atak: Option<(String, String)>,
+    /// `v1` of `v2`
+    tak: Option<&'static str>,
 }
 
 struct Out {
@@ -67,6 +112,9 @@ struct State {
     my_num: Option<u32>,
     received: u64,
     sent: u64,
+    firmware: Option<String>,
+    dubbel: u64,
+    bespaard: u64,
 }
 
 pub struct Gateway {
@@ -77,10 +125,13 @@ pub struct Gateway {
     queued: Notify,
     /// Laatste positie per TAK-uid naar het mesh.
     pli_sent: Mutex<HashMap<String, Instant>>,
+    sporen: Mutex<Sporen>,
+    woordenboeken: RwLock<Arc<takv2::Woordenboeken>>,
+    data_dir: std::path::PathBuf,
 }
 
 impl Gateway {
-    pub fn new(cfg: Meshtastic) -> Gateway {
+    pub fn new(cfg: Meshtastic, data_dir: std::path::PathBuf) -> Gateway {
         Gateway {
             cfg,
             state: RwLock::default(),
@@ -88,6 +139,29 @@ impl Gateway {
             queue: Mutex::default(),
             queued: Notify::new(),
             pli_sent: Mutex::default(),
+            sporen: Mutex::default(),
+            woordenboeken: RwLock::new(Arc::new(takv2::Woordenboeken::leeg())),
+            data_dir,
+        }
+    }
+
+    /// Welk TAK-formaat nu naar het mesh gaat.
+    fn formaat(&self) -> &'static str {
+        match self.cfg.tak_formaat.to_lowercase().as_str() {
+            "v1" => "v1",
+            "v2" => "v2",
+            "beide" | "both" => "beide",
+            _ => {
+                let fw = self.state.read().unwrap().firmware.clone().unwrap_or_default();
+                let mut d = fw.split('.').filter_map(|x| x.parse::<u32>().ok());
+                let nieuw = matches!((d.next(), d.next()), (Some(a), Some(b)) if a > 2 || (a == 2 && b >= 8));
+                let v2 = self.sporen.lock().unwrap().v2_gehoord.is_some_and(|t| t.elapsed() < Duration::from_secs(3600));
+                if nieuw || v2 {
+                    "v2"
+                } else {
+                    "v1"
+                }
+            }
         }
     }
 
@@ -96,6 +170,8 @@ impl Gateway {
     }
 
     pub fn status(&self) -> MeshStatus {
+        let formaat = self.formaat();
+        let server: HashMap<String, Instant> = self.sporen.lock().unwrap().server.clone();
         let st = self.state.read().unwrap();
         let mut nodes: Vec<MeshNode> = self
             .nodes
@@ -115,6 +191,8 @@ impl Gateway {
                 lat: d.lat,
                 lon: d.lon,
                 atak: d.atak.is_some(),
+                ook_server: d.atak.as_ref().is_some_and(|a| Sporen::recent(&server, &a.0, 300)),
+                tak: d.tak.map(str::to_string),
             })
             .collect();
         nodes.sort_by(|a, b| b.last_heard.cmp(&a.last_heard));
@@ -130,6 +208,10 @@ impl Gateway {
             sent: st.sent,
             queued: self.queue.lock().unwrap().len(),
             nodes,
+            firmware: st.firmware.clone(),
+            tak_formaat: formaat.to_string(),
+            dubbel: st.dubbel,
+            bespaard: st.bespaard,
         }
     }
 
@@ -181,6 +263,15 @@ impl Gateway {
     // ---------------- verbinding ----------------
 
     async fn run(self: Arc<Self>, hub: Arc<Hub>) {
+        {
+            let (map, url) = (self.data_dir.join("meshtastic"), self.cfg.woordenboek_url.clone());
+            if let Ok(w) = tokio::task::spawn_blocking(move || takv2::Woordenboeken::laden(&map, &url)).await {
+                if !w.compleet() {
+                    tracing::warn!("Meshtastic {}: TAK-V2-woordenboeken ontbreken; gecomprimeerde V2-berichten worden overgeslagen", self.cfg.name);
+                }
+                *self.woordenboeken.write().unwrap() = Arc::new(w);
+            }
+        }
         loop {
             tracing::info!("Meshtastic {}: verbinden met {}", self.cfg.name, self.cfg.source);
             let r = match connect(&self.cfg.source).await {
@@ -278,6 +369,12 @@ impl Gateway {
         if let Some(i) = m.my_info {
             self.state.write().unwrap().my_num = Some(i.my_node_num);
         }
+        if let Some(md) = m.metadata {
+            if !md.firmware_version.is_empty() {
+                tracing::info!("Meshtastic {}: firmware {}", self.cfg.name, md.firmware_version);
+                self.state.write().unwrap().firmware = Some(md.firmware_version);
+            }
+        }
         if let Some(ni) = m.node_info {
             let stale = chrono::Duration::minutes(self.cfg.stale_min as i64);
             let heard = (ni.last_heard > 0).then(|| chrono::DateTime::from_timestamp(ni.last_heard as i64, 0)).flatten();
@@ -353,6 +450,11 @@ impl Gateway {
                 let (cs, _) = node.atak.clone().map(|a| (a.1, String::new())).unwrap_or_else(|| self.callsign(p.from, &node));
                 let uid = node.atak.as_ref().map(|a| a.0.clone()).unwrap_or_else(|| format!("MESH-{}", node_id(p.from)));
                 let text = if p.to != BROADCAST { format!("[privé aan gateway] {text}") } else { text };
+                // "callsign: tekst" van de server zelf (chat_as_text) of al als TAK-chat binnen: niet nog eens
+                if !self.nieuw_bericht(&chat_sleutel(&uid, &text)) {
+                    self.dubbel();
+                    return;
+                }
                 tracing::info!("Meshtastic {}: tekst van {cs}: {text}", self.cfg.name);
                 self.publish(hub, cot::chat(&uid, &cs, "All Chat Rooms", "All Chat Rooms", &text));
             }
@@ -360,6 +462,13 @@ impl Gateway {
                 Ok(t) => self.handle_tak(hub, p.from, t),
                 Err(e) => tracing::debug!("Meshtastic {}: TAKPacket onleesbaar: {e}", self.cfg.name),
             },
+            port::ATAK_PLUGIN_V2 => {
+                let w = self.woordenboeken.read().unwrap().clone();
+                match w.uitpakken(&d.payload) {
+                    Ok(t) => self.handle_tak_v2(hub, p.from, t),
+                    Err(e) => tracing::debug!("Meshtastic {}: TAKPacketV2 van {}: {e}", self.cfg.name, node_id(p.from)),
+                }
+            }
             _ => {}
         }
     }
@@ -372,7 +481,13 @@ impl Gateway {
         let Some(c) = t.contact else { return };
         let uid = if c.device_callsign.is_empty() { format!("MESH-{}", node_id(from)) } else { c.device_callsign.clone() };
         let cs = if c.callsign.is_empty() { uid.clone() } else { c.callsign.clone() };
-        self.nodes.write().unwrap().entry(from).or_default().atak = Some((uid.clone(), cs.clone()));
+        {
+            let mut nodes = self.nodes.write().unwrap();
+            let n = nodes.entry(from).or_default();
+            n.atak = Some((uid.clone(), cs.clone()));
+            n.tak = Some("v1");
+        }
+        self.sporen.lock().unwrap().mesh.insert(uid.clone(), Instant::now());
         if let Some(pli) = t.pli {
             let (la, lo) = (pli.latitude_i as f64 * 1e-7, pli.longitude_i as f64 * 1e-7);
             if la == 0.0 && lo == 0.0 {
@@ -402,9 +517,17 @@ impl Gateway {
             let stale = self.cfg.stale_min as i64 * 60;
             let mut xml = cot::event(&uid, "a-f-G-U-C", "m-g", la, lo, stale, &d);
             xml = xml.replacen(r#"hae="0""#, &format!(r#"hae="{}""#, pli.altitude), 1);
-            self.publish(hub, xml);
+            if self.server_vers(&uid) {
+                self.state.write().unwrap().dubbel += 1;
+            } else {
+                self.publish(hub, xml);
+            }
         }
         if let Some(chat) = t.chat {
+            if !self.nieuw_bericht(&chat_sleutel(&uid, &chat.message)) {
+                self.dubbel();
+                return;
+            }
             let to = chat.to.filter(|t| !t.is_empty() && t != "All Chat Rooms");
             tracing::info!("Meshtastic {}: ATAK-chat van {cs}: {}", self.cfg.name, chat.message);
             let xml = match (&to, &chat.to_callsign) {
@@ -413,6 +536,85 @@ impl Gateway {
             };
             self.publish(hub, xml);
         }
+    }
+
+    /// TAKPacketV2 (Meshtastic-app 2.8, lokale TAK-server; of TAK-tracker-firmware).
+    fn handle_tak_v2(&self, hub: &Hub, from: u32, t: takv2::TakPacketV2) {
+        let fallback = format!("MESH-{}", node_id(from));
+        self.sporen.lock().unwrap().v2_gehoord = Some(Instant::now());
+        let via = format!("Meshtastic {}", node_id(from));
+        let Some((xml, soort)) = takv2::naar_cot(&t, &fallback, &self.cfg.team, &self.cfg.role, &via) else {
+            tracing::debug!("Meshtastic {}: TAKPacketV2 {} van {} niet omgezet", self.cfg.name, takv2::cot_type(&t), node_id(from));
+            return;
+        };
+        let Some(ev) = Event::parse(&xml) else { return };
+        match soort {
+            takv2::Soort::Positie => {
+                let cs = ev.callsign.clone().unwrap_or_else(|| ev.uid.clone());
+                {
+                    let mut nodes = self.nodes.write().unwrap();
+                    let n = nodes.entry(from).or_default();
+                    n.atak = Some((ev.uid.clone(), cs));
+                    n.tak = Some("v2");
+                    n.lat = Some(ev.lat);
+                    n.lon = Some(ev.lon);
+                    if t.battery > 0 {
+                        n.battery = Some(t.battery);
+                    }
+                }
+                self.sporen.lock().unwrap().mesh.insert(ev.uid.clone(), Instant::now());
+                if self.server_vers(&ev.uid) {
+                    self.state.write().unwrap().dubbel += 1;
+                    return;
+                }
+            }
+            takv2::Soort::Chat => {
+                let afzender = ev.links.first().cloned().unwrap_or_default();
+                self.sporen.lock().unwrap().mesh.insert(afzender.clone(), Instant::now());
+                // zelfde bericht (uid) of zelfde tekst al via de server of als tekstbericht binnen?
+                let tekst_nieuw = self.nieuw_bericht(&chat_sleutel(&afzender, &ev.remarks));
+                if !self.nieuw_bericht(&ev.uid) || !tekst_nieuw {
+                    self.dubbel();
+                    return;
+                }
+                tracing::info!("Meshtastic {}: TAK-chat (V2) van {}: {}", self.cfg.name, ev.chat.as_ref().map(|c| c.sender.as_str()).unwrap_or("?"), ev.remarks);
+            }
+            takv2::Soort::Nood => {
+                if !self.nieuw_bericht(&ev.uid) {
+                    self.dubbel();
+                    return;
+                }
+                tracing::warn!("Meshtastic {}: noodmelding via LoRa van {}", self.cfg.name, ev.callsign.as_deref().unwrap_or("?"));
+            }
+            takv2::Soort::Marker | takv2::Soort::Anders => {
+                if self.server_vers(&ev.uid) {
+                    self.state.write().unwrap().dubbel += 1;
+                    return;
+                }
+            }
+        }
+        self.publish(hub, xml);
+    }
+
+    /// Is deze uid kort geleden via de server (5G/wifi) binnengekomen? Dan is de LoRa-kopie overbodig.
+    fn server_vers(&self, uid: &str) -> bool {
+        Sporen::recent(&self.sporen.lock().unwrap().server, uid, self.cfg.dubbel_s as u64)
+    }
+
+    /// Eerste keer dat dit bericht langskomt? (onthoudt het)
+    fn nieuw_bericht(&self, sleutel: &str) -> bool {
+        let mut s = self.sporen.lock().unwrap();
+        s.opruimen();
+        if s.berichten.contains_key(sleutel) {
+            return false;
+        }
+        s.berichten.insert(sleutel.to_string(), Instant::now());
+        true
+    }
+
+    /// Dubbel binnengekomen bericht tellen.
+    fn dubbel(&self) {
+        self.state.write().unwrap().dubbel += 1;
     }
 
     fn publish_position(&self, hub: &Hub, num: u32, n: &Node, pos: Option<&Position>) {
@@ -466,40 +668,97 @@ impl Gateway {
         if env.sender.as_deref().is_some_and(|s| s.starts_with("mesh:")) {
             return; // komt zelf uit een mesh: niet terugsturen (geen lussen)
         }
+        let e = &env.event;
+        if e.is_ping() {
+            return;
+        }
+        // bijhouden wat via de server binnenkwam (dubbel pad 5G + LoRa)
+        let afzender = e.links.first().cloned().unwrap_or_else(|| e.uid.clone());
+        let op_lora = {
+            let mut sp = self.sporen.lock().unwrap();
+            sp.opruimen();
+            sp.server.insert(e.uid.clone(), Instant::now());
+            if e.chat.is_some() || e.emergency.is_some() {
+                sp.berichten.insert(e.uid.clone(), Instant::now());
+            }
+            if e.chat.is_some() {
+                sp.berichten.insert(chat_sleutel(&afzender, &e.remarks), Instant::now());
+                if let Some(c) = &e.chat {
+                    // "callsign: tekst" zoals chat_as_text het uitzendt, niet terug als nieuw bericht
+                    let cs = if c.sender.is_empty() { e.callsign.clone().unwrap_or_default() } else { c.sender.clone() };
+                    sp.berichten.insert(chat_sleutel(&format!("MESH-{cs}"), &format!("{cs}: {}", e.remarks.trim())), Instant::now());
+                }
+            }
+            // stuurt deze speler zelf ook via LoRa (Meshtastic-app)? Dan staat het bericht al op het mesh.
+            Sporen::recent(&sp.mesh, &afzender, 600)
+        };
         let groups = effective_groups(&self.cfg.groups);
         if !shares(&env.groups, &groups) {
             return;
         }
-        let e = &env.event;
+        let formaat = self.formaat();
+        let (v1, v2) = (formaat != "v2", formaat != "v1");
         let private = e.dests.iter().any(|d| !matches!(d, cot::Dest::Mission(_)));
-        if self.cfg.chat_to_mesh && !private {
-            if let Some(c) = &e.chat {
-                let text = e.remarks.trim();
-                if text.is_empty() {
-                    return;
+        if let Some(c) = &e.chat {
+            let text = e.remarks.trim();
+            if text.is_empty() {
+                return;
+            }
+            let cs = if c.sender.is_empty() { e.callsign.clone().unwrap_or_else(|| "?".into()) } else { c.sender.clone() };
+            if private {
+                if self.cfg.prive_to_mesh {
+                    self.prive_naar_mesh(e, &cs, &afzender, text, v1, v2);
                 }
-                let cs = if c.sender.is_empty() { e.callsign.clone().unwrap_or_else(|| "?".into()) } else { c.sender.clone() };
-                let uid = e.links.first().cloned().unwrap_or_else(|| e.uid.clone());
+                return;
+            }
+            if !self.cfg.chat_to_mesh {
+                return;
+            }
+            if op_lora {
+                self.state.write().unwrap().bespaard += 1;
+                return;
+            }
+            if v2 {
+                if let Some(b) = takv2::chat(e, text, None) {
+                    self.enqueue(Out { prio: true, key: None, data: Data { portnum: port::ATAK_PLUGIN_V2, payload: b } });
+                }
+            }
+            if v1 {
                 let t = TakPacket {
-                    contact: Some(Contact { callsign: cs.clone(), device_callsign: uid }),
+                    contact: Some(Contact { callsign: cs.clone(), device_callsign: afzender.clone() }),
                     chat: Some(GeoChat { message: clip(text, 180), to: None, to_callsign: None }),
                     ..Default::default()
                 };
                 self.enqueue(Out { prio: true, key: None, data: Data { portnum: port::ATAK_PLUGIN, payload: t.encode_to_vec() } });
-                if self.cfg.chat_as_text {
-                    self.send_text(&format!("{cs}: {text}"));
+            }
+            if self.cfg.chat_as_text {
+                self.send_text(&format!("{cs}: {text}"));
+            }
+            return;
+        }
+        if let Some((kind, cancel)) = &e.emergency {
+            if !self.cfg.chat_to_mesh || private {
+                return;
+            }
+            if op_lora {
+                self.state.write().unwrap().bespaard += 1;
+                return;
+            }
+            if v2 {
+                if let Some(b) = takv2::nood(e) {
+                    self.enqueue(Out { prio: true, key: None, data: Data { portnum: port::ATAK_PLUGIN_V2, payload: b } });
                 }
-                return;
             }
-            if let Some((kind, cancel)) = &e.emergency {
-                let cs = e.callsign.clone().unwrap_or_default();
-                let cs = cs.trim_end_matches("-Alert");
-                let text = if *cancel { format!("✓ opgeheven: {cs}") } else { format!("⚠ {kind}: {cs} {}", e.remarks.trim()) };
-                self.send_text(text.trim());
-                return;
-            }
+            let cs = e.callsign.clone().unwrap_or_default();
+            let cs = cs.trim_end_matches("-Alert");
+            let text = if *cancel { format!("✓ opgeheven: {cs}") } else { format!("⚠ {kind}: {cs} {}", e.remarks.trim()) };
+            self.send_text(text.trim());
+            return;
         }
         if self.cfg.positions_to_mesh_s > 0 && e.is_sa() && !private && e.how != "m-g-mesh" {
+            if op_lora {
+                return; // staat zelf al op LoRa
+            }
             let every = Duration::from_secs(self.cfg.positions_to_mesh_s as u64);
             {
                 let mut last = self.pli_sent.lock().unwrap();
@@ -508,20 +767,63 @@ impl Gateway {
                 }
                 last.insert(e.uid.clone(), Instant::now());
             }
-            let (team, role) = e.group.clone().unwrap_or_default();
-            let t = TakPacket {
-                contact: Some(Contact { callsign: e.callsign.clone().unwrap_or_default(), device_callsign: e.uid.clone() }),
-                group: Some(Group { role: role_num(&role), team: team_num(&team) }),
-                pli: Some(Pli {
-                    latitude_i: (e.lat * 1e7) as i32,
-                    longitude_i: (e.lon * 1e7) as i32,
-                    altitude: e.hae as i32,
-                    speed: e.speed.unwrap_or(0.0).max(0.0) as u32,
-                    course: e.course.unwrap_or(0.0).max(0.0) as u32,
-                }),
-                ..Default::default()
-            };
-            self.enqueue(Out { prio: false, key: Some(e.uid.clone()), data: Data { portnum: port::ATAK_PLUGIN, payload: t.encode_to_vec() } });
+            if v2 {
+                if let Some(b) = takv2::positie(e) {
+                    self.enqueue(Out { prio: false, key: Some(format!("2:{}", e.uid)), data: Data { portnum: port::ATAK_PLUGIN_V2, payload: b } });
+                }
+            }
+            if v1 {
+                let (team, role) = e.group.clone().unwrap_or_default();
+                let t = TakPacket {
+                    contact: Some(Contact { callsign: e.callsign.clone().unwrap_or_default(), device_callsign: e.uid.clone() }),
+                    group: Some(Group { role: role_num(&role), team: team_num(&team) }),
+                    pli: Some(Pli {
+                        latitude_i: (e.lat * 1e7) as i32,
+                        longitude_i: (e.lon * 1e7) as i32,
+                        altitude: e.hae as i32,
+                        speed: e.speed.unwrap_or(0.0).max(0.0) as u32,
+                        course: e.course.unwrap_or(0.0).max(0.0) as u32,
+                    }),
+                    ..Default::default()
+                };
+                self.enqueue(Out { prio: false, key: Some(format!("1:{}", e.uid)), data: Data { portnum: port::ATAK_PLUGIN, payload: t.encode_to_vec() } });
+            }
+        }
+    }
+
+    /// Privéchat naar wie alleen via LoRa bereikbaar is (op het mesh gehoord, niet recent via de server).
+    fn prive_naar_mesh(&self, e: &Event, cs: &str, afzender: &str, text: &str, v1: bool, v2: bool) {
+        let ontvangers: Vec<(String, String)> = {
+            let nodes = self.nodes.read().unwrap();
+            let sp = self.sporen.lock().unwrap();
+            e.dests
+                .iter()
+                .filter_map(|d| {
+                    let (uid, naam) = match d {
+                        cot::Dest::Uid(u) => nodes.values().filter_map(|n| n.atak.clone()).find(|a| &a.0 == u)?,
+                        cot::Dest::Callsign(c) => nodes.values().filter_map(|n| n.atak.clone()).find(|a| a.1.eq_ignore_ascii_case(c))?,
+                        cot::Dest::Mission(_) => return None,
+                    };
+                    let alleen_lora = Sporen::recent(&sp.mesh, &uid, 1800) && !Sporen::recent(&sp.server, &uid, self.cfg.dubbel_s as u64);
+                    alleen_lora.then_some((uid, naam))
+                })
+                .collect()
+        };
+        for (uid, naam) in ontvangers {
+            tracing::info!("Meshtastic {}: privébericht van {cs} naar {naam} via LoRa", self.cfg.name);
+            if v2 {
+                if let Some(b) = takv2::chat(e, text, Some(&uid)) {
+                    self.enqueue(Out { prio: true, key: None, data: Data { portnum: port::ATAK_PLUGIN_V2, payload: b } });
+                }
+            }
+            if v1 {
+                let t = TakPacket {
+                    contact: Some(Contact { callsign: cs.to_string(), device_callsign: afzender.to_string() }),
+                    chat: Some(GeoChat { message: clip(text, 160), to: Some(uid.clone()), to_callsign: Some(naam.clone()) }),
+                    ..Default::default()
+                };
+                self.enqueue(Out { prio: true, key: None, data: Data { portnum: port::ATAK_PLUGIN, payload: t.encode_to_vec() } });
+            }
         }
     }
 }
@@ -655,9 +957,9 @@ mod tests {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap();
         let hub = Hub::new(crate::db::Db::memory(), None, true);
-        let mut cfg = Meshtastic { source: format!("tcp://{addr}"), min_gap_ms: 50, ..Default::default() };
+        let mut cfg = Meshtastic { source: format!("tcp://{addr}"), min_gap_ms: 50, woordenboek_url: String::new(), ..Default::default() };
         cfg.names.insert("!00000022".into(), "viper, Blauw".into());
-        let mesh = Mesh::new(&[cfg]);
+        let mesh = Mesh::new(&[cfg], &std::env::temp_dir());
         mesh.spawn(hub.clone());
 
         let (mut s, _) = l.accept().await.unwrap();
@@ -748,6 +1050,104 @@ mod tests {
         // wat uit het mesh kwam, gaat niet terug het mesh in
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert_eq!(mesh.status()[0].queued, 0);
+    }
+
+    fn v2_pakket(from: u32, t: &takv2::TakPacketV2) -> FromRadio {
+        let mut b = vec![0xFF];
+        b.extend(t.encode_to_vec());
+        pakket(from, port::ATAK_PLUGIN_V2, b)
+    }
+
+    fn van_server(hub: &Hub, g: &Gateway, xml: &str) {
+        let ev = Event::parse(xml).unwrap();
+        let env = Envelope { from: Some(7), sender: Some("viper".into()), groups: vec!["*".into()], event: ev, xml: xml.to_string().into() };
+        g.consider(&env);
+        hub.publish(env);
+    }
+
+    fn wachtrij(g: &Gateway) -> Vec<(i32, Vec<u8>)> {
+        g.queue.lock().unwrap().drain(..).map(|o| (o.data.portnum, o.data.payload)).collect()
+    }
+
+    /// Speler met 5G én LoRa (ATAK aan pewpatrol én aan de lokale TAK-server van de Meshtastic-app).
+    #[test]
+    fn dubbel_pad_5g_en_lora() {
+        let hub = Hub::new(crate::db::Db::memory(), None, true);
+        let cfg = Meshtastic { woordenboek_url: String::new(), chat_as_text: false, ..Default::default() };
+        let g = Gateway::new(cfg, std::env::temp_dir());
+        // firmware 2.8 → V2
+        g.handle(&hub, FromRadio { metadata: Some(DeviceMetadata { firmware_version: "2.8.1.abcdef".into() }), ..Default::default() });
+        assert_eq!(g.formaat(), "v2");
+
+        let pli = |lat: f64| takv2::TakPacketV2 {
+            cot_type_id: 1, how: 2, callsign: "viper".into(), team: 9, role: 1,
+            latitude_i: (lat * 1e7) as i32, longitude_i: 55_000_000, uid: "ANDROID-viper".into(), device_callsign: "ANDROID-viper".into(), stale_seconds: 120,
+            ..Default::default()
+        };
+        let sa = |lat: f64| format!(r#"<event version="2.0" uid="ANDROID-viper" type="a-f-G-U-C" how="m-g" time="2026-12-20T10:00:00Z" start="2026-12-20T10:00:00Z" stale="2099-12-20T10:06:00Z"><point lat="{lat}" lon="5.5" hae="3" ce="5" le="9"/><detail><contact callsign="viper"/><__group name="Blue" role="Team Member"/></detail></event>"#);
+
+        // 1. positie via 5G, daarna dezelfde via LoRa: LoRa-kopie valt weg
+        van_server(&hub, &g, &sa(52.0));
+        g.handle(&hub, v2_pakket(0x44, &pli(52.1)));
+        let lat = |hub: &Hub| hub.snapshot(&["*".into()]).iter().find(|c| c.uid == "ANDROID-viper").map(|c| c.lat);
+        assert_eq!(lat(&hub), Some(52.0), "server-kopie blijft staan");
+        assert_eq!(g.status().dubbel, 1);
+        let st = g.status();
+        let n = st.nodes.iter().find(|n| n.id == "!00000044").unwrap();
+        assert!(n.ook_server && n.atak && n.tak.as_deref() == Some("v2"));
+
+        // 2. 5G valt weg (server-kopie ouder dan dubbel_s): LoRa neemt het over
+        g.sporen.lock().unwrap().server.insert("ANDROID-viper".into(), Instant::now() - Duration::from_secs(200));
+        g.handle(&hub, v2_pakket(0x44, &pli(52.2)));
+        assert!((lat(&hub).unwrap() - 52.2).abs() < 1e-6, "LoRa neemt het over");
+
+        // 3. chat van viper via 5G: zijn eigen telefoon zet hem al op LoRa → niet nog eens uitzenden
+        let chat = cot::chat_met_id("ANDROID-viper", "viper", "All Chat Rooms", "All Chat Rooms", "contact noord", "m1");
+        van_server(&hub, &g, &chat);
+        assert!(wachtrij(&g).is_empty());
+        assert_eq!(g.status().bespaard, 1);
+        // ... en de LoRa-kopie (zelfde bericht-uid) komt niet dubbel in de chat
+        let ev = Event::parse(&chat).unwrap();
+        let v2chat = takv2::TakPacketV2 { cot_type_id: 25, how: 3, uid: ev.uid.clone(), chat: Some(takv2::GeoChatV2 { message: "contact noord".into(), to_callsign: Some("viper".into()), ..Default::default() }), ..Default::default() };
+        let voor = g.status().dubbel;
+        g.handle(&hub, v2_pakket(0x44, &v2chat));
+        assert_eq!(g.status().dubbel, voor + 1);
+
+        // 4. chat van HQ (alleen 5G) → wel naar het mesh, als V2 met dezelfde bericht-uid
+        let hq = cot::chat_met_id("PEWPATROL-HQ", "HQ", "All Chat Rooms", "All Chat Rooms", "terug naar de basis", "m2");
+        van_server(&hub, &g, &hq);
+        let q = wachtrij(&g);
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0].0, port::ATAK_PLUGIN_V2);
+        let t = takv2::Woordenboeken::leeg().uitpakken(&q[0].1).unwrap();
+        assert_eq!(t.uid, Event::parse(&hq).unwrap().uid);
+
+        // 5. privé van HQ naar hawk, die alleen via LoRa bereikbaar is → V2-privébericht met to = uid
+        g.handle(&hub, v2_pakket(0x55, &takv2::TakPacketV2 { uid: "ANDROID-hawk".into(), callsign: "hawk".into(), latitude_i: 520_000_000, longitude_i: 55_000_000, cot_type_id: 1, ..Default::default() }));
+        let prive = cot::with_dest(&cot::chat("PEWPATROL-HQ", "HQ", "hawk", "ANDROID-hawk", "kom naar punt B"), "hawk");
+        van_server(&hub, &g, &prive);
+        let q = wachtrij(&g);
+        assert_eq!(q.len(), 1, "privé naar LoRa-speler");
+        let t = takv2::Woordenboeken::leeg().uitpakken(&q[0].1).unwrap();
+        assert_eq!(t.chat.unwrap().to.as_deref(), Some("ANDROID-hawk"));
+        // privé naar viper (ook 5G, net nog gezien) gaat niet over LoRa
+        g.sporen.lock().unwrap().server.insert("ANDROID-viper".into(), Instant::now());
+        van_server(&hub, &g, &cot::with_dest(&cot::chat("PEWPATROL-HQ", "HQ", "viper", "ANDROID-viper", "alles goed?"), "viper"));
+        assert!(wachtrij(&g).is_empty());
+
+        // 6. chat van een speler die alleen op LoRa zit → op de server, één keer
+        let lchat = takv2::TakPacketV2 { cot_type_id: 25, how: 3, uid: "GeoChat.ANDROID-hawk.All Chat Rooms.x9".into(), chat: Some(takv2::GeoChatV2 { message: "ik zie ze".into(), to_callsign: Some("hawk".into()), ..Default::default() }), ..Default::default() };
+        let mut rx = hub.subscribe();
+        g.handle(&hub, v2_pakket(0x55, &lchat));
+        g.handle(&hub, v2_pakket(0x55, &lchat)); // herhaald door een andere node
+        let mut n = 0;
+        while let Ok(e) = rx.try_recv() {
+            if e.event.chat.is_some() {
+                n += 1;
+                assert_eq!(e.event.chat.as_ref().unwrap().sender, "hawk");
+            }
+        }
+        assert_eq!(n, 1);
     }
 
     #[test]

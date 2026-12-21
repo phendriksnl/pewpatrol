@@ -301,7 +301,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         restart_needed: AtomicBool::new(false),
         restart: Notify::new(),
         pmr: pmr::Pmr::new(&cfg_clone),
-        mesh: mesh::Mesh::new(&cfg_clone.meshtastic),
+        mesh: mesh::Mesh::new(&cfg_clone.meshtastic, &cfg_clone.data_dir),
         kaarten: veldkit::Kaarten::new(&cfg_clone.data_dir),
         mumble,
         setup_code,

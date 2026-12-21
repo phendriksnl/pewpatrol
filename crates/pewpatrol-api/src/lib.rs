@@ -346,6 +346,19 @@ pub struct Meshtastic {
     pub hop_limit: u32,
     /// Namen voor nodes: `"!a1b2c3d4" = "viper, Blauw"` (callsign, optioneel teamkleur).
     pub names: std::collections::BTreeMap<String, String>,
+    /// TAK-formaat naar het mesh: `auto` (V2 bij firmware ≥ 2.8 of als er V2 gehoord is), `v1` (poort 72,
+    /// oude ATAK-plugin), `v2` (poort 78, Meshtastic-app 2.8 met lokale TAK-server) of `beide`.
+    pub tak_formaat: String,
+    /// Speler met 5G én LoRa: een positie via de server (5G) maakt de LoRa-kopie zoveel seconden overbodig.
+    /// Valt 5G weg, dan neemt LoRa het daarna vanzelf over.
+    pub dubbel_s: u32,
+    /// Privéchat van de server naar spelers die alleen via LoRa bereikbaar zijn.
+    pub prive_to_mesh: bool,
+    /// Alleen bij `source = "mqtt://…"`: kanaalnaam en sleutel (base64, `AQ==` = standaardsleutel).
+    pub mqtt_kanaal: String,
+    pub psk: String,
+    /// Waar de TAK-V2-woordenboeken vandaan komen (leeg = niet downloaden, zelf in `<data>/meshtastic/` zetten).
+    pub woordenboek_url: String,
 }
 
 impl Default for Meshtastic {
@@ -365,6 +378,12 @@ impl Default for Meshtastic {
             min_gap_ms: 5000,
             hop_limit: 3,
             names: Default::default(),
+            tak_formaat: "auto".into(),
+            dubbel_s: 90,
+            prive_to_mesh: true,
+            mqtt_kanaal: "LongFast".into(),
+            psk: "AQ==".into(),
+            woordenboek_url: "https://raw.githubusercontent.com/meshtastic/TAKPacket-SDK/main/dictionaries".into(),
         }
     }
 }
@@ -384,6 +403,18 @@ pub struct MeshStatus {
     /// Berichten die nog wachten op zendtijd.
     pub queued: usize,
     pub nodes: Vec<MeshNode>,
+    /// Firmware van de eigen node.
+    #[serde(default)]
+    pub firmware: Option<String>,
+    /// Formaat dat nu naar het mesh gaat (`v1`, `v2`, `beide`).
+    #[serde(default)]
+    pub tak_formaat: String,
+    /// Berichten die via twee wegen binnenkwamen (5G en LoRa) en één keer zijn doorgegeven.
+    #[serde(default)]
+    pub dubbel: u64,
+    /// Uitzendingen bespaard omdat de afzender zelf al op LoRa zit.
+    #[serde(default)]
+    pub bespaard: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -401,6 +432,12 @@ pub struct MeshNode {
     pub lon: Option<f64>,
     /// Stuurt ATAK-plugin-berichten (telefoon met ATAK aan deze node).
     pub atak: bool,
+    /// Deze speler is ook via de server (4G/5G) verbonden: LoRa is dan de reserveweg.
+    #[serde(default)]
+    pub ook_server: bool,
+    /// TAK-formaat dat deze node stuurt (`v1`/`v2`), als hij TAK stuurt.
+    #[serde(default)]
+    pub tak: Option<String>,
 }
 
 /// `POST /api/mesh/send`: tekst naar het mesh (via alle gateways of één).

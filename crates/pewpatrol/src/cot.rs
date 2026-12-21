@@ -263,15 +263,20 @@ pub fn pong(uid: &str) -> String {
 
 /// GeoChat van de server (callsign `afzender`) naar "All Chat Rooms" of één callsign/uid.
 pub fn chat(sender_uid: &str, sender: &str, room: &str, room_id: &str, text: &str) -> String {
-    let id = uuid::Uuid::new_v4();
+    chat_met_id(sender_uid, sender, room, room_id, text, &uuid::Uuid::new_v4().to_string())
+}
+
+/// GeoChat met een vaste bericht-id (zelfde bericht via twee wegen = zelfde uid, dus geen dubbele chat in ATAK).
+pub fn chat_met_id(sender_uid: &str, sender: &str, room: &str, room_id: &str, text: &str, id: &str) -> String {
     let d = format!(
-        r#"<__chat parent="RootContactGroup" groupOwner="false" messageId="{id}" chatroom="{k}" id="{ki}" senderCallsign="{cs}"><chatgrp uid0="{uid}" uid1="{ki}" id="{ki}"/></__chat><link uid="{uid}" type="a-f-G-U-C" relation="p-p"/><remarks source="BAO.F.ATAK.{uid}" to="{ki}" time="{t}">{tekst}</remarks>"#,
+        r#"<__chat parent="RootContactGroup" groupOwner="false" messageId="{mid}" chatroom="{k}" id="{ki}" senderCallsign="{cs}"><chatgrp uid0="{uid}" uid1="{ki}" id="{ki}"/></__chat><link uid="{uid}" type="a-f-G-U-C" relation="p-p"/><remarks source="BAO.F.ATAK.{uid}" to="{ki}" time="{t}">{tekst}</remarks>"#,
         k = esc(room),
         ki = esc(room_id),
         cs = esc(sender),
         uid = esc(sender_uid),
         t = ts(0),
-        tekst = esc(text)
+        tekst = esc(text),
+        mid = esc(id)
     );
     event(&format!("GeoChat.{sender_uid}.{room_id}.{id}"), "b-t-f", "h-g-i-g-o", 0.0, 0.0, 86400, &d)
 }

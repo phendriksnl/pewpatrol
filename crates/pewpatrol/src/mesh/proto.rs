@@ -14,6 +14,7 @@ pub mod port {
     pub const NODEINFO: i32 = 4;
     pub const TELEMETRY: i32 = 67;
     pub const ATAK_PLUGIN: i32 = 72;
+    pub const ATAK_PLUGIN_V2: i32 = 78;
 }
 
 /// Naar de node.
@@ -47,6 +48,14 @@ pub struct FromRadio {
     pub config_complete_id: Option<u32>,
     #[prost(bool, optional, tag = "8")]
     pub rebooted: Option<bool>,
+    #[prost(message, optional, tag = "13")]
+    pub metadata: Option<DeviceMetadata>,
+}
+
+#[derive(Clone, PartialEq, Message)]
+pub struct DeviceMetadata {
+    #[prost(string, tag = "1")]
+    pub firmware_version: String,
 }
 
 #[derive(Clone, PartialEq, Message)]
