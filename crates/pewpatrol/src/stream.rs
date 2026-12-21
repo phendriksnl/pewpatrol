@@ -98,6 +98,7 @@ where
     let requires_auth = app.cfg.cot.tcp_requires_auth;
     // TLS: meteen aanbieden. TCP: na het eerste bericht (een eventuele <auth> moet eerst, in XML).
     let mut aangeboden = false;
+    let mut welkom = false;
     if protobuf && transport == "tls" {
         let _ = ctl_tx.send((takproto::aankondiging(), false));
         aangeboden = true;
@@ -160,7 +161,9 @@ where
                             }
                             continue; // onderhandeling is per verbinding, nooit doorsturen
                         }
-                        verwerk(&app, id, &user, x);
+                        if !verwerk(&app, id, &user, x, &mut welkom) {
+                            break 'lees;
+                        }
                     }
                 }
             }
@@ -174,8 +177,8 @@ where
                 match lezer.volgende(max) {
                     Ok(Some(m)) => {
                         if let Some(x) = takproto::naar_xml(&m) {
-                            if !x.contains("t-x-takp-") {
-                                verwerk(&app, id, &user, x);
+                            if !x.contains("t-x-takp-") && !verwerk(&app, id, &user, x, &mut welkom) {
+                                break 'lees;
                             }
                         }
                     }
@@ -193,16 +196,55 @@ where
     tracing::info!("verbinding {id} gesloten");
 }
 
-/// Eén binnengekomen CoT-bericht (XML) afhandelen.
-fn verwerk(app: &App, id: u64, user: &Option<String>, x: String) {
+/// Eén binnengekomen CoT-bericht (XML) afhandelen. `false` = verbinding sluiten (geblokkeerde telefoon).
+fn verwerk(app: &App, id: u64, user: &Option<String>, x: String, welkom: &mut bool) -> bool {
     let Some(ev) = Event::parse(&x) else {
         tracing::debug!("verbinding {id}: ongeldig CoT");
-        return;
+        return true;
     };
     if ev.is_ping() {
         app.hub.send_to(id, cot::pong(&ev.uid).into());
-        return;
+        return true;
+    }
+    if ev.cot_type.starts_with("a-") && ev.chat.is_none() {
+        if app.blok.is(&ev.uid) {
+            tracing::warn!("verbinding {id}: telefoon {} is geblokkeerd, verbreken", ev.uid);
+            return false;
+        }
+        if !*welkom {
+            *welkom = true;
+            welkom_sturen(app, id, &ev);
+        }
     }
     let groups = app.hub.client(id).map(|c| c.groups).unwrap_or_default();
     app.hub.publish(Envelope { from: Some(id), sender: user.clone(), groups, event: ev, xml: x.into() });
+    true
+}
+
+/// Welkomstbericht voor iedereen (`*`) en per groep, hoogstens één keer per 12 uur per telefoon.
+fn welkom_sturen(app: &App, id: u64, ev: &Event) {
+    if app.cfg.welkom.is_empty() {
+        return;
+    }
+    let groepen = app.hub.client(id).map(|c| c.groups).unwrap_or_default();
+    let tekst: Vec<&str> = app
+        .cfg
+        .welkom
+        .iter()
+        .filter(|(g, t)| !t.trim().is_empty() && (g.as_str() == "*" || groepen.iter().any(|x| x == *g)))
+        .map(|(_, t)| t.trim())
+        .collect();
+    if tekst.is_empty() {
+        return;
+    }
+    {
+        let mut gehad = app.welkom_gehad.lock().unwrap();
+        if gehad.get(&ev.uid).is_some_and(|t| t.elapsed() < Duration::from_secs(12 * 3600)) {
+            return;
+        }
+        gehad.insert(ev.uid.clone(), std::time::Instant::now());
+    }
+    let cs = ev.callsign.clone().unwrap_or_else(|| ev.uid.clone());
+    tracing::info!("welkomstbericht naar {cs}");
+    app.hub.send_to(id, cot::chat(crate::web::HQ_UID, "HQ", &cs, &ev.uid, &tekst.join("\n")).into());
 }

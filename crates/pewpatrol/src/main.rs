@@ -21,6 +21,9 @@ mod package;
 mod plugins;
 mod pmr;
 mod prik;
+mod blok;
+mod gpsd;
+mod metrics;
 mod profiel;
 mod stream;
 mod takproto;
@@ -64,6 +67,10 @@ pub struct App {
     pub events: Arc<events::Events>,
     /// Ingebouwde MQTT-broker.
     pub mqtt: Arc<mqtt::Broker>,
+    /// Geblokkeerde telefoons (uid).
+    pub blok: blok::Blokkades,
+    /// Wanneer een telefoon (uid) voor het laatst een welkomstbericht kreeg.
+    pub welkom_gehad: std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>,
 }
 
 #[derive(Parser)]
@@ -301,6 +308,8 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
     db.met(|c| c.execute_batch(team::SCHEMA))?;
     db.met(|c| c.execute_batch(prik::SCHEMA))?;
     db.met(|c| c.execute_batch(profiel::SCHEMA))?;
+    db.met(|c| c.execute_batch(blok::SCHEMA))?;
+    let blok = blok::Blokkades::laad(&db);
     Ok(Arc::new(App {
         cfg,
         cfg_path,
@@ -317,6 +326,8 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         setup_code,
         events: events::Events::new(&cfg_clone.hostname),
         mqtt: mqtt::Broker::new(&cfg_clone.mqtt),
+        blok,
+        welkom_gehad: Default::default(),
     }))
 }
 
@@ -388,6 +399,9 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
         }
         tasks.spawn(housekeeping(app.clone()));
         tokio::spawn(team::achtergrond(app.clone()));
+        if app.cfg.gpsd.enabled {
+            tokio::spawn(gpsd::run(app.clone()));
+        }
         tracing::info!("PewPatrol {} draait als {}", env!("CARGO_PKG_VERSION"), app.cfg.hostname);
 
         let restart = tokio::select! {

@@ -50,7 +50,14 @@ De belangrijkste routes voor koppelingen (de webapp gebruikt dezelfde API):
 | `GET /api/status` | versie, aantal verbindingen, poorten |
 | `GET /api/clients` | verbonden telefoons (uid, callsign, team, groepen) |
 | `GET /api/euds` | alle bekende telefoons, ook offline, met laatste positie |
-| `GET /api/track/{uid}?since=&until=&format=kml` | gelopen route van een speler (JSON of KML) |
+| `GET /api/track/{uid}?since=&until=&format=kml` | gelopen route van een speler (JSON, KML of `gpx`) |
+| `GET /api/terugkijken/dagen` | dagen met opgeslagen geschiedenis |
+| `GET /api/terugkijken?van=&tot=` | alle berichten van een periode (RFC 3339), compact, voor afspelen |
+| `GET /api/terugkijken/gpx?van=&tot=` | sporen van alle spelers als GPX (Google Earth, QGIS, Strava) |
+| `GET/PUT /api/profielen`, `DELETE /api/profielen/{user}/{uid}` | apparaatprofielen: ATAK-team, -rol, callsign en instellingen per speler/telefoon (`*` = iedereen) |
+| `POST /api/profielen/{user}/toepassen` | profiel nu als datapakket naar de verbonden telefoons |
+| `GET/POST /api/blokkades`, `DELETE /api/blokkades/{uid}` | telefoon blokkeren op uid: `{"uid":"ANDROID-…","reden":"kwijt"}` |
+| `GET /metrics` | Prometheus-metrics (verbindingen, mesh, spraak, MQTT) |
 | `POST /api/chat` | chat: `{"to":"all","text":"…"}`, `{"to":"group","group":"Blauw","text":"…"}`, `{"to":"callsign","callsign":"viper","text":"…"}`; optioneel `"sender":"Spelleider"` |
 | `POST /api/marker` | marker: `{"to":"all","name":"Vlag A","cot_type":"b-m-p-s-m","lat":52.1,"lon":5.2,"remarks":"…","stale_s":3600}`; geeft `{"uid"}` terug (zelfde `uid` meesturen = verplaatsen) |
 | `POST /api/emergency` | omroep/alarm: `{"kind":"Ring The Bell","text":"…","lat":…,"lon":…,"cancel":false}` |

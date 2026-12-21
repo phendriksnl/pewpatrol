@@ -112,6 +112,7 @@ pub enum Msg {
     Objecten(Res<serde_json::Value>),
     Recordings(Res<Vec<PmrRecording>>),
     Profielen(Res<Vec<Profiel>>),
+    Blokkades(Res<Vec<Blokkade>>),
     TerugDagen(Res<Vec<TerugDag>>),
     TerugRijen(Res<Vec<TerugRij>>),
     /// Actie klaar: melding + daarna lijst `ververs` opnieuw ophalen.
@@ -213,6 +214,7 @@ pub struct App {
     mesh_cfg_tekst: Vec<[String; 2]>,
     /// apparaatprofielen (team/rol/callsign in ATAK)
     profielen: Vec<Profiel>,
+    blokkades: Vec<Blokkade>,
     /// ⏪ terugkijken (kaart toont dan het verleden)
     terug: Option<terug::Terug>,
     /// 📏 meetstand: punten A en B
@@ -386,6 +388,7 @@ impl App {
             team_ui: Default::default(),
             mesh_cfg_tekst: vec![],
             profielen: vec![],
+            blokkades: vec![],
             terug: None,
             meten: None,
             volg: None,
@@ -435,6 +438,7 @@ impl App {
                 n.get("/api/federatie/status", Msg::Federatie);
                 n.get("/api/clients", Msg::Clients);
                 n.get("/api/euds", Msg::Euds);
+                n.get("/api/blokkades", Msg::Blokkades);
             }
             Tab::Spelers => {
                 n.get("/api/users", Msg::Users);
@@ -595,6 +599,10 @@ impl App {
                         self.melden(e, true, ctx)
                     }
                 },
+                Msg::Blokkades(r) => match r {
+                    Ok(b) => self.blokkades = b,
+                    Err(e) => self.melden(e, true, ctx),
+                },
                 Msg::Profielen(r) => match r {
                     Ok(p) => self.profielen = p,
                     Err(e) => self.melden(e, true, ctx),
@@ -649,6 +657,7 @@ impl App {
                     Ok(c) => {
                         self.config_tekst.insert("extra_names", c.extra_names.join(", "));
                         self.config_tekst.insert("mumble_kanalen", c.mumble.kanalen.join(", "));
+                        self.config_tekst.insert("welkom", c.welkom.iter().map(|(g, t)| format!("{g} = {t}")).collect::<Vec<_>>().join("\n"));
                         self.config_tekst.insert("channels", c.pmr.channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", "));
                         self.mesh_cfg_tekst = c.meshtastic.iter().map(mesh_cfg_tekst).collect();
                         self.webhook_tekst = c.webhooks.iter().map(|w| [w.events.join(", "), w.groups.join(", ")]).collect();
@@ -1042,6 +1051,7 @@ impl App {
             ui.add_space(8.0);
         }
         let mut kick = None;
+        let mut blok: Option<serde_json::Value> = None;
         egui::Grid::new("clients").striped(true).num_columns(7).show(ui, |ui| {
             for h in ["#", "callsign", "gebruiker", "groepen", "via", "sinds", ""] {
                 ui.strong(h);
@@ -1054,14 +1064,44 @@ impl App {
                 ui.label(c.groups.join(", "));
                 ui.label(format!("{} {}", c.transport, c.addr));
                 ui.label(datum(&c.connected));
-                if ui.small_button("verbreken").clicked() {
-                    kick = Some(c.id);
-                }
+                ui.horizontal(|ui| {
+                    if ui.small_button("verbreken").clicked() {
+                        kick = Some(c.id);
+                    }
+                    if let Some(uid) = c.uid.as_ref().filter(|_| c.transport != "federatie") {
+                        if ui.small_button("🚫 blokkeren").on_hover_text("Deze telefoon weren (kwijt, gestolen, speelt niet meer mee): verbinding dicht, inschrijven geweigerd. Op uid, dus per toestel.").clicked() {
+                            blok = Some(serde_json::json!({"uid": uid, "callsign": c.callsign.clone().unwrap_or_default()}));
+                        }
+                    }
+                });
                 ui.end_row();
             }
         });
         if let Some(id) = kick {
             self.actie("POST", &format!("/api/clients/{id}/kick"), None, "verbinding verbroken", Some(Tab::Verbindingen));
+        }
+        if let Some(b) = blok {
+            self.actie("POST", "/api/blokkades", Some(b), "telefoon geblokkeerd", Some(Tab::Verbindingen));
+        }
+        if !self.blokkades.is_empty() {
+            ui.add_space(8.0);
+            ui.strong("🚫 Geblokkeerde telefoons");
+            let mut weg = None;
+            for b in &self.blokkades {
+                ui.horizontal(|ui| {
+                    ui.label(if b.callsign.is_empty() { b.uid.as_str() } else { b.callsign.as_str() });
+                    ui.label(RichText::new(format!("{} · door {} · {}", b.uid, b.door, datum(&b.wanneer))).small().weak());
+                    if !b.reden.is_empty() {
+                        ui.label(RichText::new(&b.reden).italics());
+                    }
+                    if ui.small_button("deblokkeren").clicked() {
+                        weg = Some(b.uid.clone());
+                    }
+                });
+            }
+            if let Some(u) = weg {
+                self.actie("DELETE", &format!("/api/blokkades/{u}"), None, "telefoon gedeblokkeerd", Some(Tab::Verbindingen));
+            }
         }
         ui.add_space(12.0);
         ui.heading("Apparaten");
@@ -1802,6 +1842,23 @@ impl App {
                     c.data_dir = d.into();
                 });
             });
+            egui::CollapsingHeader::new("👋 Welkomstbericht en 🛰 GPS van de server").show(ui, |ui| {
+                ui.label(RichText::new("Welkomstbericht: privéchat van HQ als een telefoon zich meldt (hoogstens één keer per 12 uur). Eén regel per groep: groep = tekst; * = iedereen.").small().weak());
+                let t = self.config_tekst.entry("welkom").or_default();
+                ui.add(egui::TextEdit::multiline(t).desired_rows(3).desired_width(f32::INFINITY).hint_text("* = Welkom bij PewPatrol! Spraak: kanaal HQ.\nBlauw = Verzamelen bij spawn NW."));
+                ui.add_space(6.0);
+                egui::Grid::new("cfg-gpsd").num_columns(2).show(ui, |ui| {
+                    ui.label("GPS via gpsd").on_hover_text("GPS-muis of modem-GNSS (Flipper One, Raspberry Pi): de server staat dan op ieders kaart");
+                    ui.checkbox(&mut c.gpsd.enabled, "aan");
+                    ui.end_row();
+                    veld(ui, "gpsd-adres", "host:poort, standaard 127.0.0.1:2947", &mut c.gpsd.adres);
+                    veld(ui, "naam op de kaart", "Leeg = servernaam", &mut c.gpsd.callsign);
+                    veld(ui, "CoT-type", "a-f-G-I = eigen installatie/basis", &mut c.gpsd.cot_type);
+                    ui.label("elke (s)");
+                    ui.add(egui::DragValue::new(&mut c.gpsd.interval_s).range(5..=3600));
+                    ui.end_row();
+                });
+            });
             egui::CollapsingHeader::new("🔌 Poorten").default_open(true).show(ui, |ui| {
                 ui.label(RichText::new("ip:poort, leeg = uit. 0.0.0.0 = op alle netwerken.").small().weak());
                 egui::Grid::new("cfg-poorten").num_columns(2).show(ui, |ui| {
@@ -2071,6 +2128,9 @@ impl App {
             opslaan = ui.button(RichText::new("💾 Opslaan").strong()).clicked();
         });
         c.extra_names = groepen(self.config_tekst.get("extra_names").map(String::as_str).unwrap_or(""));
+        if let Some(t) = self.config_tekst.get("welkom") {
+            c.welkom = t.lines().filter_map(|r| r.split_once('=')).map(|(g, t)| (g.trim().to_string(), t.trim().to_string())).filter(|(g, t)| !g.is_empty() && !t.is_empty()).collect();
+        }
         c.mumble.kanalen = self
             .config_tekst
             .get("mumble_kanalen")

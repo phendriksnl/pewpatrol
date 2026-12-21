@@ -258,6 +258,10 @@ impl Broker {
         rx
     }
 
+    pub fn aantal(&self) -> usize {
+        self.sessions.read().unwrap().len()
+    }
+
     pub fn clients(&self) -> Vec<ClientStatus> {
         self.sessions
             .read()

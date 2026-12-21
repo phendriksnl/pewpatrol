@@ -35,6 +35,42 @@ pub struct Config {
     pub webhooks: Vec<Webhook>,
     /// Ingebouwde MQTT-broker: events als topics, opdrachten terug, en Meshtastic-nodes die via MQTT meedoen.
     pub mqtt: Mqtt,
+    /// Welkomstbericht (privéchat van HQ) als een telefoon zich meldt: groep → tekst, `*` = iedereen.
+    /// Hoogstens één keer per 12 uur per telefoon.
+    pub welkom: std::collections::BTreeMap<String, String>,
+    /// Eigen positie van de server uit gpsd (GPS-muis/modem), als eenheid op ieders kaart.
+    pub gpsd: Gpsd,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Gpsd {
+    pub enabled: bool,
+    /// gpsd-adres (`host:poort`).
+    pub adres: String,
+    /// Naam op de kaart; leeg = hostname.
+    pub callsign: String,
+    /// CoT-type; standaard eigen installatie (`a-f-G-I`).
+    pub cot_type: String,
+    /// Hoe vaak de positie versturen (s); bij meer dan 25 m verplaatsing meteen.
+    pub interval_s: u32,
+}
+
+impl Default for Gpsd {
+    fn default() -> Self {
+        Self { enabled: false, adres: "127.0.0.1:2947".into(), callsign: String::new(), cot_type: "a-f-G-I".into(), interval_s: 30 }
+    }
+}
+
+/// Geblokkeerde telefoon (`/api/blokkades`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Blokkade {
+    pub uid: String,
+    pub callsign: String,
+    pub reden: String,
+    pub door: String,
+    pub wanneer: String,
 }
 
 /// Eén webhook. Elk event gaat als JSON in een POST; met `secret` staat er een HMAC-SHA256-handtekening in
@@ -346,6 +382,8 @@ impl Default for Config {
             federatie: Federatie::default(),
             webhooks: vec![],
             mqtt: Mqtt::default(),
+            welkom: Default::default(),
+            gpsd: Gpsd::default(),
         }
     }
 }

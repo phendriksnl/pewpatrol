@@ -97,6 +97,10 @@ async fn sign_client_v2(State(app): State<Arc<App>>, headers: HeaderMap, Query(q
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let uid = q.get("clientUID").or_else(|| q.get("clientUid")).cloned();
+    if uid.as_deref().is_some_and(|u| app.blok.is(u)) {
+        tracing::warn!("inschrijving {user} geweigerd: telefoon {uid:?} is geblokkeerd");
+        return err(StatusCode::FORBIDDEN, "deze telefoon is geblokkeerd");
+    }
     let csr = String::from_utf8_lossy(&body).to_string();
     let issued = match app.ca.sign_csr(&app.db, &csr, &user, uid.as_deref()) {
         Ok(i) => i,
@@ -130,6 +134,9 @@ async fn sign_client_v2(State(app): State<Arc<App>>, headers: HeaderMap, Query(q
 async fn enrollment_profile(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Q) -> Response {
     let Some(user) = basic_auth(&app, &headers) else { return StatusCode::NO_CONTENT.into_response() };
     let uid = q.iter().find(|(k, _)| k.eq_ignore_ascii_case("clientUid")).map(|(_, v)| v.clone()).unwrap_or_else(|| "*".into());
+    if app.blok.is(&uid) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     crate::profiel::voor_atak(&app, &user, &uid, None)
 }
 
@@ -139,6 +146,9 @@ async fn connection_profile(State(app): State<Arc<App>>, peer: Option<Extension<
     let get = |n: &str| q.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.clone());
     let uid = get("clientUid").unwrap_or_else(|| "*".into());
     let sinds = get("syncSecago").and_then(|s| s.parse::<i64>().ok());
+    if app.blok.is(&uid) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     crate::profiel::voor_atak(&app, &user, &uid, sinds)
 }
 

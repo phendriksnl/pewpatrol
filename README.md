@@ -65,6 +65,15 @@ De echte server: **https://app.pewpatrol.nl** (teamsite https://pewpatrol.nl, TA
   pakketvorm voor iTAK, en een koppelpagina om naar de telefoon te sturen. Rekening gehouden met wat iOS anders doet
   (certificaatduur, p12-formaat, JSON bij inschrijven). Zie [docs/TELEFOONS.md](docs/TELEFOONS.md).
 - **Rol kijker**: alles zien in de webapp, niets wijzigen (toeschouwers, demo).
+- **TAK Protocol v1 (protobuf)** op de CoT-streams: ATAK schakelt na verbinden over (kleinere berichten, minder data
+  en accu). Zelf geschreven naar de openbare protocolbeschrijving; uit te zetten met `cot.protobuf = false`.
+- **Apparaatprofielen**: teamkleur, rol en callsign per speler (of telefoon) in de webapp zetten; ATAK haalt ze op bij
+  elke verbinding (`/Marti/api/device/profile/connection`) en bij inschrijven, of meteen met "nu toepassen".
+- **Terugkijken**: een speldag opnieuw afspelen op de kaart (tijdlijn, snelheid, chat van dat moment) en de sporen als GPX.
+- **Kaartgereedschap commandopost**: meten (afstand en richting), digitale aanwijzer naar alle telefoons, speler
+  volgen, MIL-STD-2525-kaders voor markers, teller voor ongelezen chat.
+- **Beheer**: telefoon blokkeren op uid (verbinding dicht, inschrijven geweigerd), welkomstbericht per groep,
+  Prometheus-metrics (`/metrics`), eigen positie van de (veld)server via gpsd.
 - **Openbaar meekijken** met vertraging (WebSocket `/api/public/live`, zonder chat en privéberichten).
 
 ## Snel starten

@@ -196,6 +196,8 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::mqtt::routes())
         .merge(crate::profiel::routes())
         .merge(crate::terug::routes())
+        .merge(crate::blok::routes())
+        .merge(crate::metrics::routes())
         .route("/api/cot", post(raw_cot))
         .fallback(get(asset))
         .with_state(app.clone());
