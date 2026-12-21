@@ -171,6 +171,8 @@ pub struct App {
     groepen_tekst: HashMap<String, String>,
     bulk: Option<Players>,
     vraag: Option<(String, String, Box<dyn Fn(&App)>)>,
+    /// Open venster "naam wijzigen": (oude naam, nieuwe naam).
+    hernoem: Option<(String, String)>,
     // commandopost
     chat_naar: Target,
     chat_tekst: String,
@@ -290,6 +292,7 @@ impl App {
             groepen_tekst: HashMap::new(),
             bulk: None,
             vraag: None,
+            hernoem: None,
             chat_naar: Target::All,
             chat_tekst: String::new(),
             omroep: ("Ring The Bell".into(), String::new(), false),
@@ -903,6 +906,9 @@ impl App {
                         acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), format!("{} {}", u.username, if actief { "aan" } else { "uit" })));
                     }
                     ui.horizontal(|ui| {
+                        if ui.small_button("✏").on_hover_text("Naam wijzigen (telefoon blijft gekoppeld)").clicked() {
+                            acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
+                        }
                         if ui.small_button("🔑 nieuw wachtwoord").clicked() {
                             acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
                         }
@@ -926,6 +932,8 @@ impl App {
         for (m, p, b, w) in acties {
             if m == "PASSWORD" {
                 self.net.post(&format!("/api/users/{p}/password"), serde_json::json!({}), Msg::Credentials);
+            } else if m == "HERNOEM" {
+                self.hernoem = Some((p.clone(), p));
             } else if m == "KOPPEL" {
                 self.net.post("/api/koppel", serde_json::json!({"username": p}), Msg::Koppel);
             } else {
@@ -1929,6 +1937,28 @@ impl App {
         }
     }
 
+    fn hernoem_venster(&mut self, ctx: &egui::Context) {
+        let Some((oud, nieuw)) = self.hernoem.as_mut() else { return };
+        let mut open = true;
+        let mut doen = false;
+        egui::Window::new(format!("{oud}: naam wijzigen")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.label("Nieuwe gebruikersnaam (kleine letters, cijfers, - of _). Wachtwoord, telefoons en teamgegevens gaan mee; de speler logt daarna in met de nieuwe naam.");
+            let r = ui.add(egui::TextEdit::singleline(nieuw).desired_width(200.0));
+            let n = nieuw.trim().to_lowercase();
+            let geldig = !n.is_empty() && n != *oud && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+            ui.label(RichText::new("De callsign in ATAK/iTAK stelt de speler zelf in op de telefoon.").small().weak());
+            doen = ui.add_enabled(geldig, egui::Button::new("✏ Wijzigen")).clicked() || (geldig && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+        });
+        if doen {
+            if let Some((oud, nieuw)) = self.hernoem.take() {
+                let n = nieuw.trim().to_lowercase();
+                self.actie("POST", &format!("/api/users/{oud}/rename"), Some(serde_json::json!({"nieuw": n})), &format!("{oud} heet nu {n}"), Some(Tab::Spelers));
+            }
+        } else if !open {
+            self.hernoem = None;
+        }
+    }
+
     fn vraag_venster(&mut self, ctx: &egui::Context) {
         let Some((titel, tekst, _)) = &self.vraag else { return };
         let (titel, tekst) = (titel.clone(), tekst.clone());
@@ -2020,6 +2050,7 @@ impl eframe::App for App {
         self.koppel_venster(&ctx);
         self.bulk_venster(&ctx);
         self.vraag_venster(&ctx);
+        self.hernoem_venster(&ctx);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

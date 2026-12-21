@@ -135,6 +135,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/users/bulk", post(bulk_users))
         .route("/api/users/{u}", delete(delete_user).patch(update_user))
         .route("/api/users/{u}/password", post(reset_password))
+        .route("/api/users/{u}/rename", post(rename_user))
         .route("/api/users/{u}/package", get(user_package))
         .route("/api/users/{u}/itak", get(user_itak))
         .route("/api/me/itak", get(my_itak))
@@ -307,6 +308,22 @@ async fn delete_user(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path
     }
     let n = app.hub.kick_user(&u);
     tracing::info!("{} verwijdert gebruiker {u} (certificaten ingetrokken, {n} verbindingen verbroken)", a.username);
+    ok()
+}
+
+#[derive(serde::Deserialize)]
+struct Hernoem {
+    nieuw: String,
+}
+
+/// Gebruikersnaam wijzigen; open verbindingen worden verbroken en komen terug onder de nieuwe naam.
+async fn rename_user(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>, Json(h): Json<Hernoem>) -> Response {
+    let nieuw = h.nieuw.trim().to_lowercase();
+    if let Err(e) = app.db.rename_user(&u, &nieuw) {
+        return bad(e);
+    }
+    let n = app.hub.kick_user(&u);
+    tracing::info!("{} hernoemt gebruiker {u} → {nieuw} ({n} verbindingen opnieuw)", a.username);
     ok()
 }
 

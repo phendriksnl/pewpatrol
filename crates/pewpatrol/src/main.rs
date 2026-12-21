@@ -121,6 +121,8 @@ enum UserCmd {
         password: Option<String>,
     },
     Del { username: String },
+    /// Gebruikersnaam wijzigen (certificaten, telefoons en teamgegevens gaan mee).
+    Rename { username: String, nieuw: String },
 }
 
 #[derive(Subcommand)]
@@ -192,6 +194,10 @@ fn main() -> anyhow::Result<()> {
                 UserCmd::Passwd { username, password } => {
                     db.set_password(&username, &password_arg(password)?)?;
                     println!("wachtwoord van {username} gewijzigd");
+                }
+                UserCmd::Rename { username, nieuw } => {
+                    db.rename_user(&username, &nieuw)?;
+                    println!("{username} heet nu {nieuw} (herstart de server als die draait)");
                 }
                 UserCmd::Del { username } => {
                     db.delete_user(&username)?;

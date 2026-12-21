@@ -172,6 +172,42 @@ impl Db {
         Ok(())
     }
 
+    /// Gebruikersnaam wijzigen, overal tegelijk (certificaten, apparaten, sessies, koppelcodes, bestanden,
+    /// team): gekoppelde telefoons blijven werken (het certificaat wordt op serienummer opgezocht).
+    pub fn rename_user(&self, oud: &str, nieuw: &str) -> anyhow::Result<()> {
+        valid_username(nieuw)?;
+        if oud == nieuw {
+            return Ok(());
+        }
+        let mut g = self.c();
+        let tx = g.transaction()?;
+        if tx.query_row("SELECT 1 FROM users WHERE username=?1", params![nieuw], |_| Ok(())).optional()?.is_some() {
+            bail!("gebruiker {nieuw} bestaat al");
+        }
+        if tx.execute("UPDATE users SET username=?2 WHERE username=?1", params![oud, nieuw])? == 0 {
+            bail!("gebruiker {oud} bestaat niet");
+        }
+        let kolommen = [
+            ("certs", "username"),
+            ("euds", "username"),
+            ("sessions", "username"),
+            ("koppelcodes", "username"),
+            ("files", "uploader"),
+            ("skirm_stemmen", "username"),
+            ("skirm_stemmen", "rijdt_mee"),
+            ("skirm_rijders", "username"),
+        ];
+        for (t, k) in kolommen {
+            if let Err(e) = tx.execute(&format!("UPDATE {t} SET {k}=?2 WHERE {k}=?1"), params![oud, nieuw]) {
+                if !e.to_string().contains("no such table") {
+                    return Err(e.into());
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn delete_user(&self, username: &str) -> anyhow::Result<()> {
         let c = self.c();
         c.execute("DELETE FROM users WHERE username=?1", params![username])?;
@@ -545,6 +581,22 @@ pub fn valid_username(u: &str) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hernoemen() {
+        let db = Db::memory();
+        db.add_user("glen", "geheim123", "user", &["Blauw".into()]).unwrap();
+        db.add_user("rick", "geheim123", "user", &[]).unwrap();
+        db.c().execute("INSERT INTO certs(serial,username,issued,expires) VALUES('ab','glen','x','y')", []).unwrap();
+        assert!(db.rename_user("glen", "rick").is_err(), "bestaat al");
+        assert!(db.rename_user("glen", "Glenn").is_err(), "ongeldige naam");
+        assert!(db.rename_user("nobody", "x").is_err());
+        db.rename_user("glen", "glenn").unwrap();
+        assert!(db.user("glen").is_none());
+        assert_eq!(db.user("glenn").unwrap().groups, ["Blauw"]);
+        assert!(db.verify("glenn", "geheim123").is_some());
+        assert_eq!(db.cert_ok("ab").as_deref(), Some("glenn"));
+    }
+
     #[test]
     fn koppelcode_beperkt() {
         let db = Db::memory();

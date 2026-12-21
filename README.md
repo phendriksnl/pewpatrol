@@ -65,6 +65,7 @@ Zonder webapp kan het ook via de CLI:
 ```sh
 pewpatrol user add patrick --role admin --groups '*'
 pewpatrol user add rick --groups Blauw
+pewpatrol user rename glen glenn   # naam wijzigen; telefoons en teamgegevens gaan mee (ook: Spelers → ✏)
 pewpatrol cert package rick                   # pewpatrol-rick.zip → openen in ATAK
 pewpatrol cert list | pewpatrol cert revoke <serie>
 pewpatrol token node-red                      # API-token
