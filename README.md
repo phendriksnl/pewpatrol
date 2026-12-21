@@ -33,12 +33,17 @@ De echte server: **https://app.pewpatrol.nl** (teamsite https://pewpatrol.nl, TA
   opslaan en herstarten, API-tokens.
 - **REST-API** met tokens, ook **compatibel met FreeTAKServer** (`/ManageChat/postChatToAll`, `/ManageGeoObject/postGeoObject`,
   `/ManageEmergency/*`, `/ManagePresence/postPresence`).
+- **Events en koppelingen**: live events (posities, chat, noodmeldingen, verbindingen, PMR) via SSE
+  (`/api/events`), webhooks met HMAC-handtekening, en een **ingebouwde MQTT-broker** met opdrachten terug
+  (`pewpatrol/cmd/chat`, `…/marker`, `…/emergency`). Rechtstreeks bruikbaar met Node-RED, Home Assistant, ESP32-props;
+  Zenoh via zenoh-bridge-mqtt. Zie [docs/API.md](docs/API.md), met Node-RED-voorbeelden.
 - **PMR446-ontvanger** via SDR (rtl_tcp, `rx_sdr`/SoapySDR of bestand). De binary splitst alle 16 kanalen,
   doet FM-demodulatie, squelch en CTCSS-herkenning, en biedt per kanaal live meeluisteren in de webapp,
   WAV-opnames per uitzending en activiteitsmeldingen.
-- **Meshtastic-gateway** (LoRa): een node via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (wifi, `meshtasticd` op
-  Linux/Flipper One). Trackers zonder telefoon en ATAK-plugin-spelers komen op de kaart, LoRa-tekst wordt chat, en
-  chat/omroep/alarm van de commandopost gaat het mesh in. Zie [docs/MESHTASTIC.md](docs/MESHTASTIC.md).
+- **Meshtastic-gateway** (LoRa): een node via USB (RAK4631, T1000-E, Heltec, T-Beam), TCP (wifi, `meshtasticd` op
+  Linux/Flipper One) of via MQTT (telefoons met de Meshtastic-app als gateway). Leest de oude ATAK-plugin (V1) en de
+  lokale TAK-server van de Meshtastic-app 2.8 (TAKPacketV2, ook gecomprimeerd). Spelers met 5G én LoRa komen er één
+  keer uit, en LoRa neemt het over als 5G wegvalt. Zie [docs/MESHTASTIC.md](docs/MESHTASTIC.md).
 - **Kaartpakketten per veld** als ATAK-data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay,
   objecten en spawns. Downloaden, op de server zetten of naar alle telefoons pushen. Zie [docs/KAARTEN.md](docs/KAARTEN.md).
 - **Team (📅)**: veldenagenda met de open skirms van B&A, Combat City, Blood Bounds en Gladiator (automatisch
