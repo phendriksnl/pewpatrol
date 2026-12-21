@@ -182,6 +182,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/ManagePresence/postPresence", post(fts_presence))
         .merge(crate::team::routes())
         .merge(crate::prik::routes())
+        .merge(crate::video::routes())
         .fallback(get(asset))
         .with_state(app.clone());
     if app.cfg.web.marti_anonymous {

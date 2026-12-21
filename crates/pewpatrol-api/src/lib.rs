@@ -26,6 +26,78 @@ pub struct Config {
     pub meshtastic: Vec<Meshtastic>,
     /// Ingebouwde Mumble-server (spraak, ook de PMR-kanalen).
     pub mumble: Mumble,
+    /// Video (drones, bodycams) via MediaMTX.
+    pub video: Video,
+}
+
+/// Video: pewpatrol start MediaMTX als hulpprogramma (RTMP/RTSP in, WebRTC/RTSP uit) en regelt de logins.
+/// Streamen mag elke speler (geen kijker) met zijn eigen naam en wachtwoord; kijken met een account of het
+/// kijktoken (voor ATAK en de webapp).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Video {
+    pub enabled: bool,
+    /// Pad naar het programma `mediamtx`.
+    pub mediamtx: String,
+    /// RTMP in (DJI-drones, OBS, Larix); leeg = uit.
+    pub rtmp: String,
+    /// RTSP in en uit (ATAK, VLC), alleen TCP; leeg = uit.
+    pub rtsp: String,
+    /// WebRTC-media over TCP (de webapp); via de publieke ingang doorgestuurd.
+    pub webrtc_tcp: String,
+    /// Naam of IP waarop spelers de server van buiten bereiken (URL's); leeg = `hostname`.
+    pub publiek: String,
+    /// IP-adressen die de browser voor WebRTC gebruikt (ICE); leeg = `publiek`.
+    pub ice_hosts: Vec<String>,
+    /// Interne poorten van MediaMTX (alleen 127.0.0.1).
+    pub api_poort: u16,
+    pub webrtc_poort: u16,
+}
+
+impl Default for Video {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            mediamtx: "mediamtx".into(),
+            rtmp: "0.0.0.0:1935".into(),
+            rtsp: "0.0.0.0:8554".into(),
+            webrtc_tcp: "0.0.0.0:8189".into(),
+            publiek: String::new(),
+            ice_hosts: vec![],
+            api_poort: 9997,
+            webrtc_poort: 8889,
+        }
+    }
+}
+
+/// `GET /api/video`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct VideoOverzicht {
+    pub enabled: bool,
+    pub draait: bool,
+    pub fout: Option<String>,
+    pub streams: Vec<VideoStream>,
+    /// Kijktoken (voor de links hieronder).
+    pub token: String,
+    /// Voorbeeld-URL's (`{naam}` = streamnaam; `{gebruiker}`/`{wachtwoord}` = eigen account).
+    pub rtmp_url: Option<String>,
+    pub rtsp_publiceer: Option<String>,
+    pub rtsp_kijk: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct VideoStream {
+    pub naam: String,
+    pub live: bool,
+    pub sporen: Vec<String>,
+    pub kijkers: usize,
+    /// Bijv. rtmpConn, rtspSession, webRTCSession.
+    pub bron: String,
+    pub sinds: Option<String>,
+    /// Webspeler (pad met kijktoken).
+    pub speler: String,
+    /// RTSP voor ATAK/VLC (met kijktoken).
+    pub rtsp: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -110,6 +182,7 @@ impl Default for Config {
             pmr: Pmr::default(),
             meshtastic: vec![],
             mumble: Mumble::default(),
+            video: Video::default(),
         }
     }
 }

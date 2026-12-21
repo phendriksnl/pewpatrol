@@ -20,6 +20,7 @@ mod stream;
 mod team;
 mod tls;
 mod veldkit;
+mod video;
 mod web;
 
 use anyhow::Context;
@@ -332,6 +333,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             );
         }
         pmr::spawn(app.clone());
+        video::spawn(app.clone());
         app.mesh.spawn(app.hub.clone());
         let mut tasks = tokio::task::JoinSet::new();
         let l = app.cfg.listen.clone();

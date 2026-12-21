@@ -13,6 +13,7 @@ use std::sync::mpsc::{channel, Receiver};
 use walkers::{HttpTiles, Map, MapMemory, Position};
 
 mod team;
+mod video;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
 pub enum Tab {
@@ -27,13 +28,14 @@ pub enum Tab {
     Pmr,
     Mesh,
     Spraak,
+    Video,
     Instellingen,
     Api,
     Account,
 }
 
 impl Tab {
-    const ADMIN: [Tab; 13] = [
+    const ADMIN: [Tab; 14] = [
         Tab::Kaart,
         Tab::Team,
         Tab::Commandopost,
@@ -44,11 +46,12 @@ impl Tab {
         Tab::Pmr,
         Tab::Mesh,
         Tab::Spraak,
+        Tab::Video,
         Tab::Instellingen,
         Tab::Api,
         Tab::Account,
     ];
-    const USER: [Tab; 4] = [Tab::Kaart, Tab::Team, Tab::Spraak, Tab::Account];
+    const USER: [Tab; 5] = [Tab::Kaart, Tab::Team, Tab::Spraak, Tab::Video, Tab::Account];
     fn naam(self) -> &'static str {
         match self {
             Tab::Kaart => "🗺 Kaart",
@@ -61,6 +64,7 @@ impl Tab {
             Tab::Pmr => "📻 PMR446",
             Tab::Mesh => "📶 Mesh",
             Tab::Spraak => "🎧 Spraak",
+            Tab::Video => "🎥 Video",
             Tab::Instellingen => "⚙ Instellingen",
             Tab::Api => "🔑 API",
             Tab::Account => "👤 Mijn account",
@@ -96,6 +100,7 @@ pub enum Msg {
     Bulk(Res<BulkResult>),
     SetupDone(Res<SetupDone>),
     PmrStatus(Res<PmrStatus>),
+    Video(Res<VideoOverzicht>),
     Mesh(Res<Vec<MeshStatus>>),
     Mumble(Res<MumbleStatus>),
     Team(Res<TeamOverzicht>),
@@ -179,6 +184,8 @@ pub struct App {
     omroep: (String, String, bool),
     // pmr
     pmr_status: Option<PmrStatus>,
+    video: Option<VideoOverzicht>,
+    video_ververst: f64,
     // kaartpakketten
     kaarten: Vec<KaartKit>,
     kaarten_ververs: f64,
@@ -297,6 +304,8 @@ impl App {
             chat_tekst: String::new(),
             omroep: ("Ring The Bell".into(), String::new(), false),
             pmr_status: None,
+            video: None,
+            video_ververst: 0.0,
             mesh: None,
             kaarten: vec![],
             kaarten_ververs: 0.0,
@@ -364,6 +373,7 @@ impl App {
             Tab::Mesh => n.get("/api/mesh", Msg::Mesh),
             Tab::Spraak => n.get("/api/mumble", Msg::Mumble),
             Tab::Team => n.get("/api/team", Msg::Team),
+            Tab::Video => n.get("/api/video", Msg::Video),
             Tab::Pmr => {
                 n.get("/api/pmr/status", Msg::PmrStatus);
                 n.get("/api/pmr/recordings", Msg::Recordings);
@@ -583,6 +593,10 @@ impl App {
                 Msg::Mesh(r) => match r {
                     Ok(m) => self.mesh = Some(m),
                     Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Video(r) => match r {
+                    Ok(v) => self.video = Some(v),
+                    Err(e) => self.melden(format!("video: {e}"), true, ctx),
                 },
                 Msg::PmrStatus(r) => {
                     if let Ok(s) = r {
@@ -2032,6 +2046,7 @@ impl eframe::App for App {
             match self.v.tab {
                 Tab::Kaart => self.kaart_tab(ui),
                 Tab::Team => self.team_tab(ui),
+                Tab::Video => self.video_tab(ui),
                 Tab::Verbindingen => self.verbindingen_tab(ui),
                 Tab::Spelers => self.spelers_tab(ui),
                 Tab::Certificaten => self.certificaten_tab(ui),
