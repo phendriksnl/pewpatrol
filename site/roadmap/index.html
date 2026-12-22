@@ -390,7 +390,9 @@
       evenementkoppelingen. ZeroTier houdt servers achter 4G op vaste adressen bereikbaar (naast SkirmTAK draaien vanwege de
       gemengde MPL/nonfree-licentie). <a href="https://github.com/eclipse-zenoh/zenoh">Zenoh</a> (Apache-2.0 OF EPL-2.0) past goed
       bij sensoren, accu-status en P2000/PMR-telemetrie — eerst via MQTT/Flows, eventueel later als optionele feature.
-      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/ZEROTIER-ZENOH.md">docs/nl/ZEROTIER-ZENOH.md</a>.</p></div>
+      <strong>Shortlist:</strong> <a href="https://github.com/n0-computer/iroh"><code>iroh</code> v1.7.0</a> (Apache-2.0, puur Rust)
+      voor ingebouwde P2P QUIC + NAT-traversal tussen team- en veldservers (koppelen met Node-ID i.p.v. IP's/poorten).
+      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/ZEROTIER-ZENOH.md">docs/nl/ZEROTIER-ZENOH.md</a>.</p></div>
     <div class="kaart"><h3>📟 CoreMP135 demo-veldnode <span class="stand s-klaar">draait live</span></h3><p>Draait nu echt op een M5Stack CoreMP135 (armv7):
       de 23 MB statische server zonder Flows (<strong>11,7 MB RAM</strong>) plus een <strong>426 KB</strong> 320×240 touchscreen-menu
       (<code>crates/skirmtak-lcd</code>, <strong>0,74 MB RAM</strong>) met de tabs <b>STATUS</b>, <b>QR</b>, <b>POORT</b> en <b>INFO</b>.
