@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Voorstel: één server voor het hele veld · PewPatrol × SkirmTAK</title>
+<meta property="og:title" content="Voorstel: één server voor het hele veld">
+<meta property="og:description" content="Veiliger spelen, een live scorebord en rood en blauw op één kaart: een voorstel van PewPatrol voor de organisatie, met SkirmTAK (gratis, open source).">
+<meta property="og:image" content="https://pewpatrol.nl/img/pitch/commandopost-tv.webp">
+<meta name="theme-color" content="#12161a">
+<style>
+  :root { --bg:#12161a; --vlak:#1b2228; --vlak2:#232c33; --tekst:#e3e7ea; --zacht:#9aa6ae; --accent:#f2a541; --groen:#7fb069; --rood:#e5534b; --blauw:#4aa3df; --rand:#2e3a42; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--tekst); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--accent); }
+  main { max-width: 980px; margin: 0 auto; padding: 0 18px 70px; }
+  .kop { padding: 46px 0 10px; }
+  .label { display: inline-block; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); border-radius: 20px; padding: 3px 12px; }
+  h1 { font-size: clamp(32px, 6vw, 54px); line-height: 1.08; margin: 16px 0 14px; }
+  h1 em { font-style: normal; color: var(--accent); }
+  h2 { font-size: 26px; margin: 46px 0 14px; }
+  h3 { margin: 0 0 6px; font-size: 18px; }
+  .intro { font-size: 20px; color: #c9d0d5; max-width: 760px; }
+  figure { margin: 24px 0; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid var(--rand); }
+  figure img.licht { background: #fbfbf9; }
+  figcaption { color: var(--zacht); font-size: 14px; margin-top: 8px; }
+  .drie { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .twee { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .drie, .twee { grid-template-columns: 1fr; } }
+  .kaart { background: var(--vlak); border: 1px solid var(--rand); border-radius: 12px; padding: 18px; }
+  .kaart p, .kaart li { color: var(--zacht); margin: 4px 0; } .kaart ul, .kaart ol { padding-left: 20px; margin: 6px 0 0; }
+  .groot { font-size: 30px; display: block; margin-bottom: 4px; }
+  .stappen { counter-reset: s; display: grid; gap: 12px; }
+  .stap { background: var(--vlak); border: 1px solid var(--rand); border-radius: 12px; padding: 16px 18px 16px 64px; position: relative; }
+  .stap::before { counter-increment: s; content: counter(s); position: absolute; left: 18px; top: 16px; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: #1a1205; font-weight: 800; display: grid; place-items: center; }
+  .stap p { color: var(--zacht); margin: 2px 0 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 15.5px; margin: 10px 0; }
+  th, td { border: 1px solid var(--rand); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--vlak2); } td { color: #c9d0d5; }
+  .let { border-left: 4px solid var(--accent); background: var(--vlak); padding: 14px 18px; border-radius: 0 12px 12px 0; color: #c9d0d5; margin: 16px 0; }
+  .let.rood { border-color: var(--rood); }
+  .klein { font-size: 14px; color: var(--zacht); }
+  .cta { background: linear-gradient(135deg, #2b2418, #1b2228); border: 1px solid #5a4520; border-radius: 14px; padding: 22px; margin-top: 40px; }
+  .knop { display: inline-block; padding: 11px 18px; border-radius: 8px; font-weight: 650; text-decoration: none; border: 1px solid var(--rand); color: var(--tekst); background: var(--vlak2); margin: 6px 8px 0 0; }
+  .knop.hoofd { background: var(--accent); color: #1a1205; border-color: var(--accent); }
+  footer { border-top: 1px solid var(--rand); color: var(--zacht); font-size: 14px; padding: 24px 16px; text-align: center; }
+  @media print { body { background: #fff; color: #000; } .kaart, .stap, .let, .cta { background: #fff; } }
+</style>
+</head>
+<body>
+<main>
+<section class="kop">
+  <span class="label">Voorstel voor de organisatie</span>
+  <h1>Eén server voor het hele veld.<br><em>Veiliger, eerlijker, spannender.</em></h1>
+  <p class="intro">Steeds meer spelers gebruiken ATAK of iTAK op hun telefoon. Wat als de spelleiding en de marshals iedereen live op
+    de kaart zien, een noodmelding binnen seconden binnenkomt met de exacte plek, en de stand van het spel op een tv bij de
+    commandopost staat? Dat kan met <b>SkirmTAK</b>: gratis, open source, en gemaakt door airsofters, voor airsoft.</p>
+  <figure><img src="/img/pitch/commandopost-tv.webp" alt="Impressie: commandopost met een tv met kaart, klok en stand; een spelleider en een marshal kijken mee" width="1360" height="768">
+    <figcaption>Impressie van de commandopost op speeldag.</figcaption></figure>
+</section>
+
+<section>
+  <h2>Wat levert het de organisatie op?</h2>
+  <div class="drie">
+    <div class="kaart"><span class="groot">🦺</span><h3>Veiligheid</h3><p>Een noodmelding of "medic" komt meteen bij de marshals binnen, met de plek op de kaart. De dichtstbijzijnde marshal ziet het eerst. Ook bij spelers die je niet kent.</p></div>
+    <div class="kaart"><span class="groot">⏱</span><h3>Grip op het spel</h3><p>Start, rondes, "nog 5 minuten" en ENDEX gaan in één keer naar alle telefoons, als melding die opvalt. Geen geschreeuw of gemiste toeter meer.</p></div>
+    <div class="kaart"><span class="groot">🏆</span><h3>Live scorebord</h3><p>Doelen met eigenaar en tijd, punten per kant. Op een tv bij de commandopost en in de app van de spelers. Een sirene of rookpot bij een verovering kan ook.</p></div>
+    <div class="kaart"><span class="groot">🔴🔵</span><h3>Rood en blauw op één kaart</h3><p>Teams van dezelfde kant zien elkaar, ook als het verschillende clubs zijn. Naar de andere kant gaat nooit iets.</p></div>
+    <div class="kaart"><span class="groot">🎟</span><h3>Snel bij de poort</h3><p>Teams met een eigen server koppelen niets opnieuw. Losse spelers scannen een QR-code en spelen mee; het gastaccount ruimt zichzelf op.</p></div>
+    <div class="kaart"><span class="groot">📼</span><h3>Nabespreking</h3><p>Na afloop het spel terugkijken op de luchtfoto: wie liep waar, wanneer vielen de doelen. Mooi voor de debrief en voor social media.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Hoe het werkt</h2>
+  <figure><img class="licht" src="/img/roadmap/event-federation.svg" alt="Schema: de evenementserver bij de organisatie met spelleiding, scorebord en marshals; teamservers en losse spelers haken aan; regels bepalen wie wat ziet" loading="lazy">
+    <figcaption>De organisatie draait de evenementserver. Elk team houdt zijn eigen server; losse spelers verbinden direct.</figcaption></figure>
+  <div class="twee">
+    <div class="kaart"><h3>Wie ziet wat?</h3><ul>
+      <li><b>Spelleiding en marshals:</b> iedereen op de kaart, alle noodmeldingen.</li>
+      <li><b>Teams van dezelfde kant:</b> elkaar, als de leiding en de teams dat willen.</li>
+      <li><b>De andere kant:</b> niets. De server controleert elk bericht.</li>
+      <li><b>Interne teamchat en plannen:</b> blijven op de server van het team zelf.</li>
+    </ul></div>
+    <div class="kaart"><h3>Wat heb je nodig?</h3><ul>
+      <li>Een laptop, mini-pc of Raspberry Pi bij de commandopost, of een server online. SkirmTAK is één programma, zonder installatie.</li>
+      <li>4G op het veld, of een eigen wifi-punt voor plekken zonder bereik.</li>
+      <li>Spelers met ATAK (Android) of iTAK (iPhone), allebei gratis.</li>
+      <li>Optioneel: een tv voor het scorebord.</li>
+    </ul></div>
+  </div>
+  <div class="let"><b>Kosten:</b> de software is gratis en open source (MIT/Apache). Er is geen abonnement, er is geen cloud en de gegevens blijven bij de organisatie.
+    PewPatrol helpt bij het opzetten en bij de eerste speeldagen.</div>
+</section>
+
+<section>
+  <h2>Extra: het veld in 3D</h2>
+  <p style="color:#c9d0d5">Met een drone maken we van het veld een fotorealistisch 3D-model (Gaussian splatting) waar je in de browser doorheen
+    vliegt, met spawns, doelen en grenzen erin. Ideaal voor een briefing van nieuwe spelers en marshals, en voor de website van het veld.</p>
+  <div class="twee">
+    <div class="kaart"><h3>🚁 Zo vliegen we het veld in</h3><ol>
+      <li><b>Licht:</b> bewolkt is het best (zachte schaduwen), geen felle zon of wind.</li>
+      <li><b>Leeg veld:</b> geen mensen of bewegende dingen in beeld.</li>
+      <li><b>Rondjes:</b> per belangrijke plek (fort, dorp, brug) twee of drie rondjes op verschillende hoogtes (bijv. 8, 15 en 25 m), camera schuin naar beneden.</li>
+      <li><b>Overzicht:</b> daarna een raster over het hele veld op 30 tot 40 m, camera recht naar beneden en schuin, met veel overlap (70–80%).</li>
+      <li><b>Beeld:</b> 4K-video met een vaste belichting, of foto's elke 1 à 2 seconden. Langzaam vliegen.</li>
+      <li><b>Ook laag:</b> een paar looprondes met de telefoon tussen de obstakels, waar de drone niet kan komen.</li>
+    </ol></div>
+    <div class="kaart"><h3>📋 Regels en daarna</h3><ul>
+      <li>Vliegen volgens de dronewet (open categorie): de piloot is geregistreerd bij de RDW, er wordt niet boven mensen gevlogen, maximaal 120 m hoog en de drone blijft in zicht. Check met de GoDrone-kaart of er een no-fly-zone ligt.</li>
+      <li>Toestemming van de terreineigenaar.</li>
+      <li>PewPatrol maakt er thuis het 3D-model van (dat vraagt een flinke videokaart) en zet het met de veldkit in SkirmTAK.</li>
+      <li>De beelden blijven van de organisatie en worden alleen voor het veld gebruikt.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>Voorstel: klein beginnen</h2>
+  <div class="stappen">
+    <div class="stap"><h3>Proef op een gewone speeldag</h3><p>De organisatie draait de evenementserver; wij zetten hem op en staan erbij. Een of twee marshals gebruiken ATAK. PewPatrol koppelt zijn teamserver.</p></div>
+    <div class="stap"><h3>Alleen veiligheid</h3><p>We delen alleen noodmeldingen en ENDEX. Zo zien we zonder risico wat het oplevert en wat spelers ervan vinden.</p></div>
+    <div class="stap"><h3>Scorebord en tv</h3><p>Als het bevalt: doelen, stand en klok op een tv bij de commandopost en in de apps.</p></div>
+    <div class="stap"><h3>Rood en blauw, andere teams erbij</h3><p>Andere teams uitnodigen om met hun eigen server aan te haken, en kanten instellen zodat teams van dezelfde kant elkaar zien.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Eerlijk over de stand</h2>
+  <table>
+    <tr><th>Onderdeel</th><th>Stand</th></tr>
+    <tr><td>TAK-server voor ATAK/iTAK, koppelen met QR, teams, terugkijken, spraak (Mumble), PMR-meeluisteren, LoRa</td><td>werkt nu, in gebruik bij PewPatrol</td></tr>
+    <tr><td>Servers aan elkaar koppelen (federatie)</td><td>werkt nu</td></tr>
+    <tr><td>Noodmelding en ENDEX naar alle telefoons</td><td>werkt nu</td></tr>
+    <tr><td>Regels per team, kanten (rood/blauw), marshal-rol</td><td>gepland, een paar dagen werk</td></tr>
+    <tr><td>Scorebord, klok en fases, tv-scherm</td><td>gepland, ongeveer een week werk</td></tr>
+    <tr><td>Gastaccounts met QR bij de poort</td><td>gepland</td></tr>
+    <tr><td>3D-model van het veld</td><td>idee, eerste proef met een drone</td></tr>
+  </table>
+  <p class="klein">De eerste proef (stap 1 en 2) kan met wat er nu al is. Voor het scorebord bouwen we verder zodra de organisatie het ziet zitten.</p>
+  <div class="let rood"><b>Privacy:</b> posities zijn alleen tijdens het spel zichtbaar voor de spelleiding en marshals. Spelers weten dat vooraf. We
+    stellen voor alles na 30 dagen te wissen, behalve de stand. Toeschouwers zien hooguit aantallen per sector, nooit namen.</div>
+</section>
+
+<section class="cta">
+  <h2 style="margin-top:0">Zullen we het een keer proberen?</h2>
+  <p style="color:#c9d0d5">We komen graag langs om het te laten zien, met een paar telefoons en een tv. Een halfuur is genoeg.</p>
+  <p style="color:#c9d0d5">Spreek een van ons aan op het veld, of laat het weten via de spelers van PewPatrol.</p>
+  <a class="knop" href="https://roadmap.pewpatrol.nl">Bekijk de roadmap</a>
+  <a class="knop" href="https://skirmtak.com">Over SkirmTAK</a>
+</section>
+</main>
+<footer>PewPatrol · airsoftteam uit Nederland · SkirmTAK is gratis en open source (MIT of Apache-2.0) · afbeeldingen zijn impressies</footer>
+</body>
+</html>
