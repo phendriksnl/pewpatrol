@@ -70,7 +70,7 @@
 <body>
 <header class="nav"><div class="binnen">
   <a class="logo" href="https://pewpatrol.nl/">PEW<span>PATROL</span></a>
-  <nav><a href="#overzicht">Overzicht</a><a href="#flows">Flows</a><a href="#app">Webapp</a><a href="#binary">Eén binary</a><a href="#auth">Inloggen</a><a href="#veldnode">Veldnode</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#vragen">Vragen</a><a href="#verder">Verder werken</a></nav>
+  <nav><a href="#overzicht">Overzicht</a><a href="#flows">Flows</a><a href="#app">Webapp</a><a href="#cp">Commandopost</a><a href="#binary">Eén binary</a><a href="#auth">Inloggen</a><a href="#veldnode">Veldnode</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#vragen">Vragen</a><a href="#verder">Verder werken</a></nav>
 </div></header>
 
 <main>
@@ -100,11 +100,13 @@
       <a class="item" href="#flows">Flows: Node-RED-stijl, ingebouwd<small>proef · branch flows</small></a>
       <a class="item" href="#app">Nettere webapp<small>menu links, meldingen, tabellen, overzicht</small></a>
       <a class="item" href="#binary">Alles in één statische binary<small>x86_64 + ARM</small></a>
+      <a class="item" href="#cp">Wallboard, chat-tabbladen, offline kaart<small>voor de commandopost</small></a>
     </div>
     <div class="kolom later"><h3>Later · 0.3+</h3>
       <a class="item" href="#veldnode">Veldnode-image<small>eerst Raspberry Pi 5, dan Flipper One-klasse</small></a>
       <a class="item" href="#radio">Eigen portofoon in Mumble met PTT<small>USB-audio + Kenwood-stekker</small></a>
       <a class="item" href="#flows">SkirmTAK-blokjes en voorbeeldflows<small>sirene, scorebord, geofence</small></a>
+      <a class="item" href="#cp">Heatmap, gastaccounts<small>veldkaart-editor, publieke kaart</small></a>
       <a class="item" href="#auth">LDAP en één keer inloggen<small>clubaccounts, OIDC, groepen → teams</small></a>
     </div>
     <div class="kolom"><h3>Ideeën</h3>
@@ -146,7 +148,8 @@
 <section id="app">
   <h2>Een nettere webapp <span class="stand s-idee">gepland</span></h2>
   <div class="tekst"><p>De webapp is gegroeid tot 15 tabbladen op één balk. De volgende versie krijgt een duidelijke indeling, met
-    widgets uit egui zelf en goed onderhouden community-crates (allemaal MIT/Apache, werken in de browser):</p></div>
+    widgets uit egui zelf en goed onderhouden community-crates (allemaal MIT/Apache, werken in de browser), en met wat al goed werkt
+    in onze andere egui-apps: <a href="https://p2000.barfu.nl">P2000</a> (live meldingen, kaart, wallboard) en vertoon (narrowcasting-editor).</p></div>
   <figure><img class="licht" src="/img/roadmap/ui-refresh.svg" alt="Mockup: bovenbalk met status, menu links in groepen, statuskaartjes met grafiekjes, sorteerbare spelerstabel met zoeken en rijmenu, minikaart, laatste berichten en een melding" loading="lazy">
     <figcaption>Schets van de nieuwe indeling (onze mockup, geen screenshot).</figcaption></figure>
   <table>
@@ -157,8 +160,37 @@
     <tr><td>Iconen in plaats van emoji</td><td>egui_material_icons</td><td>rustiger en professioneler</td></tr>
     <tr><td>Tabellen met vaste kop, sorteren, zoeken, menu per rij</td><td>egui_extras / egui_table</td><td>spelers en verbindingen in één oogopslag</td></tr>
     <tr><td>Overzicht met kaartjes en grafiekjes</td><td>egui_plot</td><td>online, noodmeldingen, mesh, spraak bij elkaar</td></tr>
+    <tr><td>Berichten als kaartjes met een rand in teamkleur, badges voor team en rol; één kleur per team overal (marker, badge, filter)</td><td>eigen helpers uit de P2000-app (zelfde egui-versie)</td><td>meteen zien wie wat zei; SOS valt op in rood</td></tr>
+    <tr><td>Filterkolom (teams, kanalen, tijd) in Commandopost en Terugkijken</td><td><code>Panel::left</code>, op de telefoon inklapbaar</td><td>dat ene belangrijke bericht snel terugvinden</td></tr>
+    <tr><td><b>Wallboard</b> voor de commandopost: grote klok, speltimer, kaart, stand, laatste berichten, ticker; met <code>#wallboard</code> op een tv</td><td>egui, idee uit P2000 en vertoon</td><td>iedereen bij de commandopost ziet hoe het spel ervoor staat; SkirmTAK kan stand en SOS ook naar een vertoon-scherm sturen</td></tr>
+    <tr><td><b>Veldkaart-editor</b>: spawns, doelen en zones op de kaart slepen, met handgrepen vergroten, hulplijnen, eigenschappenpaneel, ongedaan maken</td><td>patroon uit vertoon</td><td>een veldkit in de browser maken in plaats van in een bestand</td></tr>
+    <tr><td>Omroep-sjablonen met live waarden, zoals <code>{{stand.blauw}}</code> of <code>{{tijd_over}}</code></td><td>kleine invuller, uit vertoon</td><td>"Blauw staat voor met {{stand.blauw}}–{{stand.rood}}" in één klik</td></tr>
+    <tr><td>Notificatiebel met paneel</td><td>egui</td><td>gemiste berichten en alarmen op één plek</td></tr>
     <tr><td>Flow-editor in de app</td><td>nu een iframe, later <code>egui_webview</code></td><td>pop-ups van egui kunnen dan over de editor</td></tr>
   </table>
+</section>
+
+<section id="cp">
+  <h2>Commandopost en na de skirm <span class="stand s-idee">gepland</span></h2>
+  <div class="tekst"><p>Nieuwe functies, veel ervan al bewezen in onze andere egui-apps (<a href="https://p2000.barfu.nl">P2000</a>, vertoon en
+    <a href="https://kaartpraat.barfu.nl">kaartpraat</a>):</p></div>
+  <div class="raster">
+    <div class="kaart"><h3>📺 Wallboard</h3><p>Een tv bij de commandopost: klok, speltijd, online per team, SOS, kaart, grote berichten, ticker.</p></div>
+    <div class="kaart"><h3>🗺 Offline kaart in de browser</h3><p>De luchtfoto's die SkirmTAK per veld al voor ATAK downloadt, nu ook in de webapp; later vectorkaarten per veld (zoals kaartpraat).</p></div>
+    <div class="kaart"><h3>🔵 Clusteren</h3><p>Markers en spelers groeperen op lage zoom, met een SOS- of medic-badge op het groepje.</p></div>
+    <div class="kaart"><h3>💬 Chat in tabbladen</h3><p>Iedereen, per team, per groep en privé per callsign, met ongelezen-tellers. Zoals GeoChat, maar op een groot scherm.</p></div>
+    <div class="kaart"><h3>🔥 Terugkijken met heatmap</h3><p>Tijdslider met snelheid, en een heatmap van waar elk team liep tijdens de skirm.</p></div>
+    <div class="kaart"><h3>✏ Veldkaart-editor</h3><p>Spawns, doelen en zones slepen, hulplijnen, ongedaan maken; opgeslagen in de veldkit en naar ATAK gestuurd.</p></div>
+    <div class="kaart"><h3>🎟 Gastaccounts</h3><p>Losse spelers op een speeldag scannen een QR, kiezen een callsign en spelen mee; het account ruimt zichzelf op.</p></div>
+    <div class="kaart"><h3>🌍 Publieke live-kaart, privacyvriendelijk</h3><p>Toeschouwers zien aantallen per sector ("&lt;5", afgerond) of vertraagde posities, nooit callsigns.</p></div>
+    <div class="kaart"><h3>📅 Speeldagen als kaartjes</h3><p>"12 komen · 3 misschien", kleur naar datum, iCal-agenda, je eigen veld eerst.</p></div>
+    <div class="kaart"><h3>💭 Matrix-koppeling</h3><p>Een chatroom per team of evenement, verder praten in Element. Alleen als er vraag naar is.</p></div>
+  </div>
+  <p class="klein">Gepland in vier sprints van ongeveer een week: (1) stijl, navigatie, berichtkaartjes, meldingen; (2) kaart, tabellen,
+    filters, mobiel, clusteren, offline tegels; (3) wallboard, chat in tabbladen, omroep-sjablonen; (4) heatmap, publieke kaart,
+    speeldagkaartjes, gastaccounts. De veldkaart-editor is een los project. We beginnen met de overstap naar egui 0.38 (wgpu), zoals
+    kaartpraat al gebruikt; dat geeft ook vectorkaarten, docking en een nette manier om de Flows-editor in te bouwen. Werkplan:
+    <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/UI-PLAN.md">docs/nl/UI-PLAN.md</a>.</p>
 </section>
 
 <section id="binary">
@@ -273,6 +305,7 @@
   <ol class="vragen">
     <li>Welke flows willen we als eerste? (Sirene bij medic, scorebord, speltimer, Discord bij ENDEX …)</li>
     <li>Wie heeft hardware om mee te testen: zwaailicht, LED-bord, slimme lamp, Raspberry Pi?</li>
+    <li>Wallboard bij de commandopost: willen we een tv met kaart, klok en stand? Zelf ontwerpen in vertoon?</li>
     <li>Nieuwe webapp: welke schermen gebruiken we het meest op speeldag? Die komen bovenaan in het menu.</li>
     <li>Veldnode: eerst een Raspberry Pi-versie bouwen en testen op het veld, of wachten op een Flipper One?</li>
     <li>Portofoons: meeluisteren alleen eigen team of ook de tegenstander? Wat zeggen de veldregels?</li>
