@@ -39,6 +39,7 @@ const books = [
   ['actieplan', 'ACTIEPLAN-0.2', 'Actieplan voor SkirmTAK 0.2', 'Van de eerste bouwcontrole tot de veldproef met twee teams.'],
   ['architectuur', 'ARCHITECTUURRAPPORT-2026-12', 'Architectuurrapport', 'De metingen, ontwerpkeuzes en risico’s achter het actieplan.'],
 ];
+write('sprint22.html', page('Sprint 22', `<article>${marked.parse(fs.readFileSync(path.join(docs,'SPRINT22.md'),'utf8'))}</article>`));
 let cards = '';
 for (const [slug, source, title, lead] of books) {
   const [, ...parts] = fs.readFileSync(path.join(docs, source + '.md'), 'utf8').trim().split('\n## ');
@@ -68,6 +69,8 @@ write('index.html', page('Actiepunten', `<small>SkirmTAK / 22 december 2026</sma
 <p>Wil je zonder account een storing nabootsen of een oefenmelding afhandelen?
 <a href="veldpost.html">Open het klikmodel</a>. De bevestigingsknop is alleen een simulatie.</p></section>
 <section id="voortgang"><h2>Voortgang</h2>
+<h3>Sprint 22 · SOS-taken</h3>
+<p>De spelleiding kan een melding bevestigen en afronden. De bevestiging blijft in SQLite bewaard. De proef met drie servers staat nog open. <a href="sprint22.html">Lees de instructies voor marshals →</a></p>
 <p>Handmatig bijgewerkt op 22 december 2026. <a href="sprint21.html">Bekijk de metingen en testresultaten van Sprint 21 →</a></p>
 <div class="cards">
 <section class="card"><small>Op beta</small><h2>Veldbediening</h2>
