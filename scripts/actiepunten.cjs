@@ -54,14 +54,28 @@ for (const [slug, source, title, lead] of books) {
 write('index.html', page('Actiepunten', `<small>SkirmTAK / 22 december 2026</small>
 <h1>Actiepunten<span>.</span></h1>
 <p class="lead">Op weg naar een speeldag die ook bij wegvallend bereik goed verloopt.</p>
-<section class="feature"><small>Sprint 21 · ontwerp en proef</small>
-<h2>Probeer de nieuwe veldpost</h2>
-<p>Kies een rol, simuleer een storing en handel een oefenmelding af. Alles blijft in je browser.</p>
-<a class="button" href="veldpost.html">Open het klikmodel →</a></section>
+<section class="feature"><small>Sprint 21 · op beta</small>
+<h2>De veldpost op je telefoon</h2>
+<p>Open Veld in de onderste balk. De meest recente kaartstand blijft zichtbaar bij een onderbreking. Zolang de verbinding herstelt, verschijnt er een waarschuwing.</p>
+<a class="button" href="https://beta.pewpatrol.nl/">Probeer de beta →</a>
+<p>Wil je zonder account een storing nabootsen of een oefenmelding afhandelen?
+<a href="veldpost.html">Open het klikmodel</a>. De bevestigingsknop is alleen een simulatie.</p></section>
+<section id="voortgang"><h2>Voortgang</h2>
+<p>Handmatig bijgewerkt op 22 december 2026. De rapporten hieronder beschrijven de eerdere nulmeting.</p>
+<div class="cards">
+<section class="card"><small>Op beta</small><h2>Veldbediening</h2>
+<ul><li>Onderaan drie vaste taken en Meer.</li><li>Meldingen bovenaan het mobiele overzicht, met een knop naar de kaart.</li>
+<li>Verbindingen en spelerposities apart geteld.</li><li>Opnieuw verbinden getest met één mobiele browser. Een langdurige veldproef volgt nog.</li></ul></section>
+<section class="card"><small>Lokaal getest</small><h2>Bouw en opslag</h2>
+<ul><li>De vertaaltest slaagt weer.</li><li>Standaard 47,5 MB en slim 21,5 MB op Linux x86_64. Beide rooktests geslaagd.</li>
+<li>De Rust-agendaproef verwerkt herhalingen, afgelastingen en verwijderingen in SurrealDB. SQLite blijft leidend.</li>
+<li>De serverparser leest de positie uit de mobiele Rust-proef. Een APK volgt later.</li></ul></section>
+</div>
+<h2>Volgende controles</h2>
+<ol><li><a href="actieplan.html#deel-02">Vijf gebruikerstests</a> met de veldpost. Let vooral op herkenning van een verbroken verbinding.</li>
+<li><a href="actieplan.html#deel-03">Zeven dagen agendavergelijking</a> en een herstelproef met een reservekopie vóór een databasebesluit.</li>
+<li><a href="actieplan.html#deel-04">Blijvende meldingen en drie servers</a> · 90 seconden uitval en herstart met twee teams.</li>
+<li><a href="actieplan.html#deel-05">Reticulum</a> · eerst gebruiksvoorwaarden en toegevoegde waarde beoordelen.</li></ol></section>
+<h2>Documenten</h2>
 <div class="cards">${cards}</div>
-<h2>Waar werken we aan?</h2>
-<ul><li><strong>Sprint 21 · lokaal getest</strong> · de vertaalcontrole slaagt weer. Het rapport beschrijft de eerdere nulmeting.</li>
-<li><a href="actieplan.html#deel-02">Veldbediening</a> · het dashboard onderscheidt op de ontwikkelbranch verbindingen en spelerposities.</li>
-<li><a href="actieplan.html#deel-03">SurrealDB</a> · vier lokale agendaproeven geslaagd. SQLite blijft voorlopig leidend.</li>
-<li><a href="actieplan.html#deel-04">Herstel en testen</a> · geplande proef met drie servers.</li>
-<li><a href="actieplan.html#deel-05">Reticulum</a> · onderzoek voor later.</li></ul>`));
+<a href="https://beta.pewpatrol.nl/todo">Naar het testbord op beta →</a>`));
