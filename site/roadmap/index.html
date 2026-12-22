@@ -70,7 +70,7 @@
 <body>
 <header class="nav"><div class="binnen">
   <a class="logo" href="https://pewpatrol.nl/">PEW<span>PATROL</span></a>
-  <nav><a href="#overzicht">Overzicht</a><a href="#flows">Flows</a><a href="#app">Webapp</a><a href="#cp">Commandopost</a><a href="#binary">Eén binary</a><a href="#auth">Inloggen</a><a href="#veldnode">Veldnode</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#vragen">Vragen</a><a href="#verder">Verder werken</a></nav>
+  <nav><a href="#overzicht">Overzicht</a><a href="#flows">Flows</a><a href="#app">Webapp</a><a href="#cp">Commandopost</a><a href="#evenement">Evenement</a><a href="#binary">Eén binary</a><a href="#auth">Inloggen</a><a href="#veldnode">Veldnode</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#vragen">Vragen</a><a href="#verder">Verder werken</a></nav>
 </div></header>
 
 <main>
@@ -101,6 +101,7 @@
       <a class="item" href="#app">Nettere webapp<small>menu links, meldingen, tabellen, overzicht</small></a>
       <a class="item" href="#binary">Alles in één statische binary<small>x86_64 + ARM</small></a>
       <a class="item" href="#cp">Wallboard, chat-tabbladen, offline kaart<small>voor de commandopost</small></a>
+      <a class="item" href="#evenement">Evenementmodus<small>server bij de organisatie, teams haken aan, scorebord</small></a>
     </div>
     <div class="kolom later"><h3>Later · 0.3+</h3>
       <a class="item" href="#veldnode">Veldnode-image<small>eerst Raspberry Pi 5, dan Flipper One-klasse</small></a>
@@ -191,6 +192,33 @@
     speeldagkaartjes, gastaccounts. De veldkaart-editor is een los project. We beginnen met de overstap naar egui 0.38 (wgpu), zoals
     kaartpraat al gebruikt; dat geeft ook vectorkaarten, docking en een nette manier om de Flows-editor in te bouwen. Werkplan:
     <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/UI-PLAN.md">docs/nl/UI-PLAN.md</a>.</p>
+</section>
+
+<section id="evenement">
+  <h2>Evenementmodus: het veld draait één server, elk team koppelt de zijne <span class="stand s-idee">concept</span></h2>
+  <div class="tekst">
+    <p>De organisatie van een veld of evenement, bijvoorbeeld <b>Balls and Arrows</b>, draait zelf een SkirmTAK-<b>evenementserver</b>.
+      Teams met een eigen SkirmTAK laten hun <b>teamserver</b> daar met één verbinding op aanhaken; losse spelers verbinden hun
+      telefoon direct. De spelleiding en marshals zien alle spelers van alle teams, noodmeldingen komen meteen binnen, klok en
+      ENDEX gaan naar elke telefoon, en een gezamenlijk scorebord houdt doelen en punten bij. Elk team houdt zijn eigen
+      accounts, chat en plannen: de evenementserver dwingt af wat een team deelt, en plannen van het ene team komen nooit bij
+      het andere.</p>
+  </div>
+  <figure><img class="licht" src="/img/roadmap/event-federation.svg" alt="Schema: evenementserver met spelleiding, scorebord en marshals; teamservers en losse spelers haken aan; regels bepalen wie wat ziet" loading="lazy">
+    <figcaption>Bouwt voort op de federatie die SkirmTAK al heeft (één WebSocket per koppeling, buffer, spraak, geen lussen).</figcaption></figure>
+  <div class="raster">
+    <div class="kaart"><h3>🦺 Veiligheid voorop</h3><p>Marshals zien waar een gewonde speler is, dichtstbijzijnde SOS eerst, ook van teams die ze niet kennen.</p></div>
+    <div class="kaart"><h3>⚖ Eerlijk door ontwerp</h3><p>Posities van een team gaan alleen naar spelleiding en marshals. Teamchat en plannen blijven op de teamserver.</p></div>
+    <div class="kaart"><h3>🔴🔵 Kanten over teams heen</h3><p>Meestal speelt rood tegen blauw met meerdere teams per kant. Als de leiding en de teams het willen, zien teams van dezelfde kant elkaar op de kaart en delen ze een kant-kanaal, terwijl elk team zijn eigen server en interne chat houdt. Naar de andere kant gaat nooit iets.</p></div>
+    <div class="kaart"><h3>🏆 Gezamenlijk scorebord</h3><p>Doelen met eigenaar en tijd, claims bevestigd door de spelleiding, punten op een tv en in de app van elk team.</p></div>
+    <div class="kaart"><h3>🚪 Makkelijk bij de poort</h3><p>Teams met een server koppelen niets opnieuw; losse spelers scannen een QR voor een gastaccount.</p></div>
+  </div>
+  <div class="let"><b>Voorstel aan de organisatie:</b> eerst een proef op een gewone speeldag. De organisatie draait de
+    evenementserver (wij helpen), PewPatrol koppelt zijn teamserver, een of twee marshals gebruiken ATAK, en we delen alleen
+    veiligheid en ENDEX. Daarna het scorebord en de tv, en andere teams uitnodigen.</div>
+  <p class="klein">Nog te bouwen: regels per koppeling, team-naamruimte (<code>viper@pewpatrol</code>), kanten (rood/blauw), marshal-rol, scorebord, klok en
+    fases. Grof twee tot drie weken voor een eerste versie die op een echt evenement getest kan worden. Uitgewerkt:
+    <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/EVENEMENT.md">docs/nl/EVENEMENT.md</a>.</p>
 </section>
 
 <section id="binary">
@@ -303,6 +331,7 @@
 <section id="vragen">
   <h2>Vragen voor de sparsessie</h2>
   <ol class="vragen">
+    <li>Evenementmodus: stappen we naar Balls and Arrows met het voorstel? Wie praat met de organisatie, en wat moet verplicht gedeeld worden? Willen we met andere teams van onze kant posities delen?</li>
     <li>Welke flows willen we als eerste? (Sirene bij medic, scorebord, speltimer, Discord bij ENDEX …)</li>
     <li>Wie heeft hardware om mee te testen: zwaailicht, LED-bord, slimme lamp, Raspberry Pi?</li>
     <li>Wallboard bij de commandopost: willen we een tv met kaart, klok en stand? Zelf ontwerpen in vertoon?</li>
