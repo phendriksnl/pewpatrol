@@ -115,6 +115,7 @@
       <a class="item" href="#veldnode">Displayapp op 256×144<small>status en menu op het kastje</small></a>
       <a class="item" href="#app">Mesh-netwerk als kaartje<small>na egui 0.38</small></a>
       <a class="item" href="#onderzoek">SurrealDB met live queries?<small>uitzoeken</small></a>
+      <a class="item" href="#onderzoek">Veld in 3D met Gaussian splatting<small>door het veld vliegen in de browser</small></a>
     </div>
   </div>
   <p style="margin-top:18px"><a class="knop hoofd" href="/sessie.html">Naar de sparsessie →</a><a class="knop" href="/veldnode.html">Veldnode uitgewerkt</a><a class="knop" href="/atak-overzicht.html">Plugins &amp; ideeën</a></p>
@@ -323,6 +324,12 @@
       queries</b> in één ingebouwde database. Maar de licentie is de Business Source License (geen open source) en de binary wordt
       veel groter. Voorlopig blijft SQLite de standaard; we kijken naar een opslaglaag waar later een optionele SurrealDB-variant
       in kan voor grote evenementen, en wat live queries toevoegen boven de eventbus die er al is.</p></div>
+    <div class="kaart"><h3>🧊 Het veld in 3D (Gaussian splatting)</h3><p>Loop het veld af met een telefoon of vlieg erover met een drone, en
+      maak van de video een fotorealistisch 3D-model waar je in de browser doorheen vliegt. Spawns, doelen en zones uit de veldkit
+      als markers in 3D, sporen van het terugkijken door het terrein, een briefing voor nieuwe spelers en marshals voordat ze het
+      veld op gaan. Kandidaat: <a href="https://github.com/ArthurBrussee/brush">Brush</a> (Rust, wgpu, Apache-2.0), dat splats traint
+      en toont en ook in de browser draait; dat past bij de overstap naar egui 0.38 met wgpu. Trainen vraagt een flinke GPU,
+      dus dat gebeurt één keer per veld thuis, niet op de veldserver.</p></div>
     <div class="kaart"><h3>🧭 Missies synchroniseren</h3><p>ATAK Data Sync: een briefingpakket met markers, routes en bestanden komt op elke
       telefoon en blijft tijdens het spel gelijk.</p></div>
   </div>
@@ -339,6 +346,7 @@
     <li>Veldnode: eerst een Raspberry Pi-versie bouwen en testen op het veld, of wachten op een Flipper One?</li>
     <li>Portofoons: meeluisteren alleen eigen team of ook de tegenstander? Wat zeggen de veldregels?</li>
     <li>AI-uitschrijven: handig of eng? Alleen achteraf, of ook live bij de commandopost?</li>
+    <li>3D-veld: wie heeft een drone of wil een veld aflopen met de telefoon voor een eerste Gaussian-splatting-proef?</li>
     <li>Database: is SurrealDB (live queries, grafen) het waard, gezien de licentie en de grootte?</li>
     <li>Inloggen: hebben velden of clubs waar we spelen al LDAP of een SSO (Authentik, Keycloak, Discord)?</li>
     <li>Wie wil meebouwen of testen, en wat?</li>
