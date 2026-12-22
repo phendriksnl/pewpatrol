@@ -119,6 +119,7 @@
       <a class="item" href="#onderzoek">Veld in 3D met Gaussian splatting<small>door het veld vliegen in de browser</small></a>
       <a class="item" href="#onderzoek">ZeroTier &amp; Zenoh<small>optioneel netwerk en sensorbus</small></a>
       <a class="item" href="#onderzoek">CoreMP135 demo-veldnode<small>320×240 touchscreen-menu</small></a>
+      <a class="item" href="#onderzoek">NABV als rootserver<small>velden, teams &amp; OIDC inschrijf-API</small></a>
     </div>
   </div>
   <p style="margin-top:18px"><a class="knop hoofd" href="/sessie.html">Naar de sparsessie →</a><a class="knop" href="/veldnode.html">Veldnode uitgewerkt</a><a class="knop" href="/atak-overzicht.html">Plugins &amp; ideeën</a></p>
@@ -354,6 +355,10 @@
       veld op gaan. Kandidaat: <a href="https://github.com/ArthurBrussee/brush">Brush</a> (Rust, wgpu, Apache-2.0), dat splats traint
       en toont en ook in de browser draait; dat past bij de overstap naar egui 0.38 met wgpu. Trainen vraagt een flinke GPU,
       dus dat gebeurt één keer per veld thuis, niet op de veldserver.</p></div>
+    <div class="kaart"><h3>🏛 NABV als rootserver</h3><p>Getrapte federatie: de bond draait optioneel een rootserver met een
+      register van velden en evenementen, plus een officiële OIDC/REST-koppeling voor leden en inschrijven (geen wachtwoorden
+      bij velden of teams, en géén live GPS-tracks naar de bond). Velden koppelen hun evenementserver, teams hun teamserver.
+      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/NABV.md">docs/nl/NABV.md</a>.</p></div>
     <div class="kaart"><h3>🛰 ZeroTier &amp; Zenoh</h3><p>Optioneel overlay-netwerk en snelle pub/sub-bus voor veldnodes en
       evenementkoppelingen. ZeroTier houdt servers achter 4G op vaste adressen bereikbaar (naast SkirmTAK draaien vanwege de
       gemengde MPL/nonfree-licentie). <a href="https://github.com/eclipse-zenoh/zenoh">Zenoh</a> (Apache-2.0 OF EPL-2.0) past goed
