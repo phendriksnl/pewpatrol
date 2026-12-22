@@ -309,6 +309,11 @@
     <div class="kaart"><h3>🎙 Eigen portofoon in Mumble</h3><p>Een USB-geluidskaartje met Kenwood-stekker aan een portofoon:
       wat de portofoon hoort gaat naar Mumble, en wat iemand in het Mumble-radiokanaal zegt gaat de portofoon uit. Ontvangen en
       zenden werken al; daarna komt een echte PTT-knop op de veldnode.</p></div>
+    <div class="kaart"><h3>🔌 Directe RTL-SDR via USB <span class="stand s-idee">gepland</span></h3><p>Nu leest SkirmTAK de
+      SDR via <code>rtl_tcp</code> of <code>exec:rx_sdr</code>. Door de USB-stick rechtstreeks vanuit Rust aan te sturen (puur Rust
+      via <code>nusb</code> of een optionele <code>rusb</code>/libusb-feature) wordt het plug-and-play: stick erin, kiezen in de
+      webapp, en gain, PPM, squelch en kanalen direct instellen zonder losse <code>rtl_tcp</code>-service. Eerlijke noot: op Linux
+      blijft één kleine udev-regel nodig voor USB-rechten zonder root; een puur-Rust-driver houdt de binary statisch.</p></div>
   </div>
   <div class="let rood"><b>Zenden:</b> op PMR446 mag je alleen zenden met een goedgekeurde PMR446-portofoon (vaste antenne, 0,5 W).
     Een Baofeng is dat niet: meeluisteren mag, zenden op PMR446 niet.</div>
