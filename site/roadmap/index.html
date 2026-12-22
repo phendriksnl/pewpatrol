@@ -126,7 +126,7 @@
 </section>
 
 <section id="flows">
-  <h2>Flows: zelf koppelingen bouwen <span class="stand s-test">proef</span></h2>
+  <h2>Flows: zelf koppelingen bouwen <span class="stand s-klaar">in v0.1.2</span></h2>
   <div class="tekst">
     <p>Elk team wil iets anders: een sirene als iemand "medic" roept, een scorebord dat bijwerkt als een doel valt, een
       Discord-bericht bij ENDEX, een lamp bij de commandopost. In plaats van dat allemaal los in SkirmTAK te bouwen, bouwen we
@@ -152,7 +152,7 @@
 </section>
 
 <section id="app">
-  <h2>Een nettere webapp <span class="stand s-idee">gepland</span></h2>
+  <h2>Een nettere webapp <span class="stand s-bezig">Sprint 1–2 live</span></h2>
   <div class="tekst"><p>De webapp is gegroeid tot 15 tabbladen op één balk. De volgende versie krijgt een duidelijke indeling, met
     widgets uit egui zelf en goed onderhouden community-crates (allemaal MIT/Apache, werken in de browser), en met wat al goed werkt
     in onze andere egui-apps: <a href="https://p2000.barfu.nl">P2000</a> (live meldingen, kaart, wallboard) en vertoon (narrowcasting-editor).</p></div>
@@ -248,14 +248,14 @@
 </section>
 
 <section id="binary">
-  <h2>Alles in één statische binary <span class="stand s-bezig">bezig</span></h2>
+  <h2>Alles in één statische binary <span class="stand s-klaar">v0.1.2</span></h2>
   <div class="tekst"><p>SkirmTAK is nu al één bestand per processor (x86_64 en ARM), statisch gelinkt. Het draait op elke Linux,
     van VPS tot Raspberry Pi, zonder iets te installeren. Dat willen we zo houden, ook met flows erin. Elke stap controleren we:</p></div>
   <table>
     <tr><th>Stap</th><th>Stand</th></tr>
     <tr><td>EdgeLink-engine en editor in de server, <code>/flows/</code> alleen voor beheerders</td><td><span class="stand s-test">werkt</span></td></tr>
     <tr><td>Editorbestanden (7 MB gecomprimeerd) ín de binary</td><td><span class="stand s-test">werkt</span></td></tr>
-    <tr><td>Statische build (musl) met flows voor x86_64 en ARM (QuickJS is C, TLS via rustls)</td><td><span class="stand s-bezig">testen</span></td></tr>
+    <tr><td>Statische build (musl) met flows voor x86_64 en ARM (QuickJS is C, TLS via rustls)</td><td><span class="stand s-klaar">klaar (v0.1.2)</span></td></tr>
     <tr><td>Editorbestanden direct uit het geheugen serveren, zonder uitpakken</td><td><span class="stand s-idee">volgende</span></td></tr>
     <tr><td>Editor zelf bouwen met nix in plaats van downloaden</td><td><span class="stand s-idee">volgende</span></td></tr>
     <tr><td>Onze EdgeLink-aanpassingen aanbieden aan de maker</td><td><span class="stand s-idee">volgende</span></td></tr>

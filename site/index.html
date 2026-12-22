@@ -251,7 +251,34 @@
       <div class="kaart"><h3>🎧 Spraak</h3><p>Eigen Mumble-server: praten per team via 4G, met Mumla of Mumble.
         Inloggen met je callsign.</p></div>
       <div class="kaart"><h3>📻 PMR446 en LoRa</h3><p>Portofoonkanalen meeluisteren (ook in Mumble) en
-        terugluisteren, en Meshtastic-trackers op de kaart voor spelers zonder bereik.</p></div>
+        terugluisteren, en Meshtastic-trackers op de kaart voor spelers zonder bereik. Plus ingebouwde <b>Flows</b>
+        (Node-RED in Rust) en MQTT/TLS op poort 8883.</p></div>
+    </div>
+    <div style="margin-top:20px">
+      <figure style="margin:0">
+        <img src="/img/app/overzicht-live.webp" alt="Nieuwe PewPatrol webapp (SkirmTAK v0.1.2): live Overzicht-dashboard met 8 spelers (Blauw 5, Rood 6), actieve 911-melding, 3 LoRa-nodes, PMR446 CH7 en recente chatkaartjes in teamkleur" style="width:100%;height:auto;border-radius:10px;border:1px solid var(--rand);display:block" width="1400" height="860" loading="lazy">
+        <figcaption class="klein" style="margin-top:6px">De nieuwe webapp (SkirmTAK v0.1.2, nu live op <code>app.pewpatrol.nl</code> en de demo): Overzicht-dashboard met teambadges, SOS-melding, LoRa-mesh, PMR446 en recente berichten.</figcaption>
+      </figure>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px">
+        <figure style="margin:0">
+          <img src="/img/app/kaart-live.webp" alt="Live luchtfoto van Balls & Arrows met spawns, spelers, labels met donkere achtergrond, actieve melding en zoomknoppen" style="width:100%;height:auto;border-radius:10px;border:1px solid var(--rand);display:block" width="1400" height="860" loading="lazy">
+          <figcaption class="klein" style="margin-top:6px">Live kaart met spawns, leesbare labels en zoomknoppen.</figcaption>
+        </figure>
+        <figure style="margin:0">
+          <img src="/img/app/commandopost-live.webp" alt="Commandopost met berichtkaartjes in teamkleur, zoekveld, filterchips (Alle, Privé, HQ, SOS), omroep en actieve noodmeldingen" style="width:100%;height:auto;border-radius:10px;border:1px solid var(--rand);display:block" width="1400" height="860" loading="lazy">
+          <figcaption class="klein" style="margin-top:6px">Commandopost: berichten in teamkleur, zoeken &amp; filteren, omroep en noodmeldingen.</figcaption>
+        </figure>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:14px;margin-top:14px;align-items:start">
+        <figure style="margin:0">
+          <img src="/img/roadmap/flows-tab.webp" alt="Ingebouwde Flows-editor in de webapp voor automatisering (Node-RED in Rust)" style="width:100%;height:auto;border-radius:10px;border:1px solid var(--rand);display:block" width="1400" height="860" loading="lazy">
+          <figcaption class="klein" style="margin-top:6px">Ingebouwde <b>Flows</b> (EdgeLink, Node-RED in Rust) — alleen voor beheerders.</figcaption>
+        </figure>
+        <figure style="margin:0;max-width:200px">
+          <img src="/img/app/mobiel-lagen.webp" alt="Mobiele weergave van de kaart op 390px breed met compacte Lagen-knop" style="width:100%;height:auto;border-radius:10px;border:1px solid var(--rand);display:block" width="390" height="844" loading="lazy">
+          <figcaption class="klein" style="margin-top:6px">Mobiel (390 px) met ⚙ Lagen.</figcaption>
+        </figure>
+      </div>
     </div>
     <div class="knoppen">
       <a class="knop hoofd" href="https://app.pewpatrol.nl">Inloggen in de app</a>
