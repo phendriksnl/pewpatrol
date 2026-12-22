@@ -23,6 +23,18 @@ function page(title, content) {
 <main>${content}</main><footer><a href="./">Alle actiepunten</a>
 <a href="#boven">Terug naar boven ↑</a></footer></body></html>`;
 }
+function mobileTables(html) {
+  return html.replace(/<table>[\s\S]*?<\/table>/g, table => {
+    const labels = Array.from(table.matchAll(/<th[^>]*>(.*?)<\/th>/g), m => m[1]);
+    let col = 0;
+    return table.replace(/<td[^>]*>/g, () => `<td data-label="${labels[col++ % labels.length]}">`);
+  });
+}
+const sprint = fs.readFileSync(path.join(docs, 'SPRINT21.md'), 'utf8')
+  .replace('[RHAI.md](RHAI.md)', 'de technische handleiding')
+  .replace('[Rust-agendaproef](../../experiments/surrealdb-poc/README.md)', 'Rust-agendaproef')
+  .replace('TESTGIDS-BETA.md', 'actieplan.html#deel-02');
+write('sprint21.html', page('Sprint 21', `<article>${mobileTables(marked.parse(sprint))}</article>`));
 const books = [
   ['actieplan', 'ACTIEPLAN-0.2', 'Actieplan voor SkirmTAK 0.2', 'Van de eerste bouwcontrole tot de veldproef met twee teams.'],
   ['architectuur', 'ARCHITECTUURRAPPORT-2026-12', 'Architectuurrapport', 'De metingen, ontwerpkeuzes en risico’s achter het actieplan.'],
@@ -35,12 +47,7 @@ for (const [slug, source, title, lead] of books) {
     const [heading, ...lines] = part.split('\n');
     const [nr, name] = heading.split(' / ');
     toc += `<li><a href="#deel-${nr}">${name}</a></li>`;
-    const text = marked.parse(lines.join('\n'))
-      .replace(/<table>[\s\S]*?<\/table>/g, table => {
-        const labels = Array.from(table.matchAll(/<th>(.*?)<\/th>/g), m => m[1]);
-        let col = 0;
-        return table.replaceAll('<td>', () => `<td data-label="${labels[col++ % labels.length]}">`);
-      })
+    const text = mobileTables(marked.parse(lines.join('\n')))
       .replaceAll('VELDPOST-CONCEPT.html', 'veldpost.html')
       .replaceAll('ARCHITECTUURRAPPORT-2026-12.md', 'architectuur.html');
     body += `<section id="deel-${nr}"><h2><span>${nr}</span> ${name}</h2>${text}<a href="#inhoud">↑ Inhoud</a></section>`;
@@ -61,14 +68,15 @@ write('index.html', page('Actiepunten', `<small>SkirmTAK / 22 december 2026</sma
 <p>Wil je zonder account een storing nabootsen of een oefenmelding afhandelen?
 <a href="veldpost.html">Open het klikmodel</a>. De bevestigingsknop is alleen een simulatie.</p></section>
 <section id="voortgang"><h2>Voortgang</h2>
-<p>Handmatig bijgewerkt op 22 december 2026. De rapporten hieronder beschrijven de eerdere nulmeting.</p>
+<p>Handmatig bijgewerkt op 22 december 2026. <a href="sprint21.html">Bekijk de metingen en testresultaten van Sprint 21 →</a></p>
 <div class="cards">
 <section class="card"><small>Op beta</small><h2>Veldbediening</h2>
 <ul><li>Onderaan drie vaste taken en Meer.</li><li>Meldingen bovenaan het mobiele overzicht, met een knop naar de kaart.</li>
 <li>Verbindingen en spelerposities apart geteld.</li><li>Opnieuw verbinden getest met één mobiele browser. Een langdurige veldproef volgt nog.</li></ul></section>
 <section class="card"><small>Lokaal getest</small><h2>Bouw en opslag</h2>
 <ul><li>De vertaaltest slaagt weer.</li><li>Standaard 47,5 MB en slim 21,5 MB op Linux x86_64. Beide rooktests geslaagd.</li>
-<li>De Rust-agendaproef verwerkt herhalingen, afgelastingen en verwijderingen in SurrealDB. SQLite blijft leidend.</li>
+<li>De Rust-agendaproef verwerkt herhalingen, afgelastingen en verwijderingen in SurrealDB. Herstellen uit een testexport is gelukt. SQLite blijft leidend.</li>
+<li>De drie Rhai-hooks zijn lokaal getest. Ze staan uit op beta.</li>
 <li>De serverparser leest de positie uit de mobiele Rust-proef. Een APK volgt later.</li></ul></section>
 </div>
 <h2>Volgende controles</h2>
