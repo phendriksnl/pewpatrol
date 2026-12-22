@@ -70,7 +70,7 @@
 <body>
 <header class="nav"><div class="binnen">
   <a class="logo" href="https://pewpatrol.nl/">PEW<span>PATROL</span></a>
-  <nav><a href="#overzicht">Overzicht</a><a href="#flows">Flows</a><a href="#app">Webapp</a><a href="#cp">Commandopost</a><a href="#evenement">Evenement</a><a href="#binary">Eén binary</a><a href="#auth">Inloggen</a><a href="#veldnode">Veldnode</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#vragen">Vragen</a><a href="#verder">Verder werken</a></nav>
+  <nav><a href="#overzicht">Overzicht</a><a href="#flows">Flows</a><a href="#app">Webapp</a><a href="#cp">Commandopost</a><a href="#evenement">Evenement</a><a href="#telefonie">Telefonie</a><a href="#binary">Eén binary</a><a href="#auth">Inloggen</a><a href="#veldnode">Veldnode</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#vragen">Vragen</a><a href="#verder">Verder werken</a></nav>
 </div></header>
 
 <main>
@@ -102,6 +102,7 @@
       <a class="item" href="#binary">Alles in één statische binary<small>x86_64 + ARM</small></a>
       <a class="item" href="#cp">Wallboard, chat-tabbladen, offline kaart<small>voor de commandopost</small></a>
       <a class="item" href="#evenement">Evenementmodus<small>server bij de organisatie, teams haken aan, scorebord</small></a>
+      <a class="item" href="#telefonie">Telefonie: SOS-belronde, DECT, veldtelefoons<small>SIP naast Mumble</small></a>
     </div>
     <div class="kolom later"><h3>Later · 0.3+</h3>
       <a class="item" href="#veldnode">Veldnode-image<small>eerst Raspberry Pi 5, dan Flipper One-klasse</small></a>
@@ -221,6 +222,26 @@
   <p class="klein">Nog te bouwen: regels per koppeling, team-naamruimte (<code>viper@pewpatrol</code>), kanten (rood/blauw), marshal-rol, scorebord, klok en
     fases. Grof twee tot drie weken voor een eerste versie die op een echt evenement getest kan worden. Uitgewerkt:
     <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/EVENEMENT.md">docs/nl/EVENEMENT.md</a>.</p>
+</section>
+
+<section id="telefonie">
+  <h2>Telefonie op het veld <span class="stand s-idee">idee</span></h2>
+  <div class="tekst"><p>SkirmTAK heeft al een eigen Mumble-server. Met SIP erbij (een kleine telefooncentrale, gebouwd op de
+    Rust-bibliotheken van <a href="https://github.com/restsend/rustpbx">rustpbx</a>, MIT) worden gewone telefoons, DECT-handsets,
+    oude veldtelefoons en luidsprekers onderdeel van het spel, en wordt het veiliger.</p></div>
+  <figure><img class="licht" src="/img/roadmap/telephony.svg" alt="Schema: SkirmTAK met een SIP-module naast TAK, Mumble en Flows; DECT-handsets, telefoons, luidsprekers en veldtelefoons eromheen; voorbeeld van een SOS-belronde" loading="lazy">
+    <figcaption>SIP naast TAK en Mumble, met een SOS-belronde als voorbeeld.</figcaption></figure>
+  <div class="raster">
+    <div class="kaart"><h3>🚑 SOS-belronde</h3><p>Een noodmelding in ATAK belt de handset van de dichtstbijzijnde marshal met een gesproken bericht ("Medic nodig, sector B3, Viper"). Toets 1 = ik ga; neemt niemand op, dan de volgende. SkirmTAK belt nooit zelf 112.</p></div>
+    <div class="kaart"><h3>📟 Marshals met DECT</h3><p>Robuuste handsets die dagen meegaan, vergunningvrij, geen smartphone nodig. Eén basisstation bij de commandopost.</p></div>
+    <div class="kaart"><h3>🎧 Inbellen op een kanaal</h3><p>Elk Mumble-kanaal krijgt een toestelnummer: luisteren en praten met een handset, een SIP-app of een gewone telefoon, push-to-talk met <code>*</code>.</p></div>
+    <div class="kaart"><h3>📢 Luidsprekers</h3><p>SIP-hoorns bij spawns en parkeerplaats: ENDEX, "nog 5 minuten", sirene bij een verovering, vanuit het scorebord of Flows.</p></div>
+    <div class="kaart"><h3>☎ Veldtelefoon als doel</h3><p>Een oude telefoon in een bunker: opnemen, code intoetsen, het doel is van jullie. Of "bel HQ voor intel" voor een ingesproken coördinaat.</p></div>
+    <div class="kaart"><h3>🗣 Spraak naar chat</h3><p>Spreek een melding in, die wordt offline uitgeschreven (Whisper) en komt als GeoChat-bericht binnen. De QR die ATAK koppelt, zet ook een SIP-app klaar.</p></div>
+  </div>
+  <p class="klein">Plan: eerst een proef met rustpbx of Asterisk naast SkirmTAK, daarna een kleine SIP-module in de binary (rsipstack, MIT;
+    Opus ⇄ G.711, DTMF, Piper en Whisper offline), zodat het één statische binary blijft. Uitgewerkt:
+    <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/TELEFONIE.md">docs/nl/TELEFONIE.md</a>.</p>
 </section>
 
 <section id="binary">
@@ -347,6 +368,7 @@
     <li>Veldnode: eerst een Raspberry Pi-versie bouwen en testen op het veld, of wachten op een Flipper One?</li>
     <li>Portofoons: meeluisteren alleen eigen team of ook de tegenstander? Wat zeggen de veldregels?</li>
     <li>AI-uitschrijven: handig of eng? Alleen achteraf, of ook live bij de commandopost?</li>
+    <li>Telefonie: wie heeft nog een DECT-basisstation, handsets, een ATA of een oude veldtelefoon? Willen we de SOS-belronde als eerste?</li>
     <li>3D-veld: wie heeft een drone of wil een veld aflopen met de telefoon voor een eerste Gaussian-splatting-proef?</li>
     <li>Database: is SurrealDB (live queries, grafen) het waard, gezien de licentie en de grootte?</li>
     <li>Inloggen: hebben velden of clubs waar we spelen al LDAP of een SSO (Authentik, Keycloak, Discord)?</li>
