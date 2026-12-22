@@ -117,6 +117,8 @@
       <a class="item" href="#app">Mesh-netwerk als kaartje<small>na egui 0.38</small></a>
       <a class="item" href="#onderzoek">SurrealDB met live queries?<small>uitzoeken</small></a>
       <a class="item" href="#onderzoek">Veld in 3D met Gaussian splatting<small>door het veld vliegen in de browser</small></a>
+      <a class="item" href="#onderzoek">ZeroTier &amp; Zenoh<small>optioneel netwerk en sensorbus</small></a>
+      <a class="item" href="#onderzoek">CoreMP135 demo-veldnode<small>320×240 touchscreen-menu</small></a>
     </div>
   </div>
   <p style="margin-top:18px"><a class="knop hoofd" href="/sessie.html">Naar de sparsessie →</a><a class="knop" href="/veldnode.html">Veldnode uitgewerkt</a><a class="knop" href="/atak-overzicht.html">Plugins &amp; ideeën</a></p>
@@ -352,6 +354,15 @@
       veld op gaan. Kandidaat: <a href="https://github.com/ArthurBrussee/brush">Brush</a> (Rust, wgpu, Apache-2.0), dat splats traint
       en toont en ook in de browser draait; dat past bij de overstap naar egui 0.38 met wgpu. Trainen vraagt een flinke GPU,
       dus dat gebeurt één keer per veld thuis, niet op de veldserver.</p></div>
+    <div class="kaart"><h3>🛰 ZeroTier &amp; Zenoh</h3><p>Optioneel overlay-netwerk en snelle pub/sub-bus voor veldnodes en
+      evenementkoppelingen. ZeroTier houdt servers achter 4G op vaste adressen bereikbaar (naast SkirmTAK draaien vanwege de
+      gemengde MPL/nonfree-licentie). <a href="https://github.com/eclipse-zenoh/zenoh">Zenoh</a> (Apache-2.0 OF EPL-2.0) past goed
+      bij sensoren, accu-status en P2000/PMR-telemetrie — eerst via MQTT/Flows, eventueel later als optionele feature.
+      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/ZEROTIER-ZENOH.md">docs/nl/ZEROTIER-ZENOH.md</a>.</p></div>
+    <div class="kaart"><h3>📟 CoreMP135 demo-veldnode</h3><p>Draagbare M5Stack CoreMP135 (armv7) met een 320×240 touchscreen-menu
+      voor demo's op het veld: status, koppel-QR, nep-spelers en ENDEX-knop. Eerste build-bevinding: de JS-engine van Flows
+      mist voorgegenereerde armv7-bindings, dus de lichte demo-build start zonder Flows (<code>--no-default-features</code>).
+      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/COREMP135.md">docs/nl/COREMP135.md</a>.</p></div>
     <div class="kaart"><h3>🧭 Missies synchroniseren</h3><p>ATAK Data Sync: een briefingpakket met markers, routes en bestanden komt op elke
       telefoon en blijft tijdens het spel gelijk.</p></div>
   </div>
