@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PewPatrol · roadmap: waar we met SkirmTAK naartoe gaan</title>
+<meta name="description" content="De roadmap van PewPatrol en SkirmTAK: zelf koppelingen bouwen met flows, een nettere webapp, alles in één binary, een veldnode met LoRa, SDR en 5G, portofoons en lokale AI.">
+<meta property="og:title" content="PewPatrol · roadmap">
+<meta property="og:description" content="Flows, een nettere webapp, één binary, een veldnode, portofoons en lokale AI.">
+<meta property="og:image" content="https://pewpatrol.nl/img/roadmap/hero.webp">
+<meta name="theme-color" content="#12161a">
+<style>
+  :root { --bg:#12161a; --vlak:#1b2228; --vlak2:#232c33; --tekst:#e3e7ea; --zacht:#9aa6ae; --accent:#f2a541; --groen:#7fb069; --rood:#e5534b; --blauw:#4aa3df; --rand:#2e3a42; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--tekst); font: 16.5px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--accent); }
+  header.nav { position: sticky; top: 0; z-index: 10; background: rgba(18,22,26,.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rand); }
+  .nav .binnen { max-width: 1100px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .logo { font-weight: 800; letter-spacing: .06em; font-size: 20px; color: var(--tekst); text-decoration: none; }
+  .logo span { color: var(--accent); }
+  .nav nav { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+  .nav nav a { color: var(--zacht); text-decoration: none; } .nav nav a:hover { color: var(--tekst); }
+  main { max-width: 1100px; margin: 0 auto; padding: 0 16px 80px; }
+  section { padding: 50px 0 4px; }
+  h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.1; margin: 34px 0 12px; }
+  h1 em { font-style: normal; color: var(--accent); }
+  h2 { font-size: 26px; margin: 0 0 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h2::before { content: ""; width: 6px; height: 24px; background: var(--accent); border-radius: 2px; flex: none; }
+  h3 { margin: 0 0 6px; font-size: 17px; }
+  .intro { color: var(--zacht); font-size: 19px; max-width: 780px; }
+  .tekst { max-width: 820px; } .tekst p, .tekst li { color: #c9d0d5; }
+  .raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .kaart { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 16px; }
+  .kaart p, .kaart li { color: var(--zacht); margin: 4px 0; } .kaart ul { padding-left: 18px; margin: 6px 0 0; }
+  figure { margin: 22px 0; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--rand); }
+  figure img.licht { background: #fbfbf9; }
+  figcaption { color: var(--zacht); font-size: 14px; margin-top: 8px; }
+  .twee { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .drie { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .drie figure, .twee figure { margin: 0; }
+  @media (max-width: 760px) { .twee, .drie { grid-template-columns: 1fr; } }
+  .scherm img { image-rendering: pixelated; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 10px 0 18px; }
+  th, td { border: 1px solid var(--rand); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--vlak2); } td { color: #c9d0d5; }
+  .let { border-left: 4px solid var(--accent); background: var(--vlak); padding: 12px 16px; border-radius: 0 10px 10px 0; color: #c9d0d5; margin: 14px 0; }
+  .let.rood { border-color: var(--rood); }
+  .klein { font-size: 14px; color: var(--zacht); }
+  .legenda { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; color: var(--zacht); margin: 18px 0 0; }
+  .stand { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 2px 8px; border-radius: 20px; }
+  .s-klaar { background: #1f3320; color: #9fd68a; } .s-bezig { background: #3a2c12; color: #f2c46b; } .s-test { background: #1b2c3d; color: #8cc4ef; } .s-idee { background: #2c2433; color: #c9a6e8; }
+  .baan { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 18px; }
+  .kolom { background: var(--vlak); border: 1px solid var(--rand); border-radius: 12px; padding: 14px; }
+  .kolom h3 { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--zacht); margin: 0 0 10px; }
+  .kolom.nu h3 { color: var(--groen); } .kolom.volgende h3 { color: var(--accent); } .kolom.later h3 { color: var(--blauw); }
+  .item { display: block; background: var(--vlak2); border: 1px solid var(--rand); border-radius: 8px; padding: 9px 11px; margin: 8px 0; color: var(--tekst); text-decoration: none; font-size: 15px; line-height: 1.4; }
+  .item small { display: block; color: var(--zacht); font-size: 13px; margin-top: 2px; }
+  a.item:hover { border-color: var(--accent); }
+  @media (max-width: 900px) { .baan { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .baan { grid-template-columns: 1fr; } }
+  .knop { display: inline-block; padding: 10px 16px; border-radius: 8px; font-weight: 650; text-decoration: none; border: 1px solid var(--rand); color: var(--tekst); background: var(--vlak2); margin: 4px 6px 4px 0; }
+  .knop.hoofd { background: var(--accent); color: #1a1205; border-color: var(--accent); }
+  ol.vragen li { margin: 6px 0; color: #c9d0d5; }
+  footer { border-top: 1px solid var(--rand); color: var(--zacht); font-size: 14px; padding: 26px 16px; text-align: center; }
+  @media print { header.nav { display: none; } }
+</style>
+</head>
+<body>
+<header class="nav"><div class="binnen">
+  <a class="logo" href="https://pewpatrol.nl/">PEW<span>PATROL</span></a>
+  <nav><a href="#overzicht">Overzicht</a><a href="#flows">Flows</a><a href="#app">Webapp</a><a href="#binary">Eén binary</a><a href="#auth">Inloggen</a><a href="#veldnode">Veldnode</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#vragen">Vragen</a><a href="#verder">Verder werken</a></nav>
+</div></header>
+
+<main>
+<section id="overzicht">
+  <h1>Waar we met SkirmTAK <em>naartoe</em> gaan</h1>
+  <p class="intro">Onze eigen TAK-server, <a href="https://skirmtak.com">SkirmTAK</a>, draait al: telefoons met ATAK en iTAK op de
+    kaart, teams, spraak, PMR-meeluisteren, LoRa en terugkijken. Op deze pagina staat wat er nu werkt, waar we mee bezig zijn en
+    de grotere ideeën: zelf koppelingen bouwen met blokjes, een nettere webapp, een veldnode in je zak met LoRa, SDR en 5G,
+    portofoons erbij en lokale AI.</p>
+  <figure><img src="/img/roadmap/hero.webp" alt="Een airsoftteam bij een commandopost in het bos rond een tafel met telefoons met tactische kaarten, portofoons, een laptop en een papieren veldkaart" width="2000" height="857"></figure>
+  <p class="klein">De afbeeldingen zijn gegenereerde impressies of eigen schetsen en schermontwerpen, tenzij er "screenshot" bij staat.
+    De Engelse versie voor de buitenwereld staat op <a href="https://roadmap.skirmtak.com">roadmap.skirmtak.com</a>.</p>
+  <div class="legenda">
+    <span><span class="stand s-klaar">klaar</span> zit in een release</span>
+    <span><span class="stand s-bezig">bezig</span> op een branch</span>
+    <span><span class="stand s-test">proef</span> werkt, moet getest</span>
+    <span><span class="stand s-idee">idee</span> uitgewerkt op papier</span>
+  </div>
+  <div class="baan">
+    <div class="kolom nu"><h3>Nu · 0.1</h3>
+      <a class="item" href="#klaar">TAK-server met TLS en QR-koppelen<small>ATAK, iTAK, WinTAK; één bestand</small></a>
+      <a class="item" href="#klaar">Teams, speeldag, eigen velden<small>veldkits uit data/velden</small></a>
+      <a class="item" href="#klaar">Mumble, PMR446 via SDR, Meshtastic<small>spraak, radio en LoRa op de kaart</small></a>
+      <a class="item" href="#klaar">Terugkijken, federatie, MQTT<small>Nederlands en Engels</small></a>
+    </div>
+    <div class="kolom volgende"><h3>Volgende · 0.2</h3>
+      <a class="item" href="#flows">Flows: Node-RED-stijl, ingebouwd<small>proef · branch flows</small></a>
+      <a class="item" href="#app">Nettere webapp<small>menu links, meldingen, tabellen, overzicht</small></a>
+      <a class="item" href="#binary">Alles in één statische binary<small>x86_64 + ARM</small></a>
+    </div>
+    <div class="kolom later"><h3>Later · 0.3+</h3>
+      <a class="item" href="#veldnode">Veldnode-image<small>eerst Raspberry Pi 5, dan Flipper One-klasse</small></a>
+      <a class="item" href="#radio">Eigen portofoon in Mumble met PTT<small>USB-audio + Kenwood-stekker</small></a>
+      <a class="item" href="#flows">SkirmTAK-blokjes en voorbeeldflows<small>sirene, scorebord, geofence</small></a>
+      <a class="item" href="#auth">LDAP en één keer inloggen<small>clubaccounts, OIDC, groepen → teams</small></a>
+    </div>
+    <div class="kolom"><h3>Ideeën</h3>
+      <a class="item" href="#ai">Lokale AI<small>radio uitschrijven, trefwoorden, debriefing</small></a>
+      <a class="item" href="#veldnode">Displayapp op 256×144<small>status en menu op het kastje</small></a>
+      <a class="item" href="#app">Mesh-netwerk als kaartje<small>na egui 0.38</small></a>
+      <a class="item" href="#onderzoek">SurrealDB met live queries?<small>uitzoeken</small></a>
+    </div>
+  </div>
+  <p style="margin-top:18px"><a class="knop hoofd" href="/sessie.html">Naar de sparsessie →</a><a class="knop" href="/veldnode.html">Veldnode uitgewerkt</a><a class="knop" href="/atak-overzicht.html">Plugins &amp; ideeën</a></p>
+</section>
+
+<section id="flows">
+  <h2>Flows: zelf koppelingen bouwen <span class="stand s-test">proef</span></h2>
+  <div class="tekst">
+    <p>Elk team wil iets anders: een sirene als iemand "medic" roept, een scorebord dat bijwerkt als een doel valt, een
+      Discord-bericht bij ENDEX, een lamp bij de commandopost. In plaats van dat allemaal los in SkirmTAK te bouwen, bouwen we
+      een <b>flow-editor</b> in: blokjes slepen in de browser, verbinden, op Deploy drukken, en het draait in de server.</p>
+    <p>Het is <a href="https://github.com/oldrev/edgelinkd">EdgeLink</a>: Node-RED opnieuw gebouwd in Rust (Apache-2.0).
+      Het gebruikt zo'n 14 MB geheugen en zit ín de SkirmTAK-binary. Er is geen Node.js, Docker of tweede dienst nodig. De
+      editor is de bekende Node-RED-editor, achter de beheerderslogin van SkirmTAK, in een nieuw tabblad <b>Flows</b>.</p>
+  </div>
+  <figure><img src="/img/roadmap/flows-concept.webp" alt="Illustratie: een speler tikt op een telefoon; oplichtende lijnen als een blokjesschema lopen naar een sirene, een scorebord, een serverkastje en een lamp bij de commandopost" loading="lazy" width="2000" height="1125">
+    <figcaption>Het idee: iets op een telefoon zet dingen op het veld in beweging (illustratie).</figcaption></figure>
+  <figure><img class="licht" src="/img/roadmap/flows-architecture.svg" alt="Schema: in de skirmtak-binary zitten webapp, webserver, EdgeLink, MQTT-broker en de TAK-kern; daarbuiten beheerders, telefoons en apparaten zoals sirenes en scoreborden" loading="lazy">
+    <figcaption>Hoe het in elkaar zit: één programma, één login. Flows praten met SkirmTAK via de ingebouwde MQTT-broker.</figcaption></figure>
+  <figure><img src="/img/roadmap/flows-tab.webp" alt="Screenshot van de SkirmTAK-webapp met het tabblad Flows open: de Node-RED-editor met een flow die een chat naar alle telefoons stuurt" loading="lazy">
+    <figcaption>Screenshot: het tabblad Flows in de SkirmTAK-webapp (ontwikkelversie).</figcaption></figure>
+  <div class="raster">
+    <div class="kaart"><h3>🚨 Medic → sirene</h3><p>Een noodmelding of een chat met "medic" zet een zwaailicht aan (HTTP of MQTT) en waarschuwt de spelleiding.</p></div>
+    <div class="kaart"><h3>🏆 Doel → scorebord</h3><p>Een marker in een zone telt als veroverd; de stand gaat naar een LED-bord, een webpagina of een spreadsheet.</p></div>
+    <div class="kaart"><h3>⏱ Speltimer</h3><p>"Nog 15 minuten", "ENDEX": chats en alarmen naar alle telefoons op vaste tijden.</p></div>
+    <div class="kaart"><h3>📍 Geofence</h3><p>Een LoRa-tracker gaat buiten de veldgrens: melding in ATAK en in Mumble.</p></div>
+  </div>
+  <p class="klein">Getest op de branch: een flow stuurt een chat via <code>skirmtak/cmd/chat</code>, alle telefoons krijgen hem als
+    GeoChat, en de flow ziet hem terugkomen. Techniek en stand: <a href="https://github.com/phendriksnl/skirmtak/blob/flows/docs/FLOWS.md">docs/FLOWS.md</a>.</p>
+</section>
+
+<section id="app">
+  <h2>Een nettere webapp <span class="stand s-idee">gepland</span></h2>
+  <div class="tekst"><p>De webapp is gegroeid tot 15 tabbladen op één balk. De volgende versie krijgt een duidelijke indeling, met
+    widgets uit egui zelf en goed onderhouden community-crates (allemaal MIT/Apache, werken in de browser):</p></div>
+  <figure><img class="licht" src="/img/roadmap/ui-refresh.svg" alt="Mockup: bovenbalk met status, menu links in groepen, statuskaartjes met grafiekjes, sorteerbare spelerstabel met zoeken en rijmenu, minikaart, laatste berichten en een melding" loading="lazy">
+    <figcaption>Schets van de nieuwe indeling (onze mockup, geen screenshot).</figcaption></figure>
+  <table>
+    <tr><th>Wat</th><th>Waarmee</th><th>Waarom</th></tr>
+    <tr><td>Meldingen als "toasts" rechtsonder</td><td>egui-notify</td><td>meldingen stapelen, de pagina verspringt niet</td></tr>
+    <tr><td>Echte dialogen bij bevestigen</td><td><code>egui::Modal</code></td><td>niet per ongeluk iets erachter aanklikken</td></tr>
+    <tr><td>Menu links in groepen (Veld, Spelers, Radio, Beheer), inklapbaar tot iconen</td><td><code>Panel::left</code></td><td>15 tabbladen passen niet op één balk</td></tr>
+    <tr><td>Iconen in plaats van emoji</td><td>egui_material_icons</td><td>rustiger en professioneler</td></tr>
+    <tr><td>Tabellen met vaste kop, sorteren, zoeken, menu per rij</td><td>egui_extras / egui_table</td><td>spelers en verbindingen in één oogopslag</td></tr>
+    <tr><td>Overzicht met kaartjes en grafiekjes</td><td>egui_plot</td><td>online, noodmeldingen, mesh, spraak bij elkaar</td></tr>
+    <tr><td>Flow-editor in de app</td><td>nu een iframe, later <code>egui_webview</code></td><td>pop-ups van egui kunnen dan over de editor</td></tr>
+  </table>
+</section>
+
+<section id="binary">
+  <h2>Alles in één statische binary <span class="stand s-bezig">bezig</span></h2>
+  <div class="tekst"><p>SkirmTAK is nu al één bestand per processor (x86_64 en ARM), statisch gelinkt. Het draait op elke Linux,
+    van VPS tot Raspberry Pi, zonder iets te installeren. Dat willen we zo houden, ook met flows erin. Elke stap controleren we:</p></div>
+  <table>
+    <tr><th>Stap</th><th>Stand</th></tr>
+    <tr><td>EdgeLink-engine en editor in de server, <code>/flows/</code> alleen voor beheerders</td><td><span class="stand s-test">werkt</span></td></tr>
+    <tr><td>Editorbestanden (7 MB gecomprimeerd) ín de binary</td><td><span class="stand s-test">werkt</span></td></tr>
+    <tr><td>Statische build (musl) met flows voor x86_64 en ARM (QuickJS is C, TLS via rustls)</td><td><span class="stand s-bezig">testen</span></td></tr>
+    <tr><td>Editorbestanden direct uit het geheugen serveren, zonder uitpakken</td><td><span class="stand s-idee">volgende</span></td></tr>
+    <tr><td>Editor zelf bouwen met nix in plaats van downloaden</td><td><span class="stand s-idee">volgende</span></td></tr>
+    <tr><td>Onze EdgeLink-aanpassingen aanbieden aan de maker</td><td><span class="stand s-idee">volgende</span></td></tr>
+  </table>
+</section>
+
+<section id="auth">
+  <h2>Inloggen met wat je al hebt <span class="stand s-idee">idee</span></h2>
+  <div class="tekst">
+    <p>Nu heeft SkirmTAK eigen accounts en API-tokens, en hij kan een login-header van een reverse proxy vertrouwen. Clubs,
+      velden en grotere evenementen hebben vaak al een gebruikerslijst. Naast de eigen accounts willen we:</p>
+  </div>
+  <div class="raster">
+    <div class="kaart"><h3>🗂 LDAP / Active Directory</h3><p>Inloggen met het clubaccount (LDAP, AD, lldap, FreeIPA). LDAP-groepen worden
+      teams en rollen in SkirmTAK: "team-rood" in de lijst is team Rood op de kaart.</p></div>
+    <div class="kaart"><h3>🔑 Eén keer inloggen (OIDC)</h3><p>Via Authentik, Keycloak, Authelia, Zitadel, of Google, Microsoft of Discord.
+      Groepen en rollen komen mee, en tweestapsverificatie kan bij de provider.</p></div>
+    <div class="kaart"><h3>📱 Ook voor telefoons</h3><p>ATAK/iTAK koppelen met dezelfde gebruikersnaam en hetzelfde wachtwoord, en het
+      certificaat vervalt vanzelf als iemand uit de lijst gaat.</p></div>
+    <div class="kaart"><h3>🧩 Overal dezelfde rechten</h3><p>Eén gebruiker, één rol in de webapp, Mumble, MQTT, Flows en de API. Eigen
+      accounts blijven werken als er op het veld geen internet is.</p></div>
+  </div>
+  <p class="klein">Bouwstenen in puur Rust, zodat de binary statisch blijft: <code>ldap3</code> en <code>openidconnect</code>
+    (MIT/Apache). Inloggen via een proxy-header (Authelia, oauth2-proxy) werkt nu al.</p>
+</section>
+
+<section id="veldnode">
+  <h2>Een veldnode in je zak <span class="stand s-idee">idee</span></h2>
+  <div class="tekst">
+    <p>Eén kastje dat het hele veld draait: de TAK-server, een eigen wifi voor de telefoons, LoRa waar geen bereik is, de
+      portofoons meeluisteren en een 5G-lijn naar de thuisserver. Het werkt zonder internet en synchroniseert later.
+      Status en instellingen op het eigen schermpje met knoppen, zonder laptop. Basis: een Linux-handheld uit de
+      <b>Flipper One</b>-klasse, eerst gebouwd op een Raspberry Pi 5.</p>
+  </div>
+  <figure><img src="/img/veldnode/lookalike-hand-home.webp" alt="Impressie: een robuuste handheld met vier antennes in een handschoen op een airsoftveld; op het amberkleurige scherm het SkirmTAK-statusscherm" loading="lazy" width="1360" height="768">
+    <figcaption>Impressie met ons echte statusscherm erin. Geen foto van een bestaand apparaat.</figcaption></figure>
+  <div class="drie scherm">
+    <figure><img src="/img/veldnode/screen-home.png" alt="Statusscherm" loading="lazy" width="768" height="432"><figcaption>Status: spelers, uplink, LoRa, PMR</figcaption></figure>
+    <figure><img src="/img/veldnode/screen-menu.png" alt="Menu" loading="lazy" width="768" height="432"><figcaption>Menu met D-pad en vijf knoppen</figcaption></figure>
+    <figure><img src="/img/veldnode/screen-pair.png" alt="Koppelscherm met QR" loading="lazy" width="768" height="432"><figcaption>Telefoon koppelen met QR</figcaption></figure>
+  </div>
+  <p><a class="knop" href="/veldnode.html">Alles over de veldnode: hardware, image, schermen, menu →</a></p>
+</section>
+
+<section id="radio">
+  <h2>Portofoons erbij <span class="stand s-test">deels klaar</span></h2>
+  <div class="twee">
+    <div class="kaart"><h3>📡 SDR: alle 16 PMR446-kanalen</h3><p>Eén goedkope SDR hoort de hele PMR446-band tegelijk. SkirmTAK
+      demoduleert, neemt per uitzending op en zet het live door naar Mumble en de webapp. Werkt nu met een RTL-SDR-stick.</p></div>
+    <div class="kaart"><h3>🎙 Eigen portofoon in Mumble</h3><p>Een USB-geluidskaartje met Kenwood-stekker aan een portofoon:
+      wat de portofoon hoort gaat naar Mumble, en wat iemand in het Mumble-radiokanaal zegt gaat de portofoon uit. Ontvangen en
+      zenden werken al; daarna komt een echte PTT-knop op de veldnode.</p></div>
+  </div>
+  <div class="let rood"><b>Zenden:</b> op PMR446 mag je alleen zenden met een goedgekeurde PMR446-portofoon (vaste antenne, 0,5 W).
+    Een Baofeng is dat niet: meeluisteren mag, zenden op PMR446 niet.</div>
+  <div class="twee">
+    <figure class="scherm"><img src="/img/veldnode/screen-radio.png" alt="PMR446-scherm" loading="lazy" width="768" height="432"><figcaption>PMR446 op het schermpje.</figcaption></figure>
+    <figure class="scherm"><img src="/img/veldnode/screen-link.png" alt="Portofoonkoppeling via USB-audio" loading="lazy" width="768" height="432"><figcaption>Portofoon via USB-audio, PTT en Mumble.</figcaption></figure>
+  </div>
+</section>
+
+<section id="ai">
+  <h2>Lokale AI <span class="stand s-idee">idee</span></h2>
+  <div class="raster">
+    <div class="kaart"><h3>📝 Radio uitschrijven</h3><p>Spraak naar tekst van elke PMR-uitzending en elk Mumble-bericht, met tijd en kanaal.</p></div>
+    <div class="kaart"><h3>🚨 Trefwoorden</h3><p>"Medic", "contact", "ENDEX": meteen een melding bij de spelleiding.</p></div>
+    <div class="kaart"><h3>📋 Debriefing</h3><p>Na de skirm een samenvatting: wie was waar, wanneer vielen de doelen, wat werd er gezegd.</p></div>
+    <div class="kaart"><h3>🔒 Niets naar de cloud</h3><p>Alles op de server of de veldnode. Opnemen alleen als alle spelers het weten.</p></div>
+  </div>
+  <figure class="scherm" style="max-width:620px"><img src="/img/veldnode/screen-ai.png" alt="Scherm met uitgeschreven radioverkeer en een MEDIC-melding" loading="lazy" width="768" height="432"><figcaption>Uitgeschreven radioverkeer met een trefwoordmelding (schermontwerp).</figcaption></figure>
+  <p class="klein">Eerlijk: de NPU-drivers voor deze ARM-chips zitten nog niet in de gewone Linux-kernel. We beginnen daarom op de
+    thuisserver, waar de opnames al staan.</p>
+</section>
+
+<section id="klaar">
+  <h2>Wat er al is <span class="stand s-klaar">0.1</span></h2>
+  <figure><img src="/img/roadmap/replay.webp" alt="Screenshot van terugkijken in SkirmTAK met sporen van spelers op een luchtfoto" loading="lazy"><figcaption>Screenshot: terugkijken na een skirm.</figcaption></figure>
+  <div class="raster">
+    <div class="kaart"><h3>📱 Telefoons</h3><ul><li>ATAK, iTAK, WinTAK via TLS</li><li>koppelen met QR</li><li>teams, rollen, groepen</li></ul></div>
+    <div class="kaart"><h3>🗺 Veld</h3><ul><li>veldkits met grens, spawns, doelen</li><li>offline luchtfoto's</li><li>terugkijken met tijdlijn</li></ul></div>
+    <div class="kaart"><h3>📻 Spraak &amp; radio</h3><ul><li>eigen Mumble-server</li><li>PMR446 via SDR, opnames</li><li>Meshtastic-LoRa</li></ul></div>
+    <div class="kaart"><h3>🔌 Koppelingen</h3><ul><li>MQTT, webhooks, REST-API</li><li>veld ↔ thuisserver</li><li>Nederlands en Engels</li></ul></div>
+  </div>
+</section>
+
+<section id="onderzoek">
+  <h2>Onderzoeken <span class="stand s-idee">uitzoeken</span></h2>
+  <div class="raster">
+    <div class="kaart"><h3>🗄 Opslag: SQLite of SurrealDB?</h3><p>SkirmTAK bewaart alles in één SQLite-bestand en stuurt live wijzigingen
+      via een eigen eventbus (WebSocket, SSE, MQTT). SurrealDB is aantrekkelijk: documenten, grafen, geo-zoekvragen en <b>live
+      queries</b> in één ingebouwde database. Maar de licentie is de Business Source License (geen open source) en de binary wordt
+      veel groter. Voorlopig blijft SQLite de standaard; we kijken naar een opslaglaag waar later een optionele SurrealDB-variant
+      in kan voor grote evenementen, en wat live queries toevoegen boven de eventbus die er al is.</p></div>
+    <div class="kaart"><h3>🧭 Missies synchroniseren</h3><p>ATAK Data Sync: een briefingpakket met markers, routes en bestanden komt op elke
+      telefoon en blijft tijdens het spel gelijk.</p></div>
+  </div>
+</section>
+
+<section id="vragen">
+  <h2>Vragen voor de sparsessie</h2>
+  <ol class="vragen">
+    <li>Welke flows willen we als eerste? (Sirene bij medic, scorebord, speltimer, Discord bij ENDEX …)</li>
+    <li>Wie heeft hardware om mee te testen: zwaailicht, LED-bord, slimme lamp, Raspberry Pi?</li>
+    <li>Nieuwe webapp: welke schermen gebruiken we het meest op speeldag? Die komen bovenaan in het menu.</li>
+    <li>Veldnode: eerst een Raspberry Pi-versie bouwen en testen op het veld, of wachten op een Flipper One?</li>
+    <li>Portofoons: meeluisteren alleen eigen team of ook de tegenstander? Wat zeggen de veldregels?</li>
+    <li>AI-uitschrijven: handig of eng? Alleen achteraf, of ook live bij de commandopost?</li>
+    <li>Database: is SurrealDB (live queries, grafen) het waard, gezien de licentie en de grootte?</li>
+    <li>Inloggen: hebben velden of clubs waar we spelen al LDAP of een SSO (Authentik, Keycloak, Discord)?</li>
+    <li>Wie wil meebouwen of testen, en wat?</li>
+  </ol>
+</section>
+
+<section id="verder">
+  <h2>Verder werken, ook op een andere computer</h2>
+  <div class="tekst">
+    <p>Alles is open source en staat met uitleg op GitHub. Iedereen kan dus verder waar we gebleven zijn:</p>
+    <ul>
+      <li><b>Code:</b> <a href="https://github.com/phendriksnl/skirmtak">github.com/phendriksnl/skirmtak</a>. Releases op
+        <code>main</code>; het flows-werk op de branch <a href="https://github.com/phendriksnl/skirmtak/tree/flows"><code>flows</code></a>.</li>
+      <li><b>EdgeLink-fork:</b> <a href="https://github.com/phendriksnl/edgelinkd/tree/skirmtak">phendriksnl/edgelinkd</a> (branch <code>skirmtak</code>).</li>
+      <li><b>Bouwen:</b> <code>scripts/flows-ui.sh</code> en dan <code>scripts/build.sh</code>; uitleg in
+        <a href="https://github.com/phendriksnl/skirmtak/blob/flows/docs/FLOWS.md">docs/FLOWS.md</a>.</li>
+      <li><b>Teamrepo:</b> onze velden en hoe we de server uitrollen staan in de PewPatrol-repo.</li>
+      <li><b>Ideeën:</b> <a href="https://github.com/phendriksnl/skirmtak/discussions">GitHub Discussions</a>, of op het <a href="/sessie.html">ideeënbord</a>.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer>PewPatrol · airsoftteam uit Nederland · <a href="https://skirmtak.com">SkirmTAK</a> is open source (MIT of Apache-2.0) ·
+  niet verbonden aan Flipper Devices Inc. of het Node-RED-project</footer>
+</body>
+</html>

@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PewPatrol · idee: de veldnode (Flipper One met SkirmTAK)</title>
+<meta property="og:title" content="PewPatrol · idee: de veldnode">
+<meta property="og:description" content="Eén kastje dat het hele veld draait: TAK-server, hotspot, LoRa, PMR-radio en 5G, te bedienen via het eigen schermpje.">
+<meta property="og:image" content="https://pewpatrol.nl/img/veldnode/lookalike-hand-home.webp">
+<meta name="theme-color" content="#12161a">
+<style>
+  :root { --bg:#12161a; --vlak:#1b2228; --vlak2:#232c33; --tekst:#e3e7ea; --zacht:#9aa6ae; --accent:#f2a541; --groen:#7fb069; --rood:#e5534b; --blauw:#4aa3df; --rand:#2e3a42; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--tekst); font: 16.5px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--accent); }
+  header.nav { position: sticky; top: 0; z-index: 10; background: rgba(18,22,26,.94); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rand); }
+  .nav .binnen { max-width: 1060px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .logo { font-weight: 800; letter-spacing: .06em; font-size: 20px; color: var(--tekst); text-decoration: none; }
+  .logo span { color: var(--accent); }
+  .nav nav { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+  .nav nav a { color: var(--zacht); text-decoration: none; } .nav nav a:hover { color: var(--tekst); }
+  main { max-width: 1060px; margin: 0 auto; padding: 0 16px 80px; }
+  section { padding: 46px 0 4px; }
+  h1 { font-size: clamp(30px, 6vw, 52px); line-height: 1.1; margin: 34px 0 12px; }
+  h1 em { font-style: normal; color: var(--accent); }
+  h2 { font-size: 26px; margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
+  h2::before { content: ""; width: 6px; height: 24px; background: var(--accent); border-radius: 2px; flex: none; }
+  h3 { margin: 0 0 6px; font-size: 17px; }
+  .intro { color: var(--zacht); font-size: 19px; max-width: 760px; }
+  .tekst { max-width: 800px; } .tekst p, .tekst li { color: #c9d0d5; }
+  .raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  .kaart { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 16px; }
+  .kaart p, .kaart li { color: var(--zacht); margin: 4px 0; }
+  .kaart ul { padding-left: 18px; margin: 6px 0 0; }
+  figure { margin: 22px 0; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--rand); background: #fbfbf9; }
+  figcaption { color: var(--zacht); font-size: 14px; margin-top: 8px; }
+  .twee { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .drie { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .scherm figure { margin: 0; } .scherm img { image-rendering: pixelated; border-radius: 6px; }
+  .scherm h3 { margin-top: 10px; } .scherm p { color: var(--zacht); margin: 2px 0 0; font-size: 15px; }
+  @media (max-width: 760px) { .twee, .drie { grid-template-columns: 1fr; } }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 10px 0 18px; }
+  th, td { border: 1px solid var(--rand); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--vlak2); } td { color: #c9d0d5; }
+  .ja { color: #9fd68a; font-weight: 700; } .deels { color: #f2d27a; font-weight: 700; } .nee { color: #ef8f8a; font-weight: 700; }
+  .let { border-left: 4px solid var(--accent); background: var(--vlak); padding: 12px 16px; border-radius: 0 10px 10px 0; color: #c9d0d5; margin: 14px 0; }
+  .let.rood { border-color: var(--rood); }
+  .stappen { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; counter-reset: s; }
+  .stappen div { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 12px; position: relative; font-size: 14.5px; color: var(--zacht); }
+  .stappen div b { display: block; color: var(--tekst); font-size: 15.5px; margin-bottom: 4px; }
+  .stappen div::before { counter-increment: s; content: counter(s); position: absolute; top: -10px; left: -6px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #1a1205; font-weight: 800; display: grid; place-items: center; font-size: 14px; }
+  @media (max-width: 760px) { .stappen { grid-template-columns: 1fr; } }
+  .boom { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; background: #0d1114; border: 1px solid var(--rand); border-radius: 10px; padding: 14px 16px; white-space: pre; overflow-x: auto; color: #cfd8dd; line-height: 1.5; }
+  .klein { font-size: 14px; color: var(--zacht); }
+  ol.vragen li, ul.vragen li { margin: 6px 0; color: #c9d0d5; }
+  @media print { header.nav { display: none; } body { background: #fff; color: #000; } .kaart, .stappen div { background: #fff; } }
+</style>
+</head>
+<body>
+<header class="nav"><div class="binnen">
+  <a class="logo" href="/">PEW<span>PATROL</span></a>
+  <nav><a href="#idee">Idee</a><a href="#hardware">Hardware</a><a href="#image">Image</a><a href="#scherm">Scherm</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#stand">Wat is er al</a><a href="#vragen">Vragen</a><a href="/roadmap/">Roadmap</a><a href="/sessie.html">Sessie</a></nav>
+</div></header>
+
+<main>
+<h1>Idee: de <em>veldnode</em></h1>
+<p class="intro">Eén kastje in je vestzak of bij de commandopost dat het hele veld draait: onze TAK-server, een eigen wifi voor de
+  telefoons, LoRa voor plekken zonder bereik, de portofoons meeluisteren en een 5G-lijn naar de thuisserver. Ook als er geen
+  internet is. Bediening en status via het eigen schermpje en de knoppen, zonder laptop. De basis: een Linux-handheld uit de
+  <b>Flipper One</b>-klasse met <b>SkirmTAK</b> erop.</p>
+
+<figure>
+  <img src="/img/veldnode/lookalike-hand-home.webp" alt="Impressie: een robuuste handheld met vier antennes in een handschoen op een airsoftveld; op het amberkleurige scherm het SkirmTAK-statusscherm met spelers, uplink, LoRa en PMR446" width="1360" height="768">
+  <figcaption>Impressie (gegenereerd beeld met ons echte statusscherm erin). Geen foto van een bestaand apparaat: het laat zien
+    hoe SkirmTAK op een handheld uit deze klasse zou werken.</figcaption>
+</figure>
+
+<section id="idee">
+<h2>Het idee in het kort</h2>
+<div class="raster">
+  <div class="kaart"><h3>📦 Alles in één kastje</h3><p>De SkirmTAK-server draait op het kastje zelf. Telefoons verbinden met de
+    hotspot van het kastje, of via hun eigen 4G/5G met de thuisserver. Beide zien hetzelfde beeld.</p></div>
+  <div class="kaart"><h3>🌲 Werkt zonder bereik</h3><p>Geen 4G in het bos? Het veld draait gewoon door op de hotspot en LoRa.
+    Zodra 5G er weer is, synchroniseert het kastje met de thuisserver (store-and-forward).</p></div>
+  <div class="kaart"><h3>🎛 Bedienen zonder laptop</h3><p>Op het schermpje: spelers, verbindingen, LoRa, radio, accu. Met de
+    D-pad door het menu: telefoon koppelen via QR, ENDEX naar iedereen, kanaal kiezen.</p></div>
+  <div class="kaart"><h3>📻 Radio in de mix</h3><p>Een SDR luistert alle 16 PMR446-kanalen mee. Een USB-audiokabel met
+    Kenwood-stekker koppelt een eigen portofoon aan Mumble, met de PTT-knop van het kastje.</p></div>
+  <div class="kaart"><h3>🧠 Slimme hulp, lokaal</h3><p>Radioverkeer uitschrijven, waarschuwen bij "medic" of "contact",
+    een samenvatting voor de debriefing. Alles op het kastje zelf, er gaat niets naar de cloud.</p></div>
+  <div class="kaart"><h3>💿 Eén image</h3><p>Een kant-en-klare image (Linux + SkirmTAK + displaymenu) op een microSD. In het
+    opstartmenu kies je die image; de standaardsoftware blijft gewoon staan.</p></div>
+</div>
+<div class="twee" style="margin-top:16px">
+  <figure><img src="/img/veldnode/concept-vest.webp" alt="Impressie van een handheld met antennes op de borst van een airsoftspeler in een dennenbos" loading="lazy" width="1360" height="768">
+    <figcaption>Op de vest: de veldnode als "server in de zak" van de teamleider of spelleider.</figcaption></figure>
+  <figure><img src="/img/veldnode/concept-commandpost.webp" alt="Impressie van een commandopost op een achterklep met de handheld op een statiefje, portofoons, telefoons en een laptop met luchtfoto" loading="lazy" width="1360" height="768">
+    <figcaption>Bij de commandopost: op een statiefje naast de portofoons. (Het grote kleurenscherm is artistieke vrijheid; het echte scherm is klein en monochroom.)</figcaption></figure>
+</div>
+</section>
+
+<section id="hardware">
+<h2>Waarom een Flipper One-achtig apparaat?</h2>
+<div class="tekst">
+  <p>De <a href="https://flipper.net/pages/flipper-one">Flipper One</a> is een open Linux-handheld (Kickstarter, november 2026). Hij is
+    vooral bekend als netwerk- en securitytool, maar de hardware past verrassend goed bij een TAK-veldserver. SkirmTAK draait er
+    zonder aanpassingen op: het is één statische aarch64-binary. Dit is een <b>idee voor compatibiliteit en toepassing</b>; we
+    hebben er niets mee te maken en hebben er nog geen in handen.</p>
+</div>
+<table>
+  <tr><th>Onderdeel (publieke specs, dec. 2026)</th><th>Wat de veldnode ermee doet</th></tr>
+  <tr><td>Rockchip RK3576: 8 cores, 4–16 GB RAM, NPU 6 TOPS</td><td>SkirmTAK met tientallen telefoons, Mumble, PMR-decoder; de NPU voor lokale AI</td></tr>
+  <tr><td>Tweede processor (RP2350) met eigen scherm 256×144, 64 grijstinten, D-pad, 5 app-knoppen, touchpad, <b>PTT-knop</b></td><td>Statusscherm en menu, ook als Linux nog opstart; PTT voor portofoon of Mumble</td></tr>
+  <tr><td>M.2-slot met eSIM/SIM: <b>5G-module</b> (RM520-klasse, 4 SMA-antennes)</td><td>Uplink naar de thuisserver; telefoons zonder eigen bundel via de hotspot</td></tr>
+  <tr><td>USB-A: <b>SDR-module</b> (24–1700 MHz, 10 MHz breed, specs nog niet definitief)</td><td>Alle 16 PMR446-kanalen tegelijk meeluisteren en opnemen</td></tr>
+  <tr><td>GPIO: <b>LoRa-module</b> (RP2350 + SX1262, Meshtastic, 868 MHz)</td><td>Meshtastic-gateway: trackers en LoRa-telefoons op de kaart</td></tr>
+  <tr><td>Wi-Fi 6E (ook als hotspot), 2× gigabit-ethernet, USB-C PD in/uit</td><td>Veldwifi voor de telefoons; aan een powerbank of autoladen</td></tr>
+  <tr><td>3,5 mm TRRS (mic + speaker), accu 24 Wh</td><td>Headset of portofoon; een paar uur volledig, langer in zuinige stand</td></tr>
+</table>
+<figure><img src="/img/veldnode/architecture.svg" alt="Architectuurschema: microcontroller met scherm en knoppen, Linux met SkirmTAK, displayapp, radiostack, gpsd en AI; modules voor 5G, SDR en LoRa; buiten het apparaat telefoons, centrale server, Baofeng-portofoon en LoRa-trackers" loading="lazy">
+  <figcaption>Hoe het in elkaar zit. Wat er al in SkirmTAK zit en wat nog gebouwd moet worden: zie <a href="#stand">wat is er al</a>.</figcaption></figure>
+<figure><img src="/img/veldnode/concept-sketch.webp" alt="Ontwerpschets: opengewerkte handheld met M.2-modem, antennerail met vier SMA-aansluitingen, LoRa-module en SDR-module met telescoopantenne" loading="lazy" width="1360" height="768">
+  <figcaption>Ontwerpschets (impressie): het M.2-modem onder de achterplaat, de antennerail, LoRa aan de zijkant en de SDR in de USB-poort.</figcaption></figure>
+</section>
+
+<section id="image">
+<h2>De image: van microSD tot eerste telefoon</h2>
+<div class="stappen">
+  <div><b>Image maken</b>Debian (of NixOS) met de gewone kernel, de SkirmTAK-binary, de displayapp, rtl_tcp, gpsd en een hotspot. Eén bestand: <code>skirmtak-fieldnode.img</code>.</div>
+  <div><b>Flashen</b>Op een microSD-kaart zetten (Etcher of <code>dd</code>). De interne opslag met de standaardsoftware blijft onaangeraakt.</div>
+  <div><b>Opstarten</b>In het opstartmenu van de microcontroller (BACK vasthouden) de SkirmTAK-image kiezen. Het scherm toont welke diensten klaar zijn.</div>
+  <div><b>Instellen op het scherm</b>Veldnaam, hotspotwachtwoord, SIM/eSIM, thuisserver (of los). Daarna verder in de webapp via de hotspot.</div>
+  <div><b>Telefoons</b>Menu → Spelers → QR: eerst de wifi-QR, dan de ATAK- of iTAK-QR. Binnen een minuut op de kaart.</div>
+</div>
+<p class="klein" style="margin-top:12px">Updaten = nieuwe binary of nieuwe image. Alles wat SkirmTAK bewaart (database, CA, kaarten) staat
+  in één map; met dezelfde CA blijven gekoppelde telefoons werken, ook als de node opnieuw wordt opgezet.</p>
+</section>
+
+<section id="scherm">
+<h2>Bediening en status op het schermpje</h2>
+<p class="klein">Echte pixelontwerpen op 256×144 met 64 grijstinten, zoals het scherm van de Flipper One. De vijf labels onderaan horen bij de
+  vijf app-knoppen onder het scherm; de D-pad scrolt en kiest, BACK gaat terug, PTT is altijd "praten".</p>
+<div class="drie scherm">
+  <div><figure><img src="/img/veldnode/screen-home.png" alt="Statusscherm" loading="lazy" width="768" height="432"></figure><h3>Thuis: status</h3><p>Spelers per team, uplink (5G, synchroon met thuis), LoRa-mesh en PMR-activiteit in één oogopslag.</p></div>
+  <div><figure><img src="/img/veldnode/screen-map.png" alt="Kaartscherm" loading="lazy" width="768" height="432"></figure><h3>Kaart</h3><p>Veldgrens, spawns en doelen uit het kaartpakket; Blauw gevuld, Rood als ruitje. Volgen en markeren.</p></div>
+  <div><figure><img src="/img/veldnode/screen-menu.png" alt="Menu" loading="lazy" width="768" height="432"></figure><h3>Menu</h3><p>Spel, netwerk, spelers, LoRa, radio, spraak, synchronisatie, AI en systeem.</p></div>
+  <div><figure><img src="/img/veldnode/screen-network.png" alt="Netwerkscherm" loading="lazy" width="768" height="432"></figure><h3>Netwerk</h3><p>Uplink met automatische terugval (5G → kabel → wifi), SIM/eSIM, hotspot en de link naar de thuisserver.</p></div>
+  <div><figure><img src="/img/veldnode/screen-pair.png" alt="Koppelscherm met QR" loading="lazy" width="768" height="432"></figure><h3>Telefoon koppelen</h3><p>QR voor de wifi, dan voor ATAK of iTAK. Koppelcode geldt 24 uur en 3 keer, net als in de app.</p></div>
+  <div><figure><img src="/img/veldnode/screen-radio.png" alt="Radioscherm PMR446" loading="lazy" width="768" height="432"></figure><h3>PMR446</h3><p>Alle 16 kanalen, squelch-lijn, actief kanaal met CTCSS. Luisteren op de headset, opnemen, doorzetten naar Mumble.</p></div>
+  <div><figure><img src="/img/veldnode/screen-mesh.png" alt="LoRa-meshscherm" loading="lazy" width="768" height="432"></figure><h3>LoRa-mesh</h3><p>Nodes met team, SNR, hops en wanneer laatst gehoord. Wie zowel 5G als LoRa heeft, staat één keer op de kaart.</p></div>
+  <div><figure><img src="/img/veldnode/screen-alert.png" alt="Alarm bevestigen" loading="lazy" width="768" height="432"></figure><h3>Alarm naar iedereen</h3><p>ENDEX of "Ring The Bell": vasthouden om te bevestigen, gaat naar 5G-telefoons, LoRa en Mumble.</p></div>
+  <div><figure><img src="/img/veldnode/screen-power.png" alt="Stroomscherm" loading="lazy" width="768" height="432"></figure><h3>Accu</h3><p>Wat kost wat? De 5G-modem is de grootste verbruiker. ECO zet SDR en hotspot zuiniger.</p></div>
+</div>
+<h3 style="margin-top:26px">Menustructuur</h3>
+<div class="boom">MENU
+├─ Game          veld kiezen · kaartpakket naar alle telefoons · spelduur/timer · ENDEX
+├─ Network       uplink-volgorde · 5G/SIM/eSIM · hotspot (naam, wachtwoord, QR) · thuisserver · test
+├─ Players       lijst per team · koppelen (QR wifi → ATAK/iTAK) · telefoon blokkeren
+├─ LoRa mesh     nodes · bericht naar mesh · regio/kanaal
+├─ Radio PMR446  kanalen · squelch · luisteren · opnemen · USB-audio/K1 (zenden)
+├─ Voice         Mumble: wie is er · kanaal van de node · PTT-doel (radio of Mumble)
+├─ Sync central  status · wachtrij · nu synchroniseren · los (alleen veld)
+├─ AI assistant  uitschrijven aan/uit · trefwoorden · samenvatting
+└─ System        image/versie · accu en ECO · tijd/GPS · logboek · herstarten · uit</div>
+</section>
+
+<section id="radio">
+<h2>Radio: SDR of een USB-audiokabel met Kenwood-stekker</h2>
+<div class="twee">
+  <div class="kaart"><h3>📡 SDR (alleen luisteren)</h3>
+    <ul>
+      <li>Eén SDR hoort <b>alle 16 PMR446-kanalen tegelijk</b> (de band is 200 kHz breed; de module 10 MHz).</li>
+      <li>SkirmTAK demoduleert FM, squelch en CTCSS zelf, neemt per uitzending op en zet het live door naar Mumble en de webapp.</li>
+      <li>Ideaal voor de commandopost: horen wat beide teams zeggen (als de spelregels dat toestaan).</li>
+      <li>Werkt nu al met een RTL-SDR-stick via <code>rtl_tcp</code> of SoapySDR; de Flipper-SDR-module zou hetzelfde doen zodra er een Linux-driver is.</li>
+    </ul></div>
+  <div class="kaart"><h3>🎙 USB-audio + K1-stekker (luisteren én praten)</h3>
+    <ul>
+      <li>Een USB-geluidskaartje met Kenwood 2-pins K1-stekker (zoals de APRS-K1 PRO die we thuis al gebruiken) aan een portofoon.</li>
+      <li><b>Ontvangen:</b> één kanaal, het kanaal dat op de portofoon staat. SkirmTAK kan dit al (<code>audio:</code>-bron).</li>
+      <li><b>Zenden:</b> wie in Mumble in het PMR-kanaal praat, gaat de portofoon in, met maximale zendtijd. SkirmTAK kan dit al
+        (<code>tx</code>, VOX-houdtoon). Op de veldnode zou de <b>PTT-knop</b> de portofoon direct laten zenden.</li>
+      <li>PTT via VOX of de GPIO van de CM108-chip in het kaartje.</li>
+    </ul></div>
+</div>
+<div class="let rood"><b>Let op met zenden:</b> op PMR446 mag je alleen zenden met een goedgekeurde PMR446-portofoon (vaste antenne,
+  max. 0,5 W). Een Baofeng UV-5R is dat niet. Met een Baofeng is <b>meeluisteren prima</b>, maar zenden op PMR446 mag niet. Zenden
+  kan wel met een goedgekeurde PMR446-portofoon met K1-aansluiting, of op amateurfrequenties met een zendmachtiging. Hetzelfde
+  geldt voor de VHF-portofoonmodule voor de GPIO-poort die Flipper heeft beschreven.</div>
+<figure style="max-width:620px"><img src="/img/veldnode/screen-link.png" alt="Scherm portofoonkoppeling via USB-audio" loading="lazy" width="768" height="432" style="image-rendering:pixelated">
+  <figcaption>Portofoonkoppeling op het schermpje: USB-audio met K1-stekker, ontvangstniveau, PTT en de brug naar Mumble.</figcaption></figure>
+</section>
+
+<section id="ai">
+<h2>AI-mogelijkheden (lokaal, op het kastje)</h2>
+<div class="raster">
+  <div class="kaart"><h3>📝 Radio en Mumble uitschrijven</h3><p>Spraak-naar-tekst (Whisper-achtig) op elke PMR-uitzending en Mumble-bericht. Tekst met tijd en kanaal in de commandopost en bij het terugkijken.</p></div>
+  <div class="kaart"><h3>🚨 Trefwoorden</h3><p>"Medic", "contact", "hit", "ENDEX": automatisch een melding bij de commandopost of spelleiding, met kanaal en tijd.</p></div>
+  <div class="kaart"><h3>🗣 Spraakopdrachten met PTT</h3><p>PTT vasthouden en zeggen "marker vijand hier" of "status Blauw": het kastje zet de marker of leest de stand voor.</p></div>
+  <div class="kaart"><h3>📋 Debriefing</h3><p>Na de skirm een samenvatting: wie was waar, wanneer vielen de doelen, wat werd er gezegd. Naast de tijdlijn van het terugkijken.</p></div>
+  <div class="kaart"><h3>🌍 Vertalen</h3><p>Bij internationale games: chat en uitgeschreven radio vertaald voor de commandopost.</p></div>
+  <div class="kaart"><h3>🎥 Beeld (later)</h3><p>Personen of voertuigen herkennen in drone- of bodycambeeld. Alleen met duidelijke afspraken over privacy.</p></div>
+</div>
+<figure style="max-width:620px"><img src="/img/veldnode/screen-ai.png" alt="Scherm met uitgeschreven radioverkeer en een MEDIC-melding" loading="lazy" width="768" height="432" style="image-rendering:pixelated">
+  <figcaption>Uitgeschreven radioverkeer met een trefwoordmelding.</figcaption></figure>
+<div class="let"><b>Eerlijk:</b> de NPU-driver zit nog niet in de gewone Linux-kernel (Flipper en Collabora werken eraan). Kleine
+  spraakmodellen draaien ook op de processor, maar dat kost accu. Begin dus met uitschrijven <i>na afloop</i> of alleen bij de
+  commandopost aan de stroom. Spelregels: meeluisteren en opnemen alleen als alle spelers dat weten.</div>
+</section>
+
+<section id="stand">
+<h2>Wat is er al, wat moet er nog?</h2>
+<table>
+  <tr><th>Onderdeel</th><th>Stand</th><th>Toelichting</th></tr>
+  <tr><td>SkirmTAK op ARM64 (één binary)</td><td class="ja">klaar</td><td>Release <code>skirmtak-aarch64</code>; draait op elke 64-bit ARM-Linux</td></tr>
+  <tr><td>Veldserver ↔ thuisserver (federatie, store-and-forward)</td><td class="ja">klaar</td><td>Getest met testclients, nog niet op een echt veld</td></tr>
+  <tr><td>Meshtastic-gateway (USB, TCP, MQTT)</td><td class="ja">klaar</td><td>Hoe de Flipper-LoRa-module zich aan Linux meldt (USB-serieel?) is nog onbekend</td></tr>
+  <tr><td>PMR446 via SDR (16 kanalen)</td><td class="ja">klaar</td><td>Met RTL-SDR; Flipper-SDR-module: driver afwachten</td></tr>
+  <tr><td>Portofoon via USB-audio, zenden vanuit Mumble</td><td class="ja">klaar</td><td>Draait thuis met een Baofeng + APRS-K1 PRO</td></tr>
+  <tr><td>Eigen GPS via gpsd</td><td class="ja">klaar</td><td>GNSS van de 5G-module: nog onbekend of die het heeft</td></tr>
+  <tr><td>Eigen velden zonder herbouwen</td><td class="ja">klaar</td><td><code>data/velden/</code>, sinds vandaag</td></tr>
+  <tr><td>Displayapp met menu (skirmtak-display)</td><td class="nee">te bouwen</td><td>Leest de status-API, tekent 256×144, reageert op knoppen; wacht op de display-driver van Flipper</td></tr>
+  <tr><td>PTT-knop naar portofoon/Mumble</td><td class="deels">deels</td><td>Zenden zit erin; de knop koppelen aan SkirmTAK is nieuw</td></tr>
+  <tr><td>Image (Debian/NixOS) met hotspot en uplink-terugval</td><td class="nee">te bouwen</td><td>Eerst op een Raspberry Pi 5, daarna Flipper One</td></tr>
+  <tr><td>AI: uitschrijven en trefwoorden</td><td class="nee">idee</td><td>Eerst op de thuisserver (opnames zijn er al), daarna lokaal</td></tr>
+</table>
+<div class="kaart"><h3>Kan het ook zonder Flipper One?</h3><p>Ja. Alles wat "klaar" is, draait vandaag op een <b>Raspberry Pi 5</b> met een
+  RTL-SDR-stick, een Meshtastic-node via USB, een 4G/5G-dongel en een powerbank. Alleen het ingebouwde scherm met knoppen, de PTT en
+  het compacte geheel zijn het voordeel van een Flipper One-achtig apparaat. Een goede eerste stap: de image bouwen op een Pi, en de
+  displayapp ontwerpen voor 256×144, zodat hij later op de Flipper past.</p></div>
+<p class="klein">Richtprijzen uit de Kickstarter (nov. 2026, kunnen wijzigen): Flipper One $399, LoRa-module $59, SDR-module $149, 5G-module $219.</p>
+</section>
+
+<section id="vragen">
+<h2>Vragen voor de sessie</h2>
+<ol class="vragen">
+  <li>Willen we een veldnode, en waar: bij de commandopost, bij elke teamleider, of één voor het hele team?</li>
+  <li>Eerst een Raspberry Pi-versie bouwen en testen op het veld, of wachten op de Flipper One?</li>
+  <li>Meeluisteren op PMR: alleen ons eigen team, of ook de tegenstander? Wat zeggen de veldregels en de andere spelers?</li>
+  <li>Zenden vanuit Mumble/PTT: welke goedgekeurde PMR446-portofoon met K1-aansluiting zouden we gebruiken?</li>
+  <li>AI-uitschrijven: handig of eng? Alleen achteraf, of ook live bij de commandopost?</li>
+  <li>Budget: welke modules zijn het geld waard (LoRa, SDR, 5G)? Wie wil er een?</li>
+  <li>Wie wil meebouwen: image, displayapp, of testen op het veld?</li>
+</ol>
+<p class="klein" style="margin-top:24px">Dit is een idee van PewPatrol voor <a href="https://skirmtak.com">SkirmTAK</a>. Niet verbonden aan of goedgekeurd door
+  Flipper Devices Inc.; "Flipper One" noemen we alleen om aan te geven op welk soort apparaat het zou draaien. Specificaties komen uit
+  hun publieke aankondigingen en kunnen nog veranderen. De afbeeldingen zijn eigen impressies en ontwerpen.</p>
+</section>
+</main>
+</body>
+</html>

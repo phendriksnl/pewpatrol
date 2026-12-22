@@ -1,12 +1,8 @@
-/target
-/dist
-/crates/pewpatrol-ui/dist
+# Teamrepo PewPatrol
 /data
-pewpatrol.toml
-pewpatrol.toml.vorig
 *.zip
+__pycache__/
+/.skirmtak/
 
 # Van anderen (auteursrecht): lokaal gebruiken, niet publiceren
-/kaarten/velden/*/veldkaart.png
-/crates/pewpatrol/tests/skirm/
-__pycache__/
+/velden/*/veldkaart.png

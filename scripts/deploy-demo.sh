@@ -2,24 +2,25 @@
 # Publieke demo bijwerken: https://pewpatrol-demo.barfu.nl (CT 147 op slachtedyk, NixOS).
 # TAK-poorten van de demo: 18089/18443/18446, Mumble 18738 (de standaardpoorten zijn voor de echte server, pewpatrol.nl).
 # De container zelf staat in de homelab-repo (nix/hosts.nix "pewpatrol-demo", nix/services/pewpatrol-demo.nix).
-#   scripts/deploy-demo.sh            binary bouwen (x86_64-musl, met webapp) en uitrollen
-#   scripts/deploy-demo.sh --opnieuw  ook de demo-data wissen en opnieuw opzetten
-# Vereist: crates/pewpatrol-ui/dist is gebouwd (scripts/build.sh).
+#   scripts/deploy-demo.sh                         SkirmTAK-release uit SKIRMTAK_VERSIE uitrollen
+#   scripts/deploy-demo.sh --opnieuw               ook de demo-data wissen en opnieuw opzetten
+#   scripts/deploy-demo.sh [--opnieuw] --bron [pad] SkirmTAK zelf bouwen uit ~/projecten/skirmtak (of pad)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CT=root@10.10.20.147
-opnieuw=${1:-}
-
-echo "-- bouwen (x86_64-unknown-linux-musl)"
-cargo zigbuild -q --release -p pewpatrol --target x86_64-unknown-linux-musl
-bin=target/x86_64-unknown-linux-musl/release/pewpatrol
+. scripts/skirmtak-binary.sh
+opnieuw=""
+[ "${1:-}" = --opnieuw ] && { opnieuw=--opnieuw; shift; }
+skirmtak_binary "$@"
+bin="$SKIRMTAK_BIN"
+"$bin" --version
 
 echo "-- uitrollen naar $CT"
 ssh "$CT" 'mkdir -p /usr/local/bin /usr/local/share/pewpatrol'
 scp -q "$bin" "$CT:/usr/local/bin/pewpatrol.nieuw"
-scp -q scripts/demo.py "$CT:/usr/local/share/pewpatrol/demo.py"
+scp -q "$SKIRMTAK_DEMO_PY" "$CT:/usr/local/share/pewpatrol/demo.py"
 
-ssh "$CT" OPNIEUW="$opnieuw" bash -s <<'OP'
+{ echo "OPNIEUW=$opnieuw"; echo "$PEWPATROL_INSTELLINGEN"; cat <<'OP'
 set -euo pipefail
 mv /usr/local/bin/pewpatrol.nieuw /usr/local/bin/pewpatrol
 chmod 755 /usr/local/bin/pewpatrol
@@ -82,6 +83,7 @@ min_gap_ms = 2000
 "!c0ffee02" = "medic-lora, Blauw"
 EOF
 fi
+pewpatrol_instellingen "$D/pewpatrol.toml"
 [ -f "$D/pmr.cu8" ] || python3 /usr/local/share/pewpatrol/demo.py --pmr "$D/pmr.cu8"
 chown -R pewpatrol:pewpatrol "$D"
 pp() { runuser -u pewpatrol -- /usr/local/bin/pewpatrol --config "$D/pewpatrol.toml" "$@"; }
@@ -98,4 +100,5 @@ systemctl start pewpatrol-mesh-sim pewpatrol pewpatrol-spelers
 sleep 3
 systemctl is-active pewpatrol pewpatrol-spelers pewpatrol-mesh-sim
 OP
+} | ssh "$CT" bash -s
 echo "== https://pewpatrol-demo.barfu.nl"

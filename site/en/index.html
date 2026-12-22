@@ -3,12 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PewPatrol — a complete TAK server in one Rust binary</title>
-<meta name="description" content="PewPatrol is a TAK server for ATAK, iTAK and WinTAK in a single Rust binary: CoT routing, enrollment, data packages, a web command post, voice, LoRa/Meshtastic, PMR446 radio, video and integrations. Built by a Dutch airsoft team.">
+<title>PewPatrol, an airsoft team from the Netherlands</title>
+<meta name="description" content="PewPatrol is a small Dutch airsoft team that plays with ATAK. We built our own TAK server and released it as open source: SkirmTAK.">
 <meta name="theme-color" content="#12161a">
-<meta property="og:title" content="PewPatrol — a complete TAK server in one Rust binary">
-<meta property="og:description" content="Built by an airsoft team so that setting up a TAK server is copying one file and opening a browser.">
-<meta property="og:image" content="https://pewpatrol.nl/en/img/map-tools.webp">
+<meta property="og:title" content="PewPatrol, an airsoft team from the Netherlands">
+<meta property="og:description" content="We play airsoft with ATAK, and built our own TAK server: SkirmTAK.">
 <meta property="og:type" content="website">
 <link rel="alternate" hreflang="nl" href="https://pewpatrol.nl/">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230f1a14' stroke='%23f2a541' stroke-width='3'/><circle cx='16' cy='16' r='4' fill='%23f2a541'/></svg>">
@@ -67,253 +66,49 @@
 </head>
 <body>
 <header class="nav"><div class="binnen">
-  <a class="logo" href="#">PEW<span>PATROL</span></a>
-  <nav>
-    <a href="#why">Why</a><a href="#rust">One binary</a><a href="#features">Features</a>
-    <a href="#airsoft">Airsoft</a><a href="#ideas">Ideas</a><a href="#status">Status</a><a href="#credits">Credits</a>
-  </nav>
+  <a class="logo" href="/en/">PEW<span>PATROL</span></a>
+  <nav><a href="#us">Who we are</a><a href="#skirmtak">SkirmTAK</a></nav>
   <a class="taal" href="/" hreflang="nl">🇳🇱 Nederlands</a>
 </div></header>
 
 <main>
   <div class="held">
-    <h1>A complete TAK server<br>in <em>one Rust binary</em></h1>
-    <p class="lead">PewPatrol is a TAK server for ATAK, iTAK and WinTAK, built by a small Dutch airsoft team. The goal: setting up
-      your own TAK server should be as easy as copying one file and opening a browser, for airsofters and anyone
-      else who wants shared situational awareness without a sysadmin.</p>
+    <h1>Airsoft with <em>ATAK</em></h1>
+    <p class="lead">We are PewPatrol, a handful of friends who play airsoft in the Netherlands. During games everyone is on
+      the map: objectives and enemy contacts shared, the field offline on your phone, the team on its own voice channel.</p>
     <div class="knoppen">
-      <a class="knop hoofd" href="#features">What's inside</a>
-      <a class="knop" href="#why">The story</a>
-      <a class="knop" href="https://github.com/phendriksnl/pewpatrol">Source on GitHub</a>
-      <a class="knop" href="#status">Status</a>
-    </div>
-    <div class="cijfers">
-      <div class="cijfer"><b>1 file</b><span>static Linux binary, no runtime, no Docker, no database server</span></div>
-      <div class="cijfer"><b>~28 MB</b><span>including the web app, field data and everything below</span></div>
-      <div class="cijfer"><b>~15 MB</b><span>of RAM after start-up on our server</span></div>
-      <div class="cijfer"><b>A few minutes</b><span>from download to the first phone on the map, via a setup wizard in the browser</span></div>
+      <a class="knop hoofd" href="https://skirmtak.com">Our TAK server: SkirmTAK →</a>
+      <a class="knop" href="https://app.pewpatrol.nl">Team login</a>
+      <a class="knop" href="/">Dutch team site</a>
     </div>
   </div>
 
-  <section id="why">
-    <h2>Why we built it</h2>
+  <section id="us">
+    <h2>Who we are</h2>
     <div class="tekst">
-      <p>We are PewPatrol, a handful of friends who play airsoft in the Netherlands. A while ago we started using
-        <strong>ATAK</strong> during games: everyone on the map, objectives and enemy contacts shared, the field
-        offline on your phone. It changed how we play. Instead of shouting "where are you?" into a radio, you
-        <em>see</em> your team.</p>
-      <p>Peer-to-peer ATAK only goes so far, though. Once you want a server (people on 4G/5G, a command post, chat
-        history, data packages, certificates), it gets heavy fast. The official TAK Server is excellent, but it is
-        a Java application with PostgreSQL, a certificate authority, Docker or RPMs, and a lot of configuration.
-        Great community projects such as FreeTAKServer and OpenTAKServer make it easier, but you still end up
-        managing Python environments, a database, a message broker and a reverse proxy. That is a lot for a hobby team
-        whose "IT department" is whoever owns a Raspberry Pi.</p>
-      <p>So we asked: <strong>what if the entire TAK server, and the things an airsoft team actually needs around it, were
-        a single program?</strong> No dependencies, no containers, no separate database. You copy one file to a cheap VPS,
-        a Raspberry Pi in a backpack or an old laptop, start it, and a wizard in the browser takes you through the rest:
-        admin account, server name, certificates, players. Phones join by scanning a QR code.</p>
-      <p>That program grew into PewPatrol. It runs our team's games, and we think the idea is worth sharing with the
-        TAK community.</p>
+      <p>We play open games ("skirms") at fields around the Netherlands, such as Balls &amp; Arrows in Lelystad,
+        Gladiator in Almere and Blood Bounds in Lutjebroek. Our Dutch team site has the playbook, safety rules, the
+        ATAK guide for new players and the calendar.</p>
     </div>
   </section>
 
-  <section id="rust">
-    <h2>Why one Rust binary</h2>
-    <div class="raster">
-      <div class="kaart"><h3>📦 Nothing to install</h3><p>A statically linked (musl) Linux binary. No JVM, no Python, no Node, no Docker,
-        no PostgreSQL. Updating is replacing one file; a backup is one folder (SQLite database, CA, uploaded files).</p></div>
-      <div class="kaart"><h3>🔒 Safe to expose</h3><p>A TAK server faces the internet and parses XML, protobuf, TLS handshakes and file
-        uploads from phones. Rust's memory safety and <code>rustls</code> (no OpenSSL) remove a whole class of bugs.</p></div>
-      <div class="kaart"><h3>⚡ Small and fast</h3><p>Async I/O (tokio) and no garbage collector or interpreter: a team server idles at
-        around 15 MB of memory. A €4 VPS is plenty, and so is a small computer in the field next to an SDR and a LoRa radio.</p></div>
-      <div class="kaart"><h3>🧩 One language, end to end</h3><p>The web command post is written in Rust too (egui, compiled to WebAssembly) and
-        embedded in the binary. Server and web app share the same types, so the API can't drift apart.</p></div>
-      <div class="kaart"><h3>🔋 Batteries included</h3><p>Things that are usually separate services are built in as modules: certificate
-        authority, MQTT broker, Mumble voice server, Meshtastic gateway, SDR radio receiver. Turn on what you need.</p></div>
-      <div class="kaart"><h3>🌍 Runs where you are</h3><p>One build script produces static binaries for x86_64 servers and for aarch64 boards
-        (Raspberry Pi, small field computers), using <code>cargo zigbuild</code>.</p></div>
-    </div>
-    <pre><code># build: tests, the WebAssembly web app, and static binaries for x86_64 and aarch64
-scripts/build.sh            # needs Rust, wasm-bindgen and cargo-zigbuild (see the README)
-# the whole installation is this one file
-./dist/pewpatrol-x86_64 init --hostname tak.example.org
-./dist/pewpatrol-x86_64 serve
-# → open http://tak.example.org:8080 and follow the setup wizard</code></pre>
-  </section>
-
-  <section id="features">
-    <h2>What's inside</h2>
-    <p class="lead">Everything below lives in the same binary and the same web app, and each part can be switched off.
-      Two exceptions are honest to mention: video runs through MediaMTX next to the binary, and the radio receiver
-      talks to the SDR stick via <code>rtl_tcp</code> or SoapySDR.</p>
-    <div class="raster">
-      <div class="kaart"><h3>🛰 TAK core</h3><ul>
-        <li>CoT streaming over TCP and TLS with client certificates</li>
-        <li><strong>TAK Protocol v1 (protobuf)</strong> negotiation, implemented from the public spec</li>
-        <li>Groups: teams can't see each other, the command post sees all</li>
-        <li>Marti API: data packages, mission packages, KML export, contacts</li>
-        <li>Built-in CA, enrollment for ATAK and iTAK, connection packages, QR quick-connect</li>
-        <li>Device profiles: team colour, role and callsign pushed to phones on connect</li>
-        <li>ATAK plugin update server: drop an APK in the web app and phones are offered it</li>
-      </ul></div>
-      <div class="kaart"><h3>🗺 Web command post</h3><ul>
-        <li>Live map (aerial imagery) with players, tracks, markers and emergencies</li>
-        <li>Chat to everyone, a team or one player; markers with a right-click</li>
-        <li>Measure distance and bearing; digital pointer on every phone; follow a player</li>
-        <li>MIL-STD-2525-style frames for friendly, hostile, neutral and unknown</li>
-        <li><strong>Replay</strong> a whole game day on a timeline, export tracks as GPX</li>
-        <li>Viewer role and a delayed public spectator view</li>
-      </ul></div>
-      <div class="kaart"><h3>🎙 Voice</h3><ul>
-        <li>Built-in Mumble server: Mumla/Mumble log in with the same accounts</li>
-        <li>Channels per team plus a command channel</li>
-        <li>Listen to radio channels live in the same app</li>
-      </ul></div>
-      <div class="kaart"><h3>📻 PMR446 radio (SDR)</h3><ul>
-        <li>An RTL-SDR receives all 16 PMR446 channels at once</li>
-        <li>FM demodulation, squelch and CTCSS detection in the binary</li>
-        <li>Live listening in the browser, recordings per transmission</li>
-      </ul></div>
-      <div class="kaart"><h3>📡 LoRa / Meshtastic</h3><ul>
-        <li>Gateway over USB serial, TCP (wifi) or MQTT</li>
-        <li>Reads the ATAK Meshtastic plugin and the newer TAKPacketV2 format</li>
-        <li>Players with 5G <em>and</em> LoRa show up once; LoRa takes over when 5G drops</li>
-        <li>Chat and alarms reach players who only have a mesh radio</li>
-      </ul></div>
-      <div class="kaart"><h3>🎥 Video</h3><ul>
-        <li>Drones and body cams via RTMP/RTSP (MediaMTX)</li>
-        <li>WebRTC in the web app, RTSP for ATAK, same accounts</li>
-      </ul></div>
-      <div class="kaart"><h3>🔗 Integrations</h3><ul>
-        <li>REST API with tokens (FreeTAKServer-compatible routes too)</li>
-        <li>Event stream (SSE), signed webhooks, a built-in MQTT broker</li>
-        <li>Examples for Node-RED and Home Assistant; Prometheus metrics</li>
-        <li>ESP32 game props can post markers and alarms over MQTT</li>
-      </ul></div>
-      <div class="kaart"><h3>🌐 Federation &amp; field servers</h3><ul>
-        <li>A small field server (Pi, hotspot, LoRa, SDR) links to the central server over one WebSocket</li>
-        <li>Store-and-forward when mobile data drops in the woods</li>
-        <li>Own GPS position via gpsd, shown on everyone's map</li>
-      </ul></div>
-      <div class="kaart"><h3>🧰 Admin</h3><ul>
-        <li>Players in bulk, one-time pairing codes and links</li>
-        <li>Block a lost or stolen phone by device id</li>
-        <li>Welcome message per group, certificate revocation</li>
-        <li>All settings editable in the browser, with restart</li>
-      </ul></div>
-    </div>
-    <figure>
-      <img src="img/map-tools.webp" alt="The PewPatrol web command post: aerial imagery of an airsoft field with spawns, objectives, MIL-STD-2525 style markers and a measuring line showing 532 m at 145 degrees" loading="lazy" width="1400" height="860">
-      <figcaption>Web command post on an airsoft field: field boundaries and spawns from an offline field kit, 2525-style markers,
-        and the measuring tool (532 m, bearing 145°). Aerial imagery: Kadaster / PDOK (open data).</figcaption>
-    </figure>
-  </section>
-
-  <section id="airsoft">
-    <h2>Made for airsoft</h2>
-    <div class="twee">
-      <div class="tekst">
-        <p>Airsoft is a surprisingly good test for a TAK server. Games are short and intense, phones sit in pouches,
-          the woods have bad coverage, half the players have never seen ATAK before, and the "IT budget" is zero.
-          Those constraints shaped PewPatrol:</p>
-        <ul>
-          <li><strong>Onboarding in a car park.</strong> A new player scans a QR code and is connected, with the right team
-            colour and role already set by the device profile. No typing server addresses or importing certificates.</li>
-          <li><strong>Teams that must not see each other.</strong> Blue and Red are separate groups; the game master's
-            command post sees everyone. Spectators get a delayed view so it can't be used for cheating.</li>
-          <li><strong>No signal in the woods.</strong> Offline field kits (aerial photo, printed field map as an overlay,
-            spawns and objectives) as data packages, and Meshtastic LoRa as a fallback that switches in automatically.</li>
-          <li><strong>Radios are part of the game.</strong> An SDR listens to all PMR446 channels so the command post can
-            hear what's going on, and Mumble connects phones to the same channels.</li>
-        </ul>
-      </div>
-      <div class="tekst">
-        <ul>
-          <li><strong>The game master needs a cockpit, not a terminal.</strong> Broadcast chat, drop objectives with a
-            right-click, ring the bell for end of game, point at a spot on every phone at once.</li>
-          <li><strong>The debrief is half the fun.</strong> Replay the whole game on the map with a timeline and the chat
-            at that moment, then export everyone's tracks as GPX.</li>
-          <li><strong>Props.</strong> A bomb prop or a capture point with an ESP32 talks MQTT to the built-in broker, and
-            turns into a marker or an alarm on every phone.</li>
-          <li><strong>Team life.</strong> A calendar of open games at local fields, a date poll and carpooling, because
-            getting six people to the same field on the same Sunday is the hardest part of airsoft.</li>
-        </ul>
-      </div>
-    </div>
-    <figure>
-      <img src="img/replay.webp" alt="Replay of a game: blue and red players with their tracks on aerial imagery, a timeline slider with playback speeds, and chat messages from that moment" loading="lazy" width="1400" height="860">
-      <figcaption>Replaying a (test) game: players and tracks at 14:18, playback speed, and the chat from that moment.</figcaption>
-    </figure>
-  </section>
-
-  <section id="ideas">
-    <h2>Ideas worth stealing</h2>
+  <section id="skirmtak">
+    <h2>We built our own TAK server</h2>
     <div class="tekst">
-      <p>We are not trying to replace the official TAK Server or the existing open-source servers. Our hope is that a
-        few of these ideas end up in other projects, or that someone uses PewPatrol as a starting point for their own:</p>
-    </div>
-    <div class="raster">
-      <div class="kaart"><h3>One file, wizard in the browser</h3><p>The biggest barrier to TAK for small groups is setup, not features.
-        A self-contained binary plus a first-run wizard removes most of it.</p></div>
-      <div class="kaart"><h3>QR all the way</h3><p>Pairing codes that act as one-time passwords, a QR for ATAK and one for iTAK,
-        and a pairing page you can send to a player's phone.</p></div>
-      <div class="kaart"><h3>Dual-path awareness</h3><p>Treat 5G and LoRa as two paths to the same player: dedupe, prefer the fresh
-        one, and only spend scarce LoRa airtime on players who can't be reached otherwise.</p></div>
-      <div class="kaart"><h3>Radio as a data source</h3><p>A €30 SDR turns walkie-talkie traffic into something the command post can
-        see, hear and record, next to the map.</p></div>
-      <div class="kaart"><h3>Events out, commands in</h3><p>SSE, webhooks and MQTT make the TAK picture available to Node-RED, Home
-        Assistant and microcontrollers, and let them send markers and chat back.</p></div>
-      <div class="kaart"><h3>Field server + central server</h3><p>A small box at the field keeps working when the internet doesn't,
-        and syncs with the central server when it can.</p></div>
-    </div>
-    <div class="tekst">
-      <p>Beyond airsoft, the same setup fits other small groups that want a shared map without an IT team: milsim
-        and LARP events, scouting games, search-and-rescue training, event crews, ham radio and Meshtastic tinkerers.</p>
-    </div>
-  </section>
-
-  <section id="status">
-    <h2>Status and source code</h2>
-    <div class="tekst">
-      <div class="let"><strong>Honest status:</strong> this is a hobby project, running our own team's server. The TAK
-        core, web app, enrollment and data packages are what our players use. Many of the other parts are new: they have
-        automated tests and have been tested against the specifications and our own test clients, but have had little or
-        no time in a real game yet. That includes the protobuf stream protocol, device profiles, the Meshtastic gateway
-        (with TAKPacketV2), federation with a field server, and the radio receiver. Expect rough edges, and Dutch in
-        the web app for now.</div>
-      <p><strong>Source code:</strong> <a href="https://github.com/phendriksnl/pewpatrol">github.com/phendriksnl/pewpatrol</a>,
-        dual licensed under <strong>MIT or Apache-2.0</strong>, so you can use it, fork it, or lift parts into your own
-        project. Docs and the web app are in Dutch for now; English is on the list. There are no release binaries yet:
-        build with <code>scripts/build.sh</code> (see the README).</p>
-      <p><strong>Clean-room:</strong> PewPatrol is an independent implementation of the publicly documented TAK protocols
-        (CoT XML, the TAK protocol description and its <code>.proto</code> messages, the Marti REST paths that ATAK uses).
-        We studied other servers for ideas and behaviour but did not copy their code.</p>
-      <p class="klein">PewPatrol is not affiliated with or endorsed by the TAK Product Center, the U.S. Department of Defense or
-        any other project mentioned here. ATAK, iTAK, WinTAK and TAK are names of the TAK Product Center; they're used here
-        only to describe compatibility.</p>
-    </div>
-  </section>
-
-  <section id="credits">
-    <h2>Credits and inspiration</h2>
-    <div class="tekst">
-      <ul>
-        <li><strong>TAK Product Center</strong> for ATAK-CIV, iTAK, WinTAK and the public protocol documentation that makes
-          projects like this possible.</li>
-        <li><strong>FreeTAKServer</strong>, <strong>OpenTAKServer</strong> and <strong>goatak</strong>: open-source TAK servers
-          that showed what's possible and which features matter. Thank you.</li>
-        <li><strong>Meshtastic</strong> (LoRa mesh), <strong>Mumble</strong> (voice), <strong>MediaMTX</strong> (video),
-          <strong>rtl-sdr</strong> (radio).</li>
-        <li>The Rust ecosystem: tokio, axum, rustls, rusqlite, prost, egui and many more crates.</li>
-        <li>Map data: aerial imagery and topography from <strong>Kadaster / PDOK</strong> (open data); airsoft field
-          boundaries from <strong>OpenStreetMap</strong> contributors (ODbL).</li>
-      </ul>
-      <p>Questions, ideas, or want to try it with your own team? Open an issue or start a discussion on
-        <a href="https://github.com/phendriksnl/pewpatrol">GitHub</a>. We'd love to hear from you.</p>
+      <p>Running a TAK server for a hobby team turned out to be a lot of work: Java or Python, a database, a message
+        broker, certificates. So we wrote one that is a single program, with a setup wizard in the browser and QR codes
+        for the phones, plus what an airsoft team needs around it: offline field kits, LoRa, PMR radio, Mumble voice,
+        game props over MQTT and a replay for the debrief.</p>
+      <p>In December 2026 we released it as open source under its own name, so other teams can use it too:
+        <strong><a href="https://skirmtak.com">SkirmTAK</a></strong> (MIT or Apache-2.0,
+        <a href="https://github.com/phendriksnl/skirmtak">GitHub</a>). Our server at app.pewpatrol.nl runs it.</p>
+      <div class="let">Looking for the description of the server that used to be on this page? It moved to
+        <a href="https://skirmtak.com">skirmtak.com</a>, with downloads, a guide and a comparison with OpenTAKServer
+        and FreeTAKServer.</div>
     </div>
   </section>
 </main>
 
-<footer>PewPatrol, an airsoft team from the Netherlands · <a href="/">Nederlandse teamsite</a></footer>
+<footer>PewPatrol, an airsoft team from the Netherlands · <a href="/">Nederlandse teamsite</a> · <a href="https://skirmtak.com">SkirmTAK</a></footer>
 </body>
 </html>

@@ -78,7 +78,7 @@
 <body>
 <header class="nav"><div class="binnen">
   <a class="logo" href="/">PEW<span>PATROL</span></a>
-  <nav><a href="#agenda">Agenda</a><a href="#nu">Wat staat er</a><a href="#testen">Testen</a><a href="#ideeen">Ideeën</a><a href="#vragen">Vragen</a><a href="#afspraken">Afspraken</a><a href="/atak-overzicht.html">Plugins &amp; ideeën</a><a href="/atak.html">ATAK-handleiding</a></nav>
+  <nav><a href="#agenda">Agenda</a><a href="#nu">Wat staat er</a><a href="#testen">Testen</a><a href="#ideeen">Ideeën</a><a href="#vragen">Vragen</a><a href="#afspraken">Afspraken</a><a href="/roadmap/">Roadmap</a><a href="/veldnode.html">Veldnode</a><a href="/atak-overzicht.html">Plugins &amp; ideeën</a><a href="/atak.html">ATAK-handleiding</a></nav>
 </div></header>
 <main>
 <h1>Sparsessie: wat staat er en wat bouwen we?</h1>
@@ -120,7 +120,7 @@ Je keuzes blijven op je eigen telefoon bewaard.</p>
     <div class="pijl">➜</div>
     <div class="blok"><b>🖥 PewPatrol-server</b>één programma: TAK, web, spraak,<br>kaarten, team (thuisserver)</div>
   </div>
-  <p class="klein" style="margin-top:10px">Later kan er ook een <b>veldkoffer</b> bij: een klein kastje op het veld met een eigen wifi-hotspot, ontvanger en LoRa. Dat werkt ook zonder 4G en synchroniseert daarna met de server.</p>
+  <p class="klein" style="margin-top:10px">Later kan er ook een <b>veldkoffer</b> bij: een klein kastje op het veld met een eigen wifi-hotspot, ontvanger en LoRa. Dat werkt ook zonder 4G en synchroniseert daarna met de server. <a href="/veldnode.html">Zo zou de veldnode eruitzien →</a></p>
 </div>
 </section>
 
@@ -213,7 +213,10 @@ const GROEPEN = [
     ["fotos", "Foto's en verslag per skirm", "Na afloop foto's uploaden, met een kort verslag en de kaart van die dag.", "M"],
   ]],
   ["🧰 Techniek en hardware", [
-    ["koffer", "Veldkoffer 🔧", "Raspberry Pi of Flipper One met een eigen hotspot, SDR en LoRa, en een 5G-verbinding met de server. Werkt ook zonder 4G.", "L"],
+    ["koffer", "Veldnode / veldkoffer 🔧", "Raspberry Pi of Flipper One met een eigen hotspot, SDR en LoRa, en een 5G-verbinding met de server. Werkt ook zonder 4G. Bediening via het eigen schermpje. Uitgewerkt op pewpatrol.nl/veldnode.html", "L"],
+    ["k1", "Eigen portofoon aan Mumble 🔧", "USB-audiokabel met Kenwood-stekker: de portofoon hoort en praat mee in Mumble, PTT op de veldnode. Zenden alleen met een goedgekeurde PMR446-portofoon.", "S"],
+    ["flows", "Zelf koppelingen bouwen (Node-RED-stijl) 🔧", "Blokjes slepen in de browser: als iemand 'medic' meldt → lampje/sirene, als een doel valt → scorebord, Home Assistant, Discord. Met EdgeLinkd (Node-RED in Rust, 14 MB): getest, werkt al via onze MQTT.", "M"],
+    ["ai", "AI: radioverkeer uitschrijven", "Spraak naar tekst van PMR en Mumble, meldingen bij 'medic' of 'contact', samenvatting voor de debriefing. Lokaal, niets naar de cloud.", "M"],
     ["profielen", "Nieuwe telefoon meteen goed", "Kaartlagen en instellingen gaan automatisch naar een nieuw gekoppelde telefoon.", "M"],
     ["missies", "Gedeelde missies in ATAK", "Data Sync: één missie met kaart, markers en bestanden die iedereen live bijwerkt.", "L"],
     ["video", "Video naar de commandopost 🔧", "Beeld van een drone of bodycam live in de webapp.", "L"],
