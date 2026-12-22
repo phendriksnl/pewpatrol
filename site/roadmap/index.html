@@ -191,7 +191,8 @@
     <div class="kaart"><h3>🎟 Gastaccounts</h3><p>Losse spelers op een speeldag scannen een QR, kiezen een callsign en spelen mee; het account ruimt zichzelf op.</p></div>
     <div class="kaart"><h3>🌍 Publieke live-kaart, privacyvriendelijk</h3><p>Toeschouwers zien aantallen per sector ("&lt;5", afgerond) of vertraagde posities, nooit callsigns.</p></div>
     <div class="kaart"><h3>📅 Speeldagen als kaartjes</h3><p>"12 komen · 3 misschien", kleur naar datum, iCal-agenda, je eigen veld eerst.</p></div>
-    <div class="kaart"><h3>📸 Fotoalbums per speeldag</h3><p>Na de skirm uploaden teamleden foto's bij dat event (automatisch verkleind, optioneel EXIF-GPS strippen). Foto's verschijnen als camera-icoontje op de tijdlijn in Terugkijken; optioneel een selectie op de teamsite.</p></div>
+    <div class="kaart"><h3>📸 Fotoalbums per speeldag</h3><p>Na de skirm uploaden teamleden foto's bij dat event (automatisch verkleind, optioneel EXIF-GPS strippen). Foto's verschijnen als camera-icoontje op de tijdlijn in Terugkijken; optioneel een selectie op de teamsite.</p>
+      <img src="/img/roadmap/photo-album.webp" alt="Concept: robuuste tablet in de safe zone met team-heatmap, camera-iconen en foto's van de speeldag" style="width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid var(--rand)" loading="lazy"></div>
     <div class="kaart"><h3>💭 Matrix-koppeling</h3><p>Een chatroom per team of evenement, verder praten in Element. Alleen als er vraag naar is.</p></div>
   </div>
   <p class="klein">Gepland in vier sprints van ongeveer een week: (1) stijl, navigatie, berichtkaartjes, meldingen; (2) kaart, tabellen,
@@ -222,7 +223,8 @@
     <div class="kaart"><h3>🎖 Commandostructuur &amp; rechten</h3><p>Duidelijke scheiding over drie lagen: de bond beheert
       register &amp; OIDC (géén live GPS), spelleiding &amp; marshals sturen klok/ENDEX/kanten (géén interne teamchat),
       EHBO ziet alleen noodmeldingen, team-/squad-leads sturen hun kant aan. Veiligheid (<code>CEASE FIRE</code>, <code>SOS</code>) gaat altijd
-      door, met een kort auditlog. Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/COMMANDO.md">docs/nl/COMMANDO.md</a>.</p></div>
+      door, met een kort auditlog. Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/COMMANDO.md">docs/nl/COMMANDO.md</a>.</p>
+      <img class="licht" src="/img/roadmap/nabv-command.svg" alt="Schema: drielaags commandostructuur voor root-, veld- en teamservers" style="width:100%;height:auto;border-radius:8px;margin-top:8px;background:#fbfbf9" loading="lazy"></div>
   </div>
   <div class="let"><b>Voorstel aan de organisatie:</b> eerst een proef op een gewone speeldag. De organisatie draait de
     evenementserver (wij helpen), PewPatrol koppelt zijn teamserver, een of twee marshals gebruiken ATAK, en we delen alleen
@@ -323,7 +325,13 @@
       radio's met GPS, APRS, Bluetooth, kleurenscherm en spectrum-scan: APRS-posities naar de SkirmTAK-kaart, kanaallijsten
       exporteren en (bij open MCU/firmware) één-knop SOS/medic, tactisch kompas naar doelen, stille HQ-meldingen en
       teamprofielen. Zelfde wettelijke noot: meeluisteren mag, zenden op PMR446 vraagt een typegoedgekeurde portofoon.
-      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/RADIO-RT950.md">docs/nl/RADIO-RT950.md</a>.</p></div>
+      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/RADIO-RT950.md">docs/nl/RADIO-RT950.md</a>.</p>
+      <img src="/img/roadmap/rt950-concept.webp" alt="Concept van een generieke portofoon met tactisch kompas op het kleurenscherm" style="width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid var(--rand)" loading="lazy"></div>
+    <div class="kaart"><h3>🧰 Externe hardware &amp; rekwisieten <span class="stand s-idee">idee</span></h3><p>Gekoppeld via
+      MQTT (TLS 8883) en Flows: ESP32 capture points, bom-props, medic/respawn-stations, tripwires, weer-/chrono-koppeling,
+      Shelly-sirenes/zwaailichten, trackers, smartwatch-meldingen, LED-matrix/e-ink teamborden en een Pelicase field-in-a-box.
+      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/HARDWARE.md">docs/nl/HARDWARE.md</a>.</p>
+      <img src="/img/roadmap/hardware-props.webp" alt="Concept: capture point box, bom-prop met teller en Pelicase field-in-a-box" style="width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid var(--rand)" loading="lazy"></div>
   </div>
   <div class="let rood"><b>Zenden:</b> op PMR446 mag je alleen zenden met een goedgekeurde PMR446-portofoon (vaste antenne, 0,5 W).
     Een Baofeng is dat niet: meeluisteren mag, zenden op PMR446 niet.</div>
