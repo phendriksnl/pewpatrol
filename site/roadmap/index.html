@@ -364,10 +364,11 @@
       gemengde MPL/nonfree-licentie). <a href="https://github.com/eclipse-zenoh/zenoh">Zenoh</a> (Apache-2.0 OF EPL-2.0) past goed
       bij sensoren, accu-status en P2000/PMR-telemetrie — eerst via MQTT/Flows, eventueel later als optionele feature.
       Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/ZEROTIER-ZENOH.md">docs/nl/ZEROTIER-ZENOH.md</a>.</p></div>
-    <div class="kaart"><h3>📟 CoreMP135 demo-veldnode</h3><p>Draagbare M5Stack CoreMP135 (armv7) met een 320×240 touchscreen-menu
-      voor demo's op het veld: status, koppel-QR, nep-spelers en ENDEX-knop. Eerste build-bevinding: de JS-engine van Flows
-      mist voorgegenereerde armv7-bindings, dus de lichte demo-build start zonder Flows (<code>--no-default-features</code>).
-      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/COREMP135.md">docs/nl/COREMP135.md</a>.</p></div>
+    <div class="kaart"><h3>📟 CoreMP135 demo-veldnode <span class="stand s-klaar">draait live</span></h3><p>Draait nu echt op een M5Stack CoreMP135 (armv7):
+      de 23 MB statische server zonder Flows (<strong>11,7 MB RAM</strong>) plus een <strong>426 KB</strong> 320×240 touchscreen-menu
+      (<code>crates/skirmtak-lcd</code>, <strong>0,74 MB RAM</strong>) met de tabs <b>STATUS</b>, <b>QR</b>, <b>POORT</b> en <b>INFO</b>.
+      Uitgewerkt: <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/COREMP135.md">docs/nl/COREMP135.md</a>.</p>
+      <img src="/img/app/coremp135-lcd.webp" alt="Live 320x240 LCD screenshot van de CoreMP135 met SkirmTAK touchscreen-menu" style="width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid var(--rand)" width="640" height="480" loading="lazy"></div>
     <div class="kaart"><h3>🧭 Missies synchroniseren</h3><p>ATAK Data Sync: een briefingpakket met markers, routes en bestanden komt op elke
       telefoon en blijft tijdens het spel gelijk.</p></div>
   </div>
