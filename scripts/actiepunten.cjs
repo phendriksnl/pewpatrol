@@ -19,7 +19,7 @@ function page(title, content) {
 <meta name="theme-color" content="#11181e"><title>${title} · PewPatrol</title>
 <link rel="stylesheet" href="stijl.css"></head><body id="boven">
 <header><a href="./" class="brand">PEW<span>PATROL</span></a><nav>
-<a href="actieplan.html">Actieplan</a><a href="architectuur.html">Rapport</a><a href="veldpost.html">Klikmodel ↗</a></nav></header>
+<a href="actieplan.html">Actieplan</a><a href="architectuur.html">Rapport</a><a href="veldpost.html">Klikmodel ↗</a><a href="https://veldlab.pewpatrol.nl/">Veldlab ↗</a></nav></header>
 <main>${content}</main><footer><a href="./">Alle actiepunten</a>
 <a href="#boven">Terug naar boven ↑</a></footer></body></html>`;
 }
@@ -59,34 +59,42 @@ for (const [slug, source, title, lead] of books) {
   cards += `<section class="card"><small>${parts.length} hoofdstukken</small><h2>${title}</h2><p>${lead}</p>
 <div><a class="button" href="${slug}.html">Lees online →</a><a download href="${slug}.pdf">Pdf ↓</a></div></section>`;
 }
-write('index.html', page('Actiepunten', `<small>SkirmTAK / 22 december 2026</small>
-<h1>Actiepunten<span>.</span></h1>
-<p class="lead">Op weg naar een speeldag die ook bij wegvallend bereik goed verloopt.</p>
-<section class="feature"><small>Sprint 21 · op beta</small>
-<h2>De veldpost op je telefoon</h2>
-<p>Open Veld in de onderste balk. De meest recente kaartstand blijft zichtbaar bij een onderbreking. Zolang de verbinding herstelt, verschijnt er een waarschuwing.</p>
-<a class="button" href="https://beta.pewpatrol.nl/">Probeer de beta →</a>
-<p>Wil je zonder account een storing nabootsen of een oefenmelding afhandelen?
-<a href="veldpost.html">Open het klikmodel</a>. De bevestigingsknop is alleen een simulatie.</p></section>
-<section id="voortgang"><h2>Voortgang</h2>
-<h3>Sprint 22 · SOS-taken</h3>
-<p>De spelleiding kan een melding bevestigen en afronden. De bevestiging blijft in SQLite bewaard. De proef met drie servers staat nog open. <a href="sprint22.html">Lees de instructies voor marshals →</a></p>
-<p>Handmatig bijgewerkt op 22 december 2026. <a href="sprint21.html">Bekijk de metingen en testresultaten van Sprint 21 →</a></p>
+write('index.html', page('Actiepunten', `<small>SkirmTAK / bijgewerkt 23 december 2026 · v0.2.1 / Sprint 37</small>
+<h1>Actiepunten &amp; ideeën<span>.</span></h1>
+<p class="lead">Op weg naar een betrouwbare speeldag met live kaarten, 3D-veldscans, off-grid mesh en spraak — ook bij wegvallend bereik.</p>
+<section class="feature"><small>Nieuw · 23 december 2026</small>
+<h2>Veldlab: 3D-scans, referentiefoto’s &amp; ATAK</h2>
+<p>Alle veldbevindingen staan nu samen op <b>veldlab.pewpatrol.nl</b>: Blood Bounds (3D-viewer, AHN-uitlijning, gatenkaart, 2D-baseline opvulling, 7 klikbare zomerpins en ATAK Data Package) én de POC voor Balls &amp; Arrows Lelystad (50 GeoJSON-objecten + video-analyse).</p>
+<a class="button" href="https://veldlab.pewpatrol.nl/">Open Veldlab →</a>
+<p><small>Beveiligd met wachtwoord (<code>noindex</code>).</small></p></section>
+<section id="voortgang"><h2>Actuele voortgang (Sprints 34–37)</h2>
 <div class="cards">
-<section class="card"><small>Op beta</small><h2>Veldbediening</h2>
-<ul><li>Onderaan drie vaste taken en Meer.</li><li>Meldingen bovenaan het mobiele overzicht, met een knop naar de kaart.</li>
-<li>Verbindingen en spelerposities apart geteld.</li><li>Opnieuw verbinden getest met één mobiele browser. Een langdurige veldproef volgt nog.</li></ul></section>
-<section class="card"><small>Lokaal getest</small><h2>Bouw en opslag</h2>
-<ul><li>De vertaaltest slaagt weer.</li><li>Standaard 47,5 MB en slim 21,5 MB op Linux x86_64. Beide rooktests geslaagd.</li>
-<li>De Rust-agendaproef verwerkt herhalingen, afgelastingen en verwijderingen in SurrealDB. Herstellen uit een testexport is gelukt. SQLite blijft leidend.</li>
-<li>De drie Rhai-hooks zijn lokaal getest. Ze staan uit op beta.</li>
-<li>De serverparser leest de positie uit de mobiele Rust-proef. Een APK volgt later.</li></ul></section>
+<section class="card"><small>Live op prod &amp; beta</small><h2>Spraak &amp; PMR (Sprints 35–36)</h2>
+<ul><li>Live schakelaar <i>Spraak aan / Alleen luisteren</i> per PMR-kanaal (<code>/api/mumble/pmr_spreken</code>).</li>
+<li>Mumble-codecfix voor Mumla (<code>9d8476b</code>): tweerichtings-Opus bevestigd door Patrick en Ian.</li>
+<li><code>pmr-tx.service</code> USB-afspeelconflict op <code>bee</code> opgelost met <code>flock</code> (<code>ed95c51</code>).</li></ul></section>
+<section class="card"><small>Klaar op beta (MCTest)</small><h2>MeshCore Open TAK (Sprint 37)</h2>
+<ul><li>Opt-in TLS-gateway per team, aparte objecten <code>MC.&lt;event&gt;.&lt;groep&gt;.&lt;key4&gt;</code>, strenge invoercontrole.</li>
+<li>90 servertests + <code>scripts/meshcore-e2e.sh</code> groen. Synthetische positie via beta geslaagd.</li>
+<li>Wacht op echte Android-telefoon met MeshCore Open TAK en twee companion-radio’s.</li></ul></section>
+<section class="card"><small>Veldlab · CT 143</small><h2>3D-veldscans &amp; ATAK</h2>
+<ul><li>Blood Bounds Area: 74 M splats, 6.633 m² op AHN/PDOK, CPU-opschoonmeting (6,1–6,3% weg), 2D-baseline opvulling met masker.</li>
+<li>7 klikbare zomer-referentiepins (<i>@FoggyGogglesNL</i>, met toestemming) in de 3D-viewer en <code>bloodbounds-atak-concept.zip</code>.</li>
+<li>Balls &amp; Arrows Lelystad: POC met 50 GeoJSON-objecten + wintervideo-analyse (<i>@airsoft-imre-nl</i>).</li></ul></section>
+<section class="card"><small>Basis (Sprints 21–33)</small><h2>Veldpost, SOS &amp; FastFrame</h2>
+<ul><li>Blijvende SOS-taken in SQLite (<a href="sprint22.html">instructies →</a>) en mobiele veldpost (<a href="sprint21.html">Sprint 21 →</a>).</li>
+<li>Wallboards, LifeState, MAVLink drone-brug, checklists, browser-GPS en PDOK/Esri-kaarten in elke connectie-zip.</li>
+<li><a href="veldpost.html">Open het klikmodel (simulatie) →</a></li></ul></section>
 </div>
-<h2>Volgende controles</h2>
-<ol><li><a href="actieplan.html#deel-02">Vijf gebruikerstests</a> met de veldpost. Let vooral op herkenning van een verbroken verbinding.</li>
-<li><a href="actieplan.html#deel-03">Zeven dagen agendavergelijking</a> en een herstelproef met een reservekopie vóór een databasebesluit.</li>
-<li><a href="actieplan.html#deel-04">Blijvende meldingen en drie servers</a> · 90 seconden uitval en herstart met twee teams.</li>
-<li><a href="actieplan.html#deel-05">Reticulum</a> · eerst gebruiksvoorwaarden en toegevoegde waarde beoordelen.</li></ol></section>
+<h2>Ideeën &amp; projecttoekomst</h2>
+<ol>
+<li><b>3D-veldscans in SkirmTAK (<code>/3d/{veld}</code>):</b> gestreamde viewer achter de login, gekoppeld aan de kaart, MBTiles-export voor ATAK, 3D-replay en briefingvlucht op de Wallboard.</li>
+<li><b>Geo-getagde foto’s &amp; Mission Packages:</b> foto’s met GPS-coördinaat (zomer/winter) en 1-klik <code>.zip</code>-export voor ATAK (<code>/api/missions</code>).</li>
+<li><b>MeshCore Sprints 38–39 &amp; <i>meshtolk</i>:</b> na de beta-proef verder met pins, oefen-SOS en teamchat; later eventueel een zelfstandige Rust-gateway en gecombineerde LoRa-stack.</li>
+<li><b>Drie-serveruitvalproef &amp; schaaltest:</b> 90 seconden uitval en herstart met twee teams; metingen bij 30/150/300 toestellen.</li>
+<li><b>UI &amp; Wallboard:</b> Commandopost <code>SplitView</code>, gekoppelde tabel-werkbalken en rijkere Vertoon-editor integratie.</li>
+<li><b>Verder onderzoek:</b> DJI-koppelingen (RTMP, Remote ID, Cloud API), mobiele app (UniFFI), zeven dagen SQLite vs. SurrealDB en Reticulum-licentiecontrole.</li>
+</ol></section>
 <h2>Documenten</h2>
 <div class="cards">${cards}</div>
 <a href="https://beta.pewpatrol.nl/todo">Naar het testbord op beta →</a>`));
