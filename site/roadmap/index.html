@@ -70,7 +70,7 @@
 <body>
 <header class="nav"><div class="binnen">
   <a class="logo" href="https://pewpatrol.nl/">PEW<span>PATROL</span></a>
-  <nav><a href="#overzicht">Overzicht</a><a href="#flows">Flows</a><a href="#app">Webapp</a><a href="#cp">Commandopost</a><a href="#evenement">Evenement</a><a href="#telefonie">Telefonie</a><a href="#binary">Eén binary</a><a href="#auth">Inloggen</a><a href="#veldnode">Veldnode</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#vragen">Vragen</a><a href="#verder">Verder werken</a></nav>
+  <nav><a href="#overzicht">Overzicht</a><a href="#flows">Flows</a><a href="#app">Webapp</a><a href="#cp">Commandopost</a><a href="#evenement">Evenement</a><a href="#telefonie">Telefonie</a><a href="#binary">Eén binary</a><a href="#auth">Inloggen</a><a href="#veldnode">Veldnode</a><a href="#radio">Radio</a><a href="#meshtolk">LoRa-stack</a><a href="#boom">🌳 Ideeënboom</a><a href="#ai">AI</a><a href="#vragen">Vragen</a><a href="#verder">Verder werken</a></nav>
 </div></header>
 
 <main>
@@ -342,6 +342,35 @@
   <div class="twee">
     <figure class="scherm"><img src="/img/veldnode/screen-radio.png" alt="PMR446-scherm" loading="lazy" width="768" height="432"><figcaption>PMR446 op het schermpje.</figcaption></figure>
     <figure class="scherm"><img src="/img/veldnode/screen-link.png" alt="Portofoonkoppeling via USB-audio" loading="lazy" width="768" height="432"><figcaption>Portofoon via USB-audio, PTT en Mumble.</figcaption></figure>
+  </div>
+</section>
+
+<section id="meshtolk">
+  <h2>meshtolk: één LoRa-stack voor elke mesh <span class="stand s-test">zijproject · fase 0 klaar</span></h2>
+  <div class="tekst">
+    <p>Op het veld lopen straks drie soorten LoRa-radio's door elkaar die elkaar niet verstaan: <b>Meshtastic</b>,
+      <b>MeshCore</b> (MeshCore Open TAK, sinds Sprint 37 in beta) en <b>Reticulum/LXMF</b>. Ze delen dezelfde 250 kHz
+      van de 868 MHz-band. <b>meshtolk</b> is een Rust-zijproject dat ze alle drie verstaat en positie, SOS en
+      geraakt/respawn als CoT aan ATAK en SkirmTAK geeft. Later komt er eigen firmware met een webflasher, zoals
+      OpenUV5R voor portofoons.</p>
+    <p>Fase 0 is klaar: het berichtmodel, de zendtijd, het duty-cycle-budget, ontdubbelen, de brugregels en CoT, plus een
+      simulator. Fase 1 is de zelfstandige Rust-gateway uit Sprint 39, alleen als een telefoon als gateway niet genoeg
+      blijkt. Daarna komen Meshtastic en Reticulum, en dan eigen firmware op nRF52840 met SX1262. Voor echt
+      gelijktijdig gebruik zijn twee radio's per node nodig, omdat de standaardkanalen van Meshtastic en MeshCore
+      overlappen. Meer: <a href="https://meshtolk.barfu.nl">meshtolk.barfu.nl</a>.</p>
+  </div>
+</section>
+
+<section id="boom">
+  <h2>De ideeënboom <span class="stand s-klaar">nieuw</span></h2>
+  <div class="tekst">
+    <p>Deze roadmap laat zien wat we bouwen. De ideeënboom laat zien <i>welke kanten we allemaal op kunnen</i>: twaalf
+      takken met 120+ ideeën, keuzepunten (⑂) zoals "telefoon of Rust-gateway?", "SQLite of SurrealDB?" en "welke
+      hardwareroute voor meshtolk?". Afgevallen opties blijven staan, met de reden erbij. Bij elk idee staat wat het
+      <b>vereist</b> en wat het <b>mogelijk maakt</b>, en in welke git-branch het werk zit. Nieuwe verkenningen krijgen
+      een eigen branch <code>idee/&lt;naam&gt;</code>.</p>
+    <p><a href="https://roadmap.skirmtak.com/tree/"><b>Ideeënboom van SkirmTAK</b></a> (Engels, met filter en zoeken) ·
+      <a href="https://meshtolk.barfu.nl/boom/"><b>ideeënboom van meshtolk</b></a> (Nederlands).</p>
   </div>
 </section>
 
