@@ -45,9 +45,23 @@
   @keyframes draai { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .radar::after { animation: none; } }
   .raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-  .kaart { background: var(--vlak); border: 1px solid var(--rand); border-radius: 10px; padding: 18px; }
+  .kaart { background: var(--vlak); border: 1px solid var(--rand); border-radius: 12px; padding: 18px; transition: border-color .15s ease, transform .15s ease; }
+  .kaart:hover { border-color: #465764; }
   .kaart p, .kaart li { color: var(--zacht); }
   .kaart ul { padding-left: 18px; margin: 6px 0 0; }
+  .split { display: grid; grid-template-columns: 1.05fr 1fr; gap: 22px; align-items: center; }
+  .split img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--rand); display: block; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .pillrij { display: flex; flex-wrap: wrap; gap: 7px; margin: 0 0 12px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .03em; padding: 3px 10px; border-radius: 99px; background: #1e2830; border: 1px solid var(--rand); color: var(--zacht); }
+  .pill.g { background: #1b2c20; border-color: #31533b; color: #9fd68a; }
+  .pill.a { background: #2d2415; border-color: #5c4620; color: var(--accent); }
+  .checklijst { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+  .checklijst li { background: var(--vlak); border: 1px solid var(--rand); border-radius: 9px; padding: 9px 12px; color: var(--tekst); font-size: 15px; }
+  .checklijst li b { color: var(--accent); }
+  .galerij-fig { margin: 0; background: var(--vlak); border: 1px solid var(--rand); border-radius: 12px; padding: 8px; }
+  .galerij-fig img { width: 100%; height: auto; border-radius: 8px; display: block; }
+  .galerij-fig figcaption { padding: 7px 4px 2px; }
+  @media (max-width: 820px) { .split { grid-template-columns: 1fr; } }
   .lid { display: flex; align-items: center; gap: 14px; }
   .lid .ava { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #111; flex: none; }
   .lid .rol { color: var(--zacht); font-size: 14px; }
@@ -78,7 +92,7 @@
   <a class="logo" href="#">PEW<span>PATROL</span></a>
   <nav>
     <a href="#team">Team</a><a href="#meedoen">Meedoen</a><a href="#uitrusting">Uitrusting</a>
-    <a href="#draaiboek">Draaiboek</a><a href="#veiligheid">Veiligheid</a><a href="#app">App</a><a href="/atak.html">ATAK-handleiding</a><a href="/roadmap/">Roadmap</a><a href="/en/" hreflang="en">English</a>
+    <a href="#atak-mobiel">ATAK</a><a href="#velden3d">3D-velden</a><a href="#app">App</a><a href="#veiligheid">Veiligheid</a><a href="/atak.html">Handleiding</a><a href="/roadmap/">Roadmap</a><a href="/en/" hreflang="en">English</a>
   </nav>
   <a class="inlog" href="https://app.pewpatrol.nl">Inloggen</a>
 </div></header>
@@ -86,12 +100,18 @@
 <main>
   <div class="held">
     <div>
+      <div class="pillrij">
+        <span class="pill g">● Live op SkirmTAK</span>
+        <span class="pill a">ATAK · iTAK · WinTAK</span>
+        <span class="pill">3D-velden &amp; LoRa</span>
+      </div>
       <h1>Pew<span style="color:var(--accent)">Patrol</span></h1>
       <p>Airsoftteam dat speelt met ATAK en iTAK, op onze eigen TAK-server. Iedereen ziet zijn team op de kaart,
         doelen en vijanden worden gedeeld en het veld staat offline op je telefoon. Zo spelen we samen, ook als we
         elkaar niet zien.</p>
       <div class="knoppen">
         <a class="knop hoofd" href="https://app.pewpatrol.nl">Inloggen in de app</a>
+        <a class="knop" href="https://beta.pewpatrol.nl">Beta &amp; 3D-velden</a>
         <a class="knop" href="#meedoen">Meedoen</a>
       </div>
     </div>
@@ -234,6 +254,61 @@
     </div>
   </section>
 
+  <section id="atak-mobiel">
+    <h2>ATAK &amp; mobiel in het veld</h2>
+    <div class="split">
+      <div>
+        <p style="color:var(--zacht);margin-top:0">Geen ingewikkelde certificaten of dikke handleidingen nodig: scan één QR-code in de webapp en je telefoon (Android met <b>ATAK</b> of iPhone met <b>iTAK</b>) is binnen een minuut verbonden met het team.</p>
+        <ul class="checklijst">
+          <li><b>Live teamkaart:</b> zie waar je squadleden en HQ staan, met duidelijke kleuren voor Blauw, Rood en Groen.</li>
+          <li><b>Offline veldkaarten:</b> PDOK-luchtfoto’s (8 cm), spawns, safe zone en objecten direct op je toestel — ook zonder 4G.</li>
+          <li><b>Markers &amp; doelen delen:</b> tik op de kaart om vijanden, dekking of een doel door te geven aan het hele team.</li>
+          <li><b>Teamchat &amp; 911-noodknop:</b> directe berichten en één druk op SOS met je exacte GPS-positie voor marshals en EHBO.</li>
+          <li><b>Spraak &amp; radio:</b> Mumble/Mumla over 4G met je callsign, en optioneel <b>LoRa (Meshtastic / MeshCore)</b> voor bereik zonder mobiel netwerk.</li>
+        </ul>
+        <div class="knoppen">
+          <a class="knop hoofd" href="/atak.html">ATAK-handleiding →</a>
+          <a class="knop" href="/atak-overzicht.html">Plugins &amp; ideeën</a>
+        </div>
+      </div>
+      <figure class="galerij-fig">
+        <img src="/img/atak-mobiel-hero.jpg" alt="Robuuste smartphone in een tactische klaphouder op een airsoft plate carrier met ATAK-kaart, TEAM BLUE, OBJ ALPHA en kompas" width="1200" height="900" loading="lazy">
+        <figcaption class="klein">Impressie van een mobiele ATAK-setup op een plate carrier met PTT-knop op de schouderband.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="velden3d">
+    <h2>3D-velden &amp; terreinen</h2>
+    <div class="split">
+      <figure class="galerij-fig">
+        <img src="/img/3d-velden-overzicht.jpg" alt="3D-overzicht van een airsoftveld met reliëf, luchtfoto, cyaan gebouwblokken en foto-pins op een donkere commandopost-achtergrond" width="1400" height="788" loading="lazy">
+        <figcaption class="klein">Conceptbeeld van onze 3D-veldkaarten: luchtfoto over AHN-hoogtereliëf, gebouwblokken en zwevende pins.</figcaption>
+      </figure>
+      <div>
+        <div class="pillrij">
+          <span class="pill g">Beta</span>
+          <span class="pill">PlayCanvas</span>
+          <span class="pill">PDOK &amp; AHN</span>
+        </div>
+        <p style="color:var(--zacht);margin-top:0">Voor briefings en routeplanning bouwen we interactieve <b>3D-veldviewers</b> direct in de browser — gekoppeld aan onze beta-server achter wachtwoord.</p>
+        <div class="raster" style="grid-template-columns:1fr;gap:10px">
+          <div class="kaart">
+            <h3>Blood Bounds Area (Lutjebroek)</h3>
+            <p style="margin:0">3D-splatscan opgeschoond (<i>Schoon</i>), 54 bomen met loof/takken, donkere bounding box buiten het veld, 7 zomerfoto-pins, 6 GCP’s en PDOK/AHN-lagen.</p>
+          </div>
+          <div class="kaart">
+            <h3>Balls &amp; Arrows (Lelystad)</h3>
+            <p style="margin:0">3D-terrein op AHN 0,5 m hoogterooster met luchtfoto, reliëf, obstakelhoogte, objecten, dimmen buiten het veld, vergelijkschuif en doorzoekbare lijst (56 punten).</p>
+          </div>
+        </div>
+        <div class="knoppen">
+          <a class="knop hoofd" href="https://beta.pewpatrol.nl/3d/">Open 3D-velden (wachtwoord) →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="app">
     <h2>De app</h2>
     <p class="klein">Onze eigen TAK-server: één programma voor ATAK, iTAK en WinTAK, met een webapp voor
@@ -292,17 +367,18 @@
     </div>
     <div class="knoppen">
       <a class="knop hoofd" href="https://app.pewpatrol.nl">Inloggen in de app</a>
-      <a class="knop" href="https://pewpatrol-demo.barfu.nl">Demo bekijken</a>
+      <a class="knop" href="https://beta.pewpatrol.nl">Beta bekijken</a>
+      <a class="knop" href="https://beta.pewpatrol.nl/3d/">3D-velden</a>
       <a class="knop" href="/atak.html">ATAK-handleiding voor nieuwe spelers</a>
       <a class="knop" href="/atak-overzicht.html">Plugins en ideeën</a>
     </div>
-    <p class="klein">De demo is een speelomgeving met nagebootste spelers (inloggen met <code>demo</code> / <code>demo</code>).</p>
+    <p class="klein">De beta-server is onze speelomgeving met nagebootste spelers en nieuwe functies (inloggen met <code>demo</code> / <code>demo</code>; de 3D-velden gebruiken het gedeelde Veldlab-wachtwoord).</p>
   </section>
 </main>
 
 <footer><div class="binnen">
   <span>PewPatrol · airsoft met ATAK</span>
-  <span><a href="https://app.pewpatrol.nl">app</a> · <a href="https://pewpatrol-demo.barfu.nl">demo</a> · TAK-server <code>pewpatrol.nl:8089</code> · draait op <a href="https://skirmtak.com">SkirmTAK</a></span>
+  <span><a href="https://app.pewpatrol.nl">app</a> · <a href="https://beta.pewpatrol.nl">beta</a> · TAK-server <code>pewpatrol.nl:8089</code> · beta TAK <code>beta.pewpatrol.nl:18089</code> · draait op <a href="https://skirmtak.com">SkirmTAK</a></span>
 </div></footer>
 
 <script>
