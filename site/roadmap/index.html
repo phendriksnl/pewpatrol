@@ -95,6 +95,7 @@
       <div class="item">Profielen, aanvragen &amp; 6 rollen<small>/speler-kaart, /aanvraag wachtrij, server_admin vs admin, Mumble drag-and-drop</small></div>
       <div class="item">Zip-/veldkit-viewer, API &amp; 13 Docs<small>Inhoud van .zip bekijken, live GET-probes, AI-kaartpakketgids &amp; NoModem-notitie</small></div>
       <div class="item">Beta: /welkom, /team, /todo &amp; avatars<small>Eigen avatar uploaden, opt-in publieke teampagina, Open Graph voor WhatsApp</small></div>
+      <a class="item" href="#drone">Drone in beeld: Wonky Air<small>proef · live video, drone-link vanuit de webapp</small></a>
       <a class="item" href="#klaar">TAK-server met TLS en QR-koppelen<small>ATAK, iTAK, WinTAK; één bestand</small></a>
       <a class="item" href="#klaar">Teams, speeldag, eigen velden<small>veldkits uit data/velden</small></a>
       <a class="item" href="#klaar">Mumble, PMR446 via SDR, Meshtastic<small>spraak, radio en LoRa op de kaart</small></a>
@@ -119,7 +120,7 @@
       <a class="item" href="#ai">Lokale AI<small>radio uitschrijven, trefwoorden, debriefing</small></a>
       <a class="item" href="#veldnode">Displayapp op 256×144<small>status en menu op het kastje</small></a>
       <a class="item" href="#app">Mesh-netwerk als kaartje<small>na egui 0.38</small></a>
-      <a class="item" href="#onderzoek">SurrealDB met live queries?<small>uitzoeken</small></a>
+      <a class="item" href="#onderzoek">SurrealDB met live queries?<small>proef · branch surrealdb</small></a>
       <a class="item" href="#onderzoek">Veld in 3D met Gaussian splatting<small>door het veld vliegen in de browser</small></a>
       <a class="item" href="#onderzoek">ZeroTier &amp; Zenoh<small>optioneel netwerk en sensorbus</small></a>
       <a class="item" href="#onderzoek">CoreMP135 demo-veldnode<small>320×240 touchscreen-menu</small></a>
@@ -361,6 +362,20 @@
   </div>
 </section>
 
+<section id="drone">
+  <h2>Drone in beeld: Wonky Air <span class="stand s-test">proef</span></h2>
+  <div class="tekst">
+    <p>Een goedkope speelgoeddrone met wifi-camera als eerste proef met luchtbeeld op het veld. Onze eigen Android-app
+      praat met de drone, haalt het camerabeeld binnen (voor- en ondercamera) en stuurt het als videostream naar SkirmTAK.
+      Daar zie je het in het tabblad Video, en via RTSP ook in ATAK.</p>
+    <p>Het protocol van de drone hebben we zelf uitgezocht en vastgelegd in een kleine Rust-bibliotheek: wapenen, opstijgen,
+      gas geven, landen, noodstop en een <b>failsafe</b> die bij verlies van verbinding eerst naar neutraal gaat, dan landt
+      en de motoren uitzet. Met de <b>drone-link</b> kan één piloot de drone vanuit de webapp besturen terwijl alle spelers
+      meekijken; de app moet die besturing eerst zelf toestaan. Een tafeltest zonder propellers is geslaagd. De test met
+      de telefoon en een echte vlucht volgen nog.</p>
+  </div>
+</section>
+
 <section id="boom">
   <h2>De ideeënboom <span class="stand s-klaar">nieuw</span></h2>
   <div class="tekst">
@@ -404,8 +419,9 @@
     <div class="kaart"><h3>🗄 Opslag: SQLite of SurrealDB?</h3><p>SkirmTAK bewaart alles in één SQLite-bestand en stuurt live wijzigingen
       via een eigen eventbus (WebSocket, SSE, MQTT). SurrealDB is aantrekkelijk: documenten, grafen, geo-zoekvragen en <b>live
       queries</b> in één ingebouwde database. Maar de licentie is de Business Source License (geen open source) en de binary wordt
-      veel groter. Voorlopig blijft SQLite de standaard; we kijken naar een opslaglaag waar later een optionele SurrealDB-variant
-      in kan voor grote evenementen, en wat live queries toevoegen boven de eventbus die er al is.</p></div>
+      veel groter. Inmiddels draait er een proef: op de branch <code>surrealdb</code> slaat SkirmTAK alles op in een ingebouwde
+      SurrealDB, met live queries, geo-zoekvragen, een graaf van spelers en nodes en een import vanuit SQLite. De gewone
+      versie blijft SQLite gebruiken. De proef moet laten zien of live queries genoeg toevoegen boven de eventbus die er al is.</p></div>
     <div class="kaart"><h3>🧊 Het veld in 3D (Gaussian splatting)</h3><p>Loop het veld af met een telefoon of vlieg erover met een drone, en
       maak van de video een fotorealistisch 3D-model waar je in de browser doorheen vliegt. Spawns, doelen en zones uit de veldkit
       als markers in 3D, sporen van het terugkijken door het terrein, een briefing voor nieuwe spelers en marshals voordat ze het
