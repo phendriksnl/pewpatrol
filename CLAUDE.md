@@ -43,6 +43,7 @@ alleen nog als release gepind (`SKIRMTAK_VERSIE`). Er is geen Rust-code meer in 
 | `scripts/skirmtak-binary.sh` | wordt gesourcet: haalt de release uit `SKIRMTAK_VERSIE` op met SHA256SUMS-controle, of bouwt met `--bron [pad]` uit een SkirmTAK-checkout |
 | `scripts/deploy-prod.sh` | teamsite, velden en SkirmTAK naar de echte server (`--site`: alleen de site; `--bron`) |
 | `scripts/deploy-demo.sh` | publieke demo bijwerken (`--opnieuw` wist de demo-data) |
+| `scripts/deploy-config.sh`, `deploy.env.example` | doelen, geheimenpad en beheerders uit de omgeving of het lokale `~/.config/pewpatrol/deploy.env` (niet in git) |
 | `scripts/actiepunten.cjs`, `actiepunten.css` | genereert de actiepuntenpagina uit docs van een naastgelegen SkirmTAK-checkout (Node + `marked`) |
 | `scripts/veldkits/` | veldkaarten georefereren en veldkits maken (`georef/`, `veldkit-ba-lelystad.py`) |
 

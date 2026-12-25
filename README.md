@@ -20,8 +20,8 @@ dat moment staat hier nog in git.
 |---|---|
 | `site/` | teamsite: `index.html`, ATAK-uitleg (`atak.html`), ideeënbord (`atak-overzicht.html`, `sessie.html`), `en/` |
 | `velden/<slug>/` | onze veldkits: `veld.toml`, `objecten.geojson` en de geprinte veldkaart `veldkaart.png` (niet in git, auteursrecht van het veld) |
-| `scripts/deploy-prod.sh` | server bijwerken (CT 142): SkirmTAK-release, teamsite en velden |
-| `scripts/deploy-demo.sh` | demo bijwerken (CT 147) |
+| `scripts/deploy-prod.sh` | server bijwerken: SkirmTAK-release, teamsite en velden |
+| `scripts/deploy-demo.sh` | demo bijwerken |
 | `scripts/skirmtak-binary.sh` | haalt de SkirmTAK-versie uit `SKIRMTAK_VERSIE` op (met checksumcontrole), of bouwt hem met `--bron` |
 | `scripts/veldkits/` | gereedschap om veldkaarten te georefereren en veldkits te maken |
 | `SKIRMTAK_VERSIE` | welke SkirmTAK-release we draaien |
@@ -31,8 +31,11 @@ dat moment staat hier nog in git.
 ```sh
 scripts/deploy-prod.sh             # SkirmTAK uit SKIRMTAK_VERSIE, plus teamsite en velden
 scripts/deploy-prod.sh --site      # alleen de teamsite
-scripts/deploy-prod.sh --bron      # SkirmTAK zelf bouwen uit ~/projecten/skirmtak (nog niet uitgebrachte wijzigingen)
+scripts/deploy-prod.sh --bron      # SkirmTAK zelf bouwen uit $SKIRMTAK_BRON of ../skirmtak (nog niet uitgebrachte wijzigingen)
 ```
+
+Waar de scripts naartoe uitrollen staat niet in de repo: zet de SSH-doelen, het pad naar het geheimenbestand en de
+beheerders in de omgeving of in `~/.config/pewpatrol/deploy.env` (voorbeeld: [`deploy.env.example`](deploy.env.example)).
 
 Nieuwe SkirmTAK-versie: zet het nummer in `SKIRMTAK_VERSIE` en draai `scripts/deploy-prod.sh`. Terug naar de vorige
 binary kan op de server met `mv /usr/local/bin/pewpatrol.vorig /usr/local/bin/pewpatrol && systemctl restart pewpatrol`.

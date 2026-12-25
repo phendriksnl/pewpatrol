@@ -6,3 +6,6 @@ __pycache__/
 
 # Van anderen (auteursrecht): lokaal gebruiken, niet publiceren
 /velden/*/veldkaart.png
+
+# Lokale uitrolinstellingen horen in ~/.config/pewpatrol/deploy.env, nooit in de repo
+/deploy.env

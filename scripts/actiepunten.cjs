@@ -71,13 +71,13 @@ write('index.html', page('Actiepunten', `<small>SkirmTAK / bijgewerkt 23 decembe
 <div class="cards">
 <section class="card"><small>Live op prod &amp; beta</small><h2>Spraak &amp; PMR (Sprints 35–36)</h2>
 <ul><li>Live schakelaar <i>Spraak aan / Alleen luisteren</i> per PMR-kanaal (<code>/api/mumble/pmr_spreken</code>).</li>
-<li>Mumble-codecfix voor Mumla (<code>9d8476b</code>): tweerichtings-Opus bevestigd door Patrick en Ian.</li>
-<li><code>pmr-tx.service</code> USB-afspeelconflict op <code>bee</code> opgelost met <code>flock</code> (<code>ed95c51</code>).</li></ul></section>
+<li>Mumble-codecfix voor Mumla (<code>9d8476b</code>): tweerichtings-Opus bevestigd in een test met twee telefoons.</li>
+<li><code>pmr-tx.service</code> USB-afspeelconflict op de PMR-host opgelost met <code>flock</code> (<code>ed95c51</code>).</li></ul></section>
 <section class="card"><small>Klaar op beta (MCTest)</small><h2>MeshCore Open TAK (Sprint 37)</h2>
 <ul><li>Opt-in TLS-gateway per team, aparte objecten <code>MC.&lt;event&gt;.&lt;groep&gt;.&lt;key4&gt;</code>, strenge invoercontrole.</li>
 <li>90 servertests + <code>scripts/meshcore-e2e.sh</code> groen. Synthetische positie via beta geslaagd.</li>
 <li>Wacht op echte Android-telefoon met MeshCore Open TAK en twee companion-radio’s.</li></ul></section>
-<section class="card"><small>Veldlab · CT 143</small><h2>3D-veldscans &amp; ATAK</h2>
+<section class="card"><small>Veldlab</small><h2>3D-veldscans &amp; ATAK</h2>
 <ul><li>Blood Bounds Area: 74 M splats, 6.633 m² op AHN/PDOK, CPU-opschoonmeting (6,1–6,3% weg), 2D-baseline opvulling met masker.</li>
 <li>7 klikbare zomer-referentiepins (<i>@FoggyGogglesNL</i>, met toestemming) in de 3D-viewer en <code>bloodbounds-atak-concept.zip</code>.</li>
 <li>Balls &amp; Arrows Lelystad: POC met 50 GeoJSON-objecten + wintervideo-analyse (<i>@airsoft-imre-nl</i>).</li></ul></section>

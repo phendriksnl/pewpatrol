@@ -1,11 +1,12 @@
 # Te sourcen door de deploy-scripts. Zet $SKIRMTAK_BIN (x86_64-musl) en $SKIRMTAK_DEMO_PY.
 #   standaard: de release uit SKIRMTAK_VERSIE van github.com/phendriksnl/skirmtak (met SHA256SUMS-controle)
-#   --bron [pad]: zelf bouwen uit een checkout (standaard ~/projecten/skirmtak), voor nog niet uitgebrachte wijzigingen
+#   --bron [pad]: zelf bouwen uit een checkout (standaard $SKIRMTAK_BRON, anders ../skirmtak naast deze repo),
+#   voor nog niet uitgebrachte wijzigingen
 skirmtak_binary() {
 	local root versie
 	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 	if [ "${1:-}" = --bron ]; then
-		local bron="${2:-$HOME/projecten/skirmtak}"
+		local bron="${2:-${SKIRMTAK_BRON:-$(dirname "$root")/skirmtak}}"
 		echo "-- SkirmTAK bouwen uit $bron (tests, webapp, x86_64-musl)"
 		(cd "$bron" && /nix/var/nix/profiles/default/bin/nix --extra-experimental-features 'nix-command flakes' \
 			shell nixpkgs#wasm-bindgen-cli_0_2_129 -c scripts/build.sh --snel >/tmp/skirmtak-build.log 2>&1) ||

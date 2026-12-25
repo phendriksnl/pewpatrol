@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# Publieke demo bijwerken: https://pewpatrol-demo.barfu.nl (CT 147 op slachtedyk, NixOS).
+# Publieke demo bijwerken: https://pewpatrol-demo.barfu.nl (NixOS).
 # TAK-poorten van de demo: 18089/18443/18446, Mumble 18738 (de standaardpoorten zijn voor de echte server, pewpatrol.nl).
-# De container zelf staat in de homelab-repo (nix/hosts.nix "pewpatrol-demo", nix/services/pewpatrol-demo.nix).
 #   scripts/deploy-demo.sh                         SkirmTAK-release uit SKIRMTAK_VERSIE uitrollen
 #   scripts/deploy-demo.sh --opnieuw               ook de demo-data wissen en opnieuw opzetten
-#   scripts/deploy-demo.sh [--opnieuw] --bron [pad] SkirmTAK zelf bouwen uit ~/projecten/skirmtak (of pad)
+#   scripts/deploy-demo.sh [--opnieuw] --bron [pad] SkirmTAK zelf bouwen uit $SKIRMTAK_BRON, ../skirmtak (of pad)
+# Doel uit de omgeving of uit ~/.config/pewpatrol/deploy.env (zie deploy.env.example): PEWPATROL_DEMO_SSH en
+# optioneel PEWPATROL_DEMO_BEHEERDER (beheeraccount bij een nieuwe demo, standaard `beheer`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-CT=root@10.10.20.147
+. scripts/deploy-config.sh
+deploy_vereist PEWPATROL_DEMO_SSH
+CT=$PEWPATROL_DEMO_SSH
+beheerder=${PEWPATROL_DEMO_BEHEERDER:-beheer}
+[[ $beheerder =~ ^[a-z0-9_-]+$ ]] || { echo "fout: PEWPATROL_DEMO_BEHEERDER '$beheerder' is geen geldige gebruikersnaam" >&2; exit 1; }
 . scripts/skirmtak-binary.sh
 opnieuw=""
 [ "${1:-}" = --opnieuw ] && { opnieuw=--opnieuw; shift; }
@@ -20,7 +25,7 @@ ssh "$CT" 'mkdir -p /usr/local/bin /usr/local/share/pewpatrol'
 scp -q "$bin" "$CT:/usr/local/bin/pewpatrol.nieuw"
 scp -q "$SKIRMTAK_DEMO_PY" "$CT:/usr/local/share/pewpatrol/demo.py"
 
-{ echo "OPNIEUW=$opnieuw"; echo "$PEWPATROL_INSTELLINGEN"; cat <<'OP'
+{ echo "OPNIEUW=$opnieuw"; echo "BEHEERDER=$beheerder"; echo "$PEWPATROL_INSTELLINGEN"; cat <<'OP'
 set -euo pipefail
 mv /usr/local/bin/pewpatrol.nieuw /usr/local/bin/pewpatrol
 chmod 755 /usr/local/bin/pewpatrol
@@ -91,7 +96,7 @@ if ! pp user list 2>/dev/null | grep -q '^demo\b'; then
 	echo "-- gebruikers aanmaken"
 	pw=$(head -c 18 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 16)
 	echo -n "$pw" > "$D/beheer-wachtwoord"; chmod 600 "$D/beheer-wachtwoord"; chown pewpatrol "$D/beheer-wachtwoord"
-	pp user add patrick --role admin --groups '*' --password "$pw" >/dev/null
+	pp user add "$BEHEERDER" --role admin --groups '*' --password "$pw" >/dev/null
 	pp user add demo --role kijker --groups '*' --password demo >/dev/null
 	for n in viper hawk raven ghost; do pp user add $n --groups Blauw --password "$(head -c 12 /dev/urandom | base64)" >/dev/null; done
 	for n in wolf cobra bear fox; do pp user add $n --groups Rood --password "$(head -c 12 /dev/urandom | base64)" >/dev/null; done
